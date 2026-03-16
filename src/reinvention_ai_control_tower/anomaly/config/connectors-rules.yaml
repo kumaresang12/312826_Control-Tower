@@ -1,0 +1,27 @@
+# Connectors Event-Level Rules
+# Domain: Connectors (external integrations)
+
+event_level_rules:
+  - id: CTW-AR-E004
+    name: extreme_latency
+    description: "Single connector call with extremely high latency (>30s)"
+    event_types:
+      - connectors.call.completed
+    field_conditions:
+      latency_ms: ">30000"
+    severity: warning
+    actions:
+      - alert_slack
+    enabled: true
+
+  - id: CTW-AR-E005
+    name: critical_error_code
+    description: "Connector call with critical error code"
+    event_types:
+      - connectors.call.failed
+    field_conditions:
+      error_code: "CRITICAL"
+    severity: warning
+    actions:
+      - alert_slack
+    enabled: true

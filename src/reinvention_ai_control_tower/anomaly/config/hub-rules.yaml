@@ -1,0 +1,25 @@
+# Hub Event-Level Rules
+# Domain: Hub (workflow orchestration, budget, quota)
+
+event_level_rules:
+  - id: CTW-AR-E001
+    name: budget_exceeded
+    description: "Hub budget limit exceeded - immediate critical alert"
+    event_types:
+      - hub.budget.exceeded
+      - hub.quota.exceeded
+    severity: critical
+    actions:
+      - alert_pagerduty
+      - alert_slack
+    enabled: true
+
+  - id: CTW-AR-E006
+    name: hub_install_disabled
+    description: "Hub install forcefully disabled"
+    event_types:
+      - hub.install.disabled
+    severity: warning
+    actions:
+      - alert_slack
+    enabled: true

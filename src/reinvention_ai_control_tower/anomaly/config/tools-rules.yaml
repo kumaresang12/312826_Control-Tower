@@ -1,0 +1,39 @@
+# Tools Event-Level Rules
+# Domain: Tools (code execution, terminal, exports)
+
+event_level_rules:
+  - id: CTW-AR-E003
+    name: export_denied
+    description: "Data export denied by policy - potential compliance issue"
+    event_types:
+      - tools.export.denied
+    severity: warning
+    actions:
+      - alert_slack
+    enabled: true
+
+  - id: CTW-AR-E004-tools
+    name: tool_extreme_latency
+    description: "Single tool execution with extremely high latency (>30s)"
+    event_types:
+      - tools.code.executed
+      - tools.terminal.executed
+    field_conditions:
+      latency_ms: ">30000"
+    severity: warning
+    actions:
+      - alert_slack
+    enabled: true
+
+  - id: CTW-AR-E005-tools
+    name: tool_critical_error
+    description: "Tool execution with critical error code"
+    event_types:
+      - tools.code.executed
+      - tools.terminal.executed
+    field_conditions:
+      error_code: "CRITICAL"
+    severity: warning
+    actions:
+      - alert_slack
+    enabled: true

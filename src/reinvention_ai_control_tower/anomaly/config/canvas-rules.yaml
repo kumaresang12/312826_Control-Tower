@@ -1,0 +1,15 @@
+# Canvas Event-Level Rules
+# Domain: Canvas (workflows, low-code automation)
+
+event_level_rules:
+  - id: CTW-AR-E005-canvas
+    name: canvas_critical_error
+    description: "Canvas workflow with critical error code"
+    event_types:
+      - canvas.workflow.failed
+    field_conditions:
+      error_code: "CRITICAL"
+    severity: warning
+    actions:
+      - alert_slack
+    enabled: true

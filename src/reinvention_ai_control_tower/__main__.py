@@ -1,0 +1,156 @@
+"""Control Tower Service Entry Point."""
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+import uvicorn
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import make_asgi_app
+
+from reinvention_ai_control_tower import __version__
+from reinvention_ai_control_tower.api_endpoints import (
+    admin,
+    events,
+    evidence,
+    telemetry,
+)
+from reinvention_ai_control_tower.config import settings
+from reinvention_ai_control_tower.core.metrics import MetricsCollector
+
+# Ingestion components
+from reinvention_ai_control_tower.ingestion.consumer import EventConsumer
+from reinvention_ai_control_tower.ingestion.event_validator import (
+    EventValidator,
+)
+from reinvention_ai_control_tower.ingestion.normalizers.event_normalizer import (
+    EventNormalizer,
+)
+from reinvention_ai_control_tower.ingestion.storage.raw_archive import (
+    RawArchive,
+)
+
+# Initialize logging
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+# Initialize Ingestion Components
+event_validator = EventValidator()
+event_normalizer = EventNormalizer()
+raw_archive = RawArchive()
+metrics_collector = MetricsCollector(namespace="reinvention_ai")
+
+consumer = EventConsumer(
+    topics=settings.KAFKA_TOPICS.split(","),
+    validator=event_validator,
+    normalizer=event_normalizer,
+    raw_archive=raw_archive,
+    metrics_collector=metrics_collector,
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Lifecycle events for the application"""
+    # 1. Initialize Database (Self-healing)
+    from reinvention_ai_control_tower.db_operations.database import (
+        close_db,
+        init_db,
+    )
+
+    logger.info("Initializing database.")
+    await init_db()
+
+    # 2. Initialize S3 Storage (Self-healing)
+    from reinvention_ai_control_tower.storage.s3_client import S3Client
+
+    logger.info("Initializing storage buckets.")
+    s3_client = S3Client()
+    await s3_client.ensure_buckets_exist(
+        [settings.S3_BUCKET, settings.EVIDENCE_STORAGE_BUCKET]
+    )
+
+    # 3. Start Ingestion Consumer in background (unless disabled)
+    import os
+
+    consumer_task = None
+    if os.getenv("DISABLE_CONSUMER", "false").lower() == "true":
+        logger.info("Consumer disabled via environment variable.")
+    else:
+        logger.info("Starting Control Tower telemetry consumer.")
+        consumer_task = asyncio.create_task(consumer.start())
+
+    yield
+
+    # Shutdown
+    logger.info("Shutting down Control Tower.")
+
+    # Stop consumer
+    await consumer.stop()
+    await close_db()
+    if consumer_task:
+        try:
+            await consumer_task
+        except asyncio.CancelledError:
+            pass
+
+
+app = FastAPI(
+    title="Reinvention.AI Control Tower",
+    description="Centralized monitoring, management, and governance",
+    version=__version__,
+    lifespan=lifespan,
+)
+
+app.include_router(
+    telemetry.router, prefix="/v1/telemetry", tags=["Telemetry"]
+)
+app.include_router(admin.router, prefix="/v1", tags=["Admin"])
+app.include_router(
+    evidence.router, prefix="/v1/evidence", tags=["Evidence"]
+)
+app.include_router(events.router, prefix="/v1/events", tags=["Events"])
+
+# Mount Prometheus metrics
+metrics_app = make_asgi_app()
+app.mount("/metrics", metrics_app)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/")
+async def root() -> dict:
+    """Root endpoint."""
+    return {
+        "service": "control-tower",
+        "version": __version__,
+        "status": "running",
+        "consumer_running": consumer.running,
+    }
+
+
+@app.get("/health")
+async def health() -> dict:
+    """Health check endpoint."""
+    return {
+        "status": "healthy",
+        "consumer_running": consumer.running,
+    }
+
+
+if __name__ == "__main__":
+    uvicorn.run(
+        "reinvention_ai_control_tower.__main__:app",
+        host="0.0.0.0",
+        port=8005,
+    )

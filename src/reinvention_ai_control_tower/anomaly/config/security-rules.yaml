@@ -1,0 +1,16 @@
+# Security Event-Level Rules
+# Domain: Security (breaches, unauthorized access, suspicious activity)
+
+event_level_rules:
+  - id: CTW-AR-E002
+    name: security_breach_detected
+    description: "Security breach or unauthorized access detected"
+    event_types:
+      - security.breach.detected
+      - security.unauthorized.access
+      - auth.suspicious.activity
+    severity: critical
+    actions:
+      - alert_pagerduty
+      - alert_slack
+    enabled: true

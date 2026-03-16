@@ -1,0 +1,390 @@
+# Pattern-Level Anomaly Detection Rules
+# Centralized pattern detection across all domains
+# Default check_interval: 15m
+
+pattern_level_rules:
+  # ========== HUB RULES ==========
+  - id: CTW-AR-P001
+    name: consecutive_step_failures
+    description: "Multiple consecutive step failures in same run"
+    domain: hub
+    category: pattern
+    
+    query: |
+      WITH step_failures AS (
+        SELECT 
+          run_id,
+          step_id,
+          event_time,
+          ROW_NUMBER() OVER (PARTITION BY run_id ORDER BY event_time) as seq
+        FROM normalized_events
+        WHERE event_type = 'hub.step.failed'
+          AND tenant_id = :tenant_id
+          AND event_time > NOW() - INTERVAL '1 hour'
+      )
+      SELECT 
+        run_id,
+        COUNT(*) as consecutive_failures
+      FROM step_failures
+      GROUP BY run_id
+    
+    threshold:
+      column: consecutive_failures
+      operator: ">="
+      value: 3
+    
+    
+    check_interval: 15m
+    severity: warning
+    enabled: true
+
+  - id: CTW-AR-P002
+    name: run_failure_rate
+    description: "High run failure rate"
+    domain: hub
+    category: error_rate
+    
+    query: |
+      SELECT 
+        COUNT(*) FILTER (WHERE status = 'failure') * 100.0 / NULLIF(COUNT(*), 0) as error_rate_percent,
+        COUNT(*) as total_runs,
+        COUNT(*) FILTER (WHERE status = 'failure') as failed_runs
+      FROM normalized_events
+      WHERE event_type IN ('hub.run.completed', 'hub.run.failed')
+        AND tenant_id = :tenant_id
+        AND event_time > NOW() - INTERVAL '1 hour'
+    
+    threshold:
+      column: error_rate_percent
+      operator: ">"
+      value: 10
+    
+    additional_conditions:
+      - column: total_runs
+        operator: ">"
+        value: 100
+    
+    
+    check_interval: 15m
+    severity: critical
+    enabled: true
+
+  - id: CTW-AR-P003
+    name: budget_exceeded_spike
+    description: "Spike in budget exceeded events"
+    domain: hub
+    category: rate_spike
+    
+    query: |
+      SELECT 
+        tenant_id as affected_tenant,
+        COUNT(*) as exceed_count
+      FROM normalized_events
+      WHERE event_type = 'hub.budget.exceeded'
+        AND tenant_id = :tenant_id
+        AND event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY tenant_id
+    
+    threshold:
+      column: exceed_count
+      operator: ">"
+      value: 10
+    
+    
+    check_interval: 15m
+    severity: warning
+    enabled: true
+
+  # ========== CONNECTOR RULES ==========
+  - id: CTW-AR-P004
+    name: connector_failure_spike
+    description: "Spike in connector failures"
+    domain: connectors
+    category: rate_spike
+    
+    query: |
+      SELECT 
+        connector_id,
+        COUNT(*) as failure_count
+      FROM normalized_events
+      WHERE event_type = 'connectors.call.failed'
+        AND tenant_id = :tenant_id
+        AND event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY connector_id
+    
+    threshold:
+      column: failure_count
+      operator: ">"
+      value: 50
+    
+    
+    check_interval: 15m
+    severity: critical
+    enabled: true
+
+  - id: CTW-AR-P005
+    name: connector_deny_spike
+    description: "Spike in connector policy denials"
+    domain: connectors
+    category: rate_spike
+    
+    query: |
+      SELECT 
+        connector_id,
+        COUNT(*) as deny_count
+      FROM normalized_events
+      WHERE event_type IN ('connectors.policy.denied', 'connectors.residency.denied')
+        AND tenant_id = :tenant_id
+        AND event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY connector_id
+    
+    threshold:
+      column: deny_count
+      operator: ">"
+      value: 20
+    
+    
+    check_interval: 15m
+    severity: warning
+    enabled: true
+
+  - id: CTW-AR-P006
+    name: connector_latency_regression
+    description: "Connector p99 latency regression"
+    domain: connectors
+    category: latency_regression
+    
+    query: |
+      SELECT 
+        connector_id,
+        percentile_cont(0.99) WITHIN GROUP (ORDER BY latency_ms) as p99_latency,
+        COUNT(*) as sample_count
+      FROM normalized_events
+      WHERE event_type = 'connectors.call.completed'
+        AND tenant_id = :tenant_id
+        AND event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY connector_id
+    
+    threshold:
+      column: p99_latency
+      operator: ">"
+      value: 3000
+    
+    additional_conditions:
+      - column: sample_count
+        operator: ">"
+        value: 50
+    
+    
+    check_interval: 15m
+    severity: warning
+    enabled: true
+
+  # ========== TOOL RULES ==========
+  - id: CTW-AR-P007
+    name: tool_failure_spike
+    description: "Spike in tool failures"
+    domain: tools
+    category: rate_spike
+    
+    query: |
+      SELECT 
+        tool_id,
+        COUNT(*) as failure_count
+      FROM normalized_events
+      WHERE event_type = 'tools.tool.failed'
+        AND tenant_id = :tenant_id
+        AND event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY tool_id
+      HAVING COUNT(*) > 30
+    
+    threshold:
+      column: failure_count
+      operator: ">"
+      value: 30
+    
+    
+    check_interval: 15m
+    severity: critical
+    enabled: true
+
+  - id: CTW-AR-P008
+    name: tool_latency_regression
+    description: "Tool p99 latency regression"
+    domain: tools
+    category: latency_regression
+    
+    query: |
+      SELECT 
+        tool_id,
+        percentile_cont(0.99) WITHIN GROUP (ORDER BY latency_ms) as p99_latency,
+        COUNT(*) as sample_count
+      FROM normalized_events
+      WHERE event_type = 'tools.tool.completed'
+        AND tenant_id = :tenant_id
+        AND event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY tool_id
+    
+    threshold:
+      column: p99_latency
+      operator: ">"
+      value: 5000
+    
+    additional_conditions:
+      - column: sample_count
+        operator: ">"
+        value: 50
+    
+    
+    check_interval: 15m
+    severity: warning
+    enabled: true
+
+  # ========== MEMORY RULES ==========
+  - id: CTW-AR-P009
+    name: memory_search_latency
+    description: "Memory search p99 latency regression"
+    domain: memory
+    category: latency_regression
+    
+    query: |
+      SELECT 
+        region,
+        percentile_cont(0.99) WITHIN GROUP (ORDER BY latency_ms) as p99_latency,
+        COUNT(*) as sample_count
+      FROM normalized_events
+      WHERE event_type = 'memory.search.executed'
+        AND tenant_id = :tenant_id
+        AND event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY region
+    
+    threshold:
+      column: p99_latency
+      operator: ">"
+      value: 500
+    
+    additional_conditions:
+      - column: sample_count
+        operator: ">"
+        value: 50
+    
+    
+    check_interval: 15m
+    severity: warning
+    enabled: true
+
+  - id: CTW-AR-P010
+    name: memory_cache_miss_rate
+    description: "High memory cache miss rate"
+    domain: memory
+    category: error_rate
+    
+    query: |
+      SELECT 
+        COUNT(*) FILTER (WHERE cache_hit = false) * 100.0 / NULLIF(COUNT(*), 0) as cache_miss_rate,
+        COUNT(*) as total_searches
+      FROM normalized_events
+      WHERE event_type = 'memory.search.executed'
+        AND tenant_id = :tenant_id
+        AND event_time > NOW() - INTERVAL '1 hour'
+    
+    threshold:
+      column: cache_miss_rate
+      operator: ">"
+      value: 80
+    
+    additional_conditions:
+      - column: total_searches
+        operator: ">"
+        value: 100
+    
+    
+    check_interval: 15m
+    severity: warning
+    enabled: true
+
+  # ========== EXPORT/SECURITY RULES ==========
+  - id: CTW-AR-P011
+    name: export_denied_spike
+    description: "Spike in export-denied events"
+    domain: security
+    category: rate_spike
+    
+    query: |
+      SELECT 
+        tenant_id as affected_tenant,
+        COUNT(*) as deny_count
+      FROM normalized_events
+      WHERE event_type IN ('tools.export.denied', 'canvas.export.denied')
+        AND tenant_id = :tenant_id
+        AND event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY tenant_id
+    
+    threshold:
+      column: deny_count
+      operator: ">"
+      value: 10
+    
+    
+    check_interval: 15m
+    severity: warning
+    enabled: true
+
+  # ========== CANVAS RULES ==========
+  - id: CTW-AR-P012
+    name: canvas_workflow_failure_rate
+    description: "High canvas workflow failure rate"
+    domain: canvas
+    category: error_rate
+    
+    query: |
+      SELECT 
+        COUNT(*) FILTER (WHERE status = 'failure') * 100.0 / NULLIF(COUNT(*), 0) as error_rate_percent,
+        COUNT(*) as total_workflows,
+        COUNT(*) FILTER (WHERE status = 'failure') as failed_workflows
+      FROM normalized_events
+      WHERE event_type IN ('canvas.workflow.completed', 'canvas.workflow.failed')
+        AND tenant_id = :tenant_id
+        AND event_time > NOW() - INTERVAL '1 hour'
+    
+    threshold:
+      column: error_rate_percent
+      operator: ">"
+      value: 15
+    
+    additional_conditions:
+      - column: total_workflows
+        operator: ">"
+        value: 50
+    
+    
+    check_interval: 15m
+    severity: warning
+    enabled: true
+
+  # ========== HEARTBEAT/ABSENCE RULES ==========
+  - id: CTW-AR-P013
+    name: hub_events_absence
+    description: "No Hub events received (possible outage)"
+    domain: hub
+    category: absence
+    
+    query: |
+      SELECT 
+        region,
+        MAX(event_time) as last_event_time,
+        EXTRACT(EPOCH FROM (NOW() - MAX(event_time))) / 60 as minutes_since_last_event
+      FROM normalized_events
+      WHERE event_category = 'hub'
+        AND tenant_id = :tenant_id
+      GROUP BY region
+    
+    threshold:
+      column: minutes_since_last_event
+      operator: ">"
+      value: 5
+    
+    
+    check_interval: 15m
+    severity: critical
+    enabled: true

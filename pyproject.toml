@@ -1,0 +1,74 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# @reinvention-ai/control-tower
+# Enterprise command center for AI operations management
+# ═══════════════════════════════════════════════════════════════════════════
+
+[project]
+name = "reinvention-ai-control-tower"
+version = "0.1.0"
+description = "Enterprise command center for managing AI operations, monitoring, and governance"
+readme = "README.md"
+license = { text = "UNLICENSED" }
+requires-python = ">=3.11"
+authors = [
+    { name = "Reinvention.AI Team", email = "team@reinvention.ai" }
+]
+keywords = ["ai", "control-tower", "monitoring", "governance", "operations", "enterprise"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: Other/Proprietary License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Typing :: Typed",
+]
+
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "structlog>=24.4.0",
+    "prometheus-client>=0.21.0",
+    "opentelemetry-api>=1.29.0",
+    "opentelemetry-sdk>=1.29.0",
+    "confluent-kafka>=2.13.0",
+    "jsonschema>=4.25.1",
+    "sqlalchemy>=2.0.45",
+    "asyncpg>=0.31.0",
+    "greenlet>=3.3.0",
+    "boto3>=1.42.23",
+    "httpx>=0.27.0",
+    "redis>=5.0.0",
+    "hvac>=2.1.0",
+    "aioredis>=2.0.1",
+    "apscheduler>=3.10.4",
+    "pyyaml>=6.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+]
+
+[project.urls]
+Homepage = "https://reinvention.ai/products/control-tower"
+Repository = "https://github.com/reinvention-ai/reinvention.ai.workspace"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/reinvention_ai_control_tower"]
+
+[dependency-groups]
+dev = [
+    "flake8>=7.3.0",
+    "pytest>=9.0.2",
+    "pytest-asyncio>=1.3.0",
+]
+

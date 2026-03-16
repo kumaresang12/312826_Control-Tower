@@ -1,0 +1,15 @@
+# Memory Event-Level Rules
+# Domain: Memory (vector search, knowledge base)
+
+event_level_rules:
+  - id: CTW-AR-E004-memory
+    name: memory_extreme_latency
+    description: "Single memory search with extremely high latency (>30s)"
+    event_types:
+      - memory.search.executed
+    field_conditions:
+      latency_ms: ">30000"
+    severity: warning
+    actions:
+      - alert_slack
+    enabled: true

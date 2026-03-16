@@ -1,0 +1,13 @@
+# Marketplace Event-Level Anomaly Detection Rules
+# Domain: marketplace
+# These rules are loaded by the marketplace-consumer
+
+event_level_rules:
+  - id: "CTW-AR-MKT-001"
+    name: "marketplace_listing_failure"
+    description: "Marketplace listing creation or update failed"
+    event_types:
+      - "marketplace.listing.failed"
+    severity: "warning"
+    priority: "background"
+    enabled: true

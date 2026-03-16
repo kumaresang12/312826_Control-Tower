@@ -1,0 +1,9 @@
+services:
+  mock-platform:
+    build:
+      context: ./tests/scripts
+      dockerfile: Dockerfile.mock
+    ports:
+      - "8080:8080"
+    environment:
+      - MOCK_LATENCY_MS=50

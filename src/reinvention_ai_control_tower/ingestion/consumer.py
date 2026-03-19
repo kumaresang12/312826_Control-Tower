@@ -366,6 +366,10 @@ class EventConsumer:
 
                         await session.commit()
 
+                    # Fire Prometheus tools-domain metrics for each persisted event
+                    for pending in batch:
+                        self.metrics.process_event(pending.normalized_event)
+
                     self.db_commit_total_time += (
                         time.time() - db_commit_start
                     )

@@ -162,6 +162,12 @@ def _sanitise_context(ctx: EventContext) -> EventContext:
             logger.warning("trace_id '%s' is not a valid UUID — replaced with generated UUID %s", original, data["trace_id"])
         else:
             logger.debug("trace_id not set — generated fallback trace_id=%s", data["trace_id"])
+
+    if data.get("artifact_id") and not _is_valid_uuid(data.get("artifact_id")):
+        original = data["artifact_id"]
+        data["artifact_id"] = str(uuid.uuid5(uuid.NAMESPACE_URL, original))
+        logger.warning("artifact_id '%s' is not a valid UUID — converted to deterministic UUID %s", original, data["artifact_id"])
+
     data["user_id"]        = data.get("user_id")        or "unknown"
     data["schema_version"] = data.get("schema_version") or "1.0.0"
     data["tenant_id"]      = data.get("tenant_id")      or "unknown-tenant"

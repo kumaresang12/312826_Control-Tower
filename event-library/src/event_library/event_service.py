@@ -62,6 +62,7 @@ class KafkaEvent(BaseModel):
     event_id:       UUID4    = Field(default_factory=uuid.uuid4)
     event_type:     str
     event_category: str
+    sub_topic:      str      = ""   # everything after the first dot, e.g. "tool.invoked"
     event_time:     datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     schema_version: str
     tenant_id:      str
@@ -199,11 +200,14 @@ class KafkaEventService:
         """Build Kafka message headers for routing/correlation without deserialising the payload."""
         trace_hex = (context.trace_id or "").replace("-", "").lower().zfill(32)[:32]
         span_hex  = event_id.replace("-", "").lower()[-16:]
-        event_cat = event_type.split(".")[0] if "." in event_type else event_type
+        parts     = event_type.split(".", 1)
+        event_cat = parts[0] if parts else event_type
+        sub_topic = parts[1] if len(parts) == 2 else ""
         return {
             "traceparent":    f"00-{trace_hex}-{span_hex}-01",
             "event_id":       event_id,
             "event_type":     event_type,
+            "sub_topic":      sub_topic,
             "trace_id":       context.trace_id      or "",
             "run_id":         context.run_id         or "",
             "tenant_id":      context.tenant_id      or "",
@@ -228,12 +232,15 @@ class KafkaEventService:
         """Enrich context from JWT (if present), sanitise, build envelope, and publish."""
         logger.debug("emit: jwt_token %s for event_type=%s", "present" if context.jwt_token else "not present", event_type)
         safe_ctx  = _sanitise_context(_enrich_from_jwt(context))
-        event_cat = event_type.split(".")[0] if "." in event_type else event_type
+        parts     = event_type.split(".", 1)
+        event_cat = parts[0]
+        sub_topic = parts[1] if len(parts) == 2 else ""
 
         # Spread all context fields directly; add event-specific extras separately
         event = KafkaEvent(
             event_type=event_type,
             event_category=event_cat,
+            sub_topic=sub_topic,
             error_code=error_code,
             payload=payload,
             **safe_ctx.model_dump(exclude={"source", "jwt_token"}),

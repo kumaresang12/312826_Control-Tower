@@ -128,12 +128,12 @@ async def test_event_consumer_db_failure():
 async def test_event_consumer_all_topics_supported():
     """Verify consumer can be configured with all 6 required topics (ADR-005)"""
     required_topics = [
-        "hub.events",
-        "tools.events",
-        "connectors.events",
-        "memory.events",
-        "canvas.events",
-        "marketplace.events"
+        "hub",
+        "tools",
+        "connectors",
+        "memory",
+        "canvas",
+        "marketplace"
     ]
     
     consumer = EventConsumer(

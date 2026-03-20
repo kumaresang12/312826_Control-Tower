@@ -133,7 +133,7 @@ services:
       - S3_ENDPOINT_URL=http://minio:9000
       - AWS_ACCESS_KEY_ID=minioadmin
       - AWS_SECRET_ACCESS_KEY=minioadmin
-      - KAFKA_TOPICS=^hub\..*
+      - KAFKA_TOPICS=hub
       - KAFKA_CONSUMER_GROUP=ct-hub-group
       - HUB_API_URL=${HUB_API_URL:-http://mock-platform:8080/hub}
       - DOMAIN=hub
@@ -157,7 +157,7 @@ services:
       - S3_ENDPOINT_URL=http://minio:9000
       - AWS_ACCESS_KEY_ID=minioadmin
       - AWS_SECRET_ACCESS_KEY=minioadmin
-      - KAFKA_TOPICS=^tools\..*
+      - KAFKA_TOPICS=tools
       - KAFKA_CONSUMER_GROUP=ct-tools-group
       - TOOLS_API_URL=${TOOLS_API_URL:-http://mock-platform:8080/tools}
       - DOMAIN=tools
@@ -181,7 +181,7 @@ services:
       - S3_ENDPOINT_URL=http://minio:9000
       - AWS_ACCESS_KEY_ID=minioadmin
       - AWS_SECRET_ACCESS_KEY=minioadmin
-      - KAFKA_TOPICS=^canvas\..*
+      - KAFKA_TOPICS=canvas
       - KAFKA_CONSUMER_GROUP=ct-canvas-group
       - DOMAIN=canvas
     depends_on:
@@ -204,7 +204,7 @@ services:
       - S3_ENDPOINT_URL=http://minio:9000
       - AWS_ACCESS_KEY_ID=minioadmin
       - AWS_SECRET_ACCESS_KEY=minioadmin
-      - KAFKA_TOPICS=^connectors\..*
+      - KAFKA_TOPICS=connectors
       - KAFKA_CONSUMER_GROUP=ct-connectors-group
       - CONNECTORS_API_URL=${CONNECTORS_API_URL:-http://mock-platform:8080/connectors}
       - DOMAIN=connectors
@@ -228,7 +228,7 @@ services:
       - S3_ENDPOINT_URL=http://minio:9000
       - AWS_ACCESS_KEY_ID=minioadmin
       - AWS_SECRET_ACCESS_KEY=minioadmin
-      - KAFKA_TOPICS=^memory\..*
+      - KAFKA_TOPICS=memory
       - KAFKA_CONSUMER_GROUP=ct-memory-group
       - MEMORY_API_URL=${MEMORY_API_URL:-http://mock-platform:8080/memory}
       - DOMAIN=memory
@@ -252,7 +252,7 @@ services:
       - S3_ENDPOINT_URL=http://minio:9000
       - AWS_ACCESS_KEY_ID=minioadmin
       - AWS_SECRET_ACCESS_KEY=minioadmin
-      - KAFKA_TOPICS=^marketplace\..*
+      - KAFKA_TOPICS=marketplace
       - KAFKA_CONSUMER_GROUP=ct-marketplace-group
       - MARKETPLACE_API_URL=${MARKETPLACE_API_URL:-http://mock-platform:8080/marketplace}
       - DOMAIN=marketplace

@@ -364,25 +364,26 @@ class EventConsumer:
 
                         await session.commit()
 
-                    # Fire Prometheus tools-domain metrics for each persisted event
-                    for pending in batch:
-                        self.metrics.process_event(pending.normalized_event)
-
                     self.db_commit_total_time += (
                         time.time() - db_commit_start
                     )
 
                     # Kafka: commit offset of last message in batch
                     # (only if we have a consumer)
-                    kafka_commit_start = (
-                        time.time()
-                    )  # ← Moved here, AFTER DB commit
+                    kafka_commit_start = time.time()
                     if self.consumer and batch:
                         last_msg = batch[-1].kafka_msg
                         self.consumer.commit(last_msg)
                     self.kafka_commit_total_time += (
                         time.time() - kafka_commit_start
                     )
+
+                    # Fire Prometheus metrics only after the Kafka offset is
+                    # committed. Emitting before would double-count metrics if
+                    # the offset commit fails or the process crashes and Kafka
+                    # replays the same batch on restart.
+                    for pending in batch:
+                        self.metrics.process_event(pending.normalized_event)
 
                     logger.debug(
                         f"Committer flushed batch of {len(batch)} items"

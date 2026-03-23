@@ -4,9 +4,8 @@ Kafka package — reusable Kafka producer service.
 Any module (connectors, canvas, control-tower, etc.) can produce events
 by importing directly from this package:
 
-    from reinvention_ai_connectors.services.kafka import (
+    from event_library import (
         EventContext,
-        EventType,
         send_event,
         event_context_from_jwt,   # JWT-based context builder
     )
@@ -56,7 +55,7 @@ Advanced usage — inject your own broker/prefix:
 
 Low-level usage — raw producer only:
 
-    from reinvention_ai_connectors.services.kafka import KafkaPublishService
+    from event_library import KafkaPublishService
 
     svc = KafkaPublishService(bootstrap_servers="host:9092", topic_prefix="canvas")
     await svc.publish(event_type="canvas.session.started", event={...})

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from datetime import datetime
 from typing import Any, Dict, Optional, cast
 
 import structlog
-from prometheus_client import Counter, Gauge, Histogram, Info
+from prometheus_client import Counter, Gauge, Histogram
 
 from reinvention_ai_control_tower.models.types import Metric, MetricType
 

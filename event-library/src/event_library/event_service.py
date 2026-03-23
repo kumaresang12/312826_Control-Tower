@@ -95,7 +95,8 @@ def _decode_jwt_claims(token: str) -> dict:
         if len(parts) != 3:
             logger.warning("JWT decode skipped: token does not have 3 parts")
             return {}
-        payload_b64 = parts[1] + "=" * (4 - len(parts[1]) % 4 or 4)
+        payload_b64 = parts[1]
+        payload_b64 += "=" * (-len(payload_b64) % 4)
         claims = json.loads(base64.urlsafe_b64decode(payload_b64).decode("utf-8"))
         return claims if isinstance(claims, dict) else {}
     except Exception as exc:  # noqa: BLE001

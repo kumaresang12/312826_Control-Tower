@@ -115,7 +115,7 @@ class KafkaPublishService:
 
     @staticmethod
     def _encode_headers(
-        headers: Optional[Dict[str, str]],
+        headers: Optional[Dict[str, "str | bytes"]],
     ) -> Optional[List[Tuple[str, bytes]]]:
         if not headers:
             return None
@@ -123,7 +123,12 @@ class KafkaPublishService:
         for k, v in headers.items():
             if v is None:
                 continue
-            encoded.append((k, v.encode("utf-8") if isinstance(v, str) else v))
+            if isinstance(v, bytes):
+                encoded.append((k, v))
+            elif isinstance(v, str):
+                encoded.append((k, v.encode("utf-8")))
+            else:
+                encoded.append((k, str(v).encode("utf-8")))
         return encoded or None
 
     async def publish(
@@ -131,7 +136,7 @@ class KafkaPublishService:
         event_type: str,
         event: Dict[str, Any],
         key: Optional[str] = None,
-        headers: Optional[Dict[str, str]] = None,
+        headers: Optional[Dict[str, "str | bytes"]] = None,
     ) -> None:
         """
         Publish event asynchronously to Kafka.

@@ -28,11 +28,8 @@ class Settings(BaseSettings):
     # Kafka (Event Bus)
     KAFKA_BOOTSTRAP_SERVERS: str = "127.0.0.1:9092"
     KAFKA_CONSUMER_GROUP: str = "control-tower-ingestion-v4"
-    # Default topics (wildcard patterns to catch all granular events)
-    KAFKA_TOPICS: str = (
-        "^hub\\..*,^tools\\..*,^connectors\\..*,^memory\\..*,^canvas\\..*,^marketplace\\..*"
-    )
-
+    # Default topics (simple product names)
+    KAFKA_TOPICS: str = "hub,tools,connectors,memory,canvas,marketplace"
     SCHEMA_REGISTRY_URL: str = "http://localhost:8081"
 
     # S3 Storage (Raw Events Archive)

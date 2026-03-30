@@ -81,7 +81,7 @@ class EventConsumer:
             asyncio.Queue()
         )
         self._committer_task: asyncio.Task[None] | None = None
-        self._resubscribe_task: asyncio.Task[None] | None = None
+        # self._resubscribe_task: asyncio.Task[None] | None = None  # Not needed for simple topic names
 
         # Performance tracking
         self.first_event_time = None
@@ -102,7 +102,6 @@ class EventConsumer:
             "group.id": settings.KAFKA_CONSUMER_GROUP,
             "auto.offset.reset": "earliest",
             "enable.auto.commit": False,
-            "topic.metadata.refresh.interval.ms": 30000,  # Refresh metadata every 30s to discover new topics
         }
 
         self.consumer = Consumer(config)
@@ -116,7 +115,7 @@ class EventConsumer:
         )
 
         self._committer_task = asyncio.create_task(self._committer_loop())
-        self._resubscribe_task = asyncio.create_task(self._resubscribe_loop())
+        # self._resubscribe_task = asyncio.create_task(self._resubscribe_loop())  # Not needed for simple topic names
 
         try:
             while self.running:
@@ -132,8 +131,6 @@ class EventConsumer:
                 if error:
                     if error.code() == KafkaError._PARTITION_EOF:
                         continue
-                    # Don't spam logs for UNKNOWN_TOPIC_OR_PART during startup
-                    # This is expected when topics don't exist yet but will be auto-created
                     if error.code() == KafkaError.UNKNOWN_TOPIC_OR_PART:
                         logger.debug(f"Topic not yet available (will retry): {error}")
                         continue
@@ -150,35 +147,36 @@ class EventConsumer:
             logger.error(f"Consumer error: {e}", exc_info=True)
         finally:
             self.running = False
-            if self._resubscribe_task:
-                self._resubscribe_task.cancel()
-                try:
-                    await self._resubscribe_task
-                except asyncio.CancelledError:
-                    pass
+            # if self._resubscribe_task:  # Not needed for simple topic names
+            #     self._resubscribe_task.cancel()
+            #     try:
+            #         await self._resubscribe_task
+            #     except asyncio.CancelledError:
+            #         pass
             if self._committer_task:
                 await self._committer_task
             await self.stop()
 
-    async def _resubscribe_loop(self):
-        """
-        Periodically resubscribe to topics to pick up newly created topics
-        that match the regex pattern. This is necessary because confluent-kafka
-        doesn't automatically detect new topics matching regex patterns.
-        """
-        try:
-            while self.running:
-                await asyncio.sleep(30)  # Resubscribe every 30 seconds
-                if self.consumer and self.running:
-                    try:
-                        # Resubscribe to the same topic patterns
-                        await asyncio.to_thread(self.consumer.subscribe, self.topics)
-                        logger.debug(f"Resubscribed to topics: {self.topics}")
-                    except Exception as e:
-                        logger.warning(f"Failed to resubscribe to topics: {e}")
-        except asyncio.CancelledError:
-            logger.debug("Resubscribe loop cancelled")
-            raise
+    # Not needed for simple topic names (no regex patterns)
+    # async def _resubscribe_loop(self):
+    #     """
+    #     Periodically resubscribe to topics to pick up newly created topics
+    #     that match the regex pattern. This is necessary because confluent-kafka
+    #     doesn't automatically detect new topics matching regex patterns.
+    #     """
+    #     try:
+    #         while self.running:
+    #             await asyncio.sleep(30)  # Resubscribe every 30 seconds
+    #             if self.consumer and self.running:
+    #                 try:
+    #                     # Resubscribe to the same topic patterns
+    #                     await asyncio.to_thread(self.consumer.subscribe, self.topics)
+    #                     logger.debug(f"Resubscribed to topics: {self.topics}")
+    #                 except Exception as e:
+    #                     logger.warning(f"Failed to resubscribe to topics: {e}")
+    #     except asyncio.CancelledError:
+    #         logger.debug("Resubscribe loop cancelled")
+    #         raise
 
     async def _process_message(self, message: bytes, kafka_msg: Any):
         """
@@ -372,15 +370,20 @@ class EventConsumer:
 
                     # Kafka: commit offset of last message in batch
                     # (only if we have a consumer)
-                    kafka_commit_start = (
-                        time.time()
-                    )  # ← Moved here, AFTER DB commit
+                    kafka_commit_start = time.time()
                     if self.consumer and batch:
                         last_msg = batch[-1].kafka_msg
                         self.consumer.commit(last_msg)
                     self.kafka_commit_total_time += (
                         time.time() - kafka_commit_start
                     )
+
+                    # Fire Prometheus metrics only after the Kafka offset is
+                    # committed. Emitting before would double-count metrics if
+                    # the offset commit fails or the process crashes and Kafka
+                    # replays the same batch on restart.
+                    for pending in batch:
+                        self.metrics.process_event(pending.normalized_event)
 
                     logger.debug(
                         f"Committer flushed batch of {len(batch)} items"

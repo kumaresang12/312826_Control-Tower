@@ -41,22 +41,23 @@ def produce_test_events(count=5):
         print(f"Failed to create producer: {e}")
         return
 
-    # Define granular topics/event_types to produce to, including triggers
-    event_types = [
-        "hub.run.created", 
-        "hub.step.started", 
-        "hub.budget.exceeded",          # Trigger
-        "canvas.document.created", 
-        "tools.tool.invoked", 
-        "tools.export.denied",          # Trigger
-        "connectors.call.started",
-        "connectors.policy.denied"      # Trigger
+    # Define event types and their corresponding topics (simple product names)
+    # Format: (topic, event_type)
+    events = [
+        ("hub", "hub.run.created"), 
+        ("hub", "hub.step.started"), 
+        ("hub", "hub.budget.exceeded"),          # Trigger
+        ("canvas", "canvas.document.created"), 
+        ("tools", "tools.tool.invoked"), 
+        ("tools", "tools.export.denied"),          # Trigger
+        ("connectors", "connectors.call.started"),
+        ("connectors", "connectors.policy.denied")      # Trigger
     ]
     
     try:
         for i in range(count):
-            # Select event type
-            event_type = event_types[i % len(event_types)]
+            # Select topic and event type
+            topic, event_type = events[i % len(events)]
             
             trace_id = str(uuid.uuid4())
             run_id = str(uuid.uuid4())
@@ -102,9 +103,9 @@ def produce_test_events(count=5):
                 "payload": payload
             }
 
-            print(f"Producing event {i+1}/{count} to {event_type}...")
+            print(f"Producing event {i+1}/{count} (type: {event_type}) to topic: {topic}...")
             producer.produce(
-                event_type,
+                topic,
                 key=event["event_id"],
                 value=json.dumps(event).encode("utf-8"),
                 callback=delivery_report

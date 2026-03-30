@@ -1,2 +1,0 @@
-"""Anomaly detection rules"""
-

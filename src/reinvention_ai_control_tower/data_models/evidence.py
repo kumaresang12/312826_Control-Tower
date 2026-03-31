@@ -32,12 +32,23 @@ class TimeWindow(BaseModel):
     end: datetime
 
 
+class ExportFormat(str, Enum):
+    """Supported export formats"""
+    JSON = "json"
+    CSV = "csv"
+    PDF = "pdf"
+
+
 class EvidenceExportRequest(BaseModel):
     """Evidence export request"""
     export_type: ExportType
     time_window: TimeWindow
     filters: Optional[Dict[str, Any]] = None
-    output: Optional[Dict[str, Any]] = None
+    # Requested output formats (defaults to JSON only)
+    formats: Optional[List[ExportFormat]] = Field(
+        default=[ExportFormat.JSON],
+        description="Output formats to generate: json, csv, pdf",
+    )
     purpose: Optional[str] = Field(None, max_length=500)
 
 
@@ -49,6 +60,7 @@ class EvidenceExportStatusResponse(BaseModel):
     created_at: datetime
     progress: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
+    available_formats: List[str] = Field(default_factory=list)
 
 
 class EvidenceExportResultResponse(BaseModel):

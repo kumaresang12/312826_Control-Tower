@@ -59,6 +59,13 @@ class Settings(BaseSettings):
     # Evidence Export
     EVIDENCE_EXPORT_RETENTION_DAYS: int = 90
     EVIDENCE_STORAGE_BUCKET: str = "control-tower-evidence"
+    EVIDENCE_EXPORT_TOPIC: str = "controltower.evidence.export.requests"
+    EVIDENCE_EXPORT_NOTIFICATION_TOPIC: str = "controltower.evidence.export.status"
+    EVIDENCE_EXPORT_CONSUMER_GROUP: str = "control-tower-evidence-exporter-v1"
+    # Separate consumer group for the SSE bridge so it never interferes with
+    # the export-worker consumer group offsets.
+    EVIDENCE_EXPORT_STREAM_CONSUMER_GROUP: str = "control-tower-sse-bridge-v1"
+    EVIDENCE_EXPORT_WORKER_COUNT: int = 2
 
     # External Product APIs (for admin actions)
     HUB_API_URL: str = "http://localhost:8001"

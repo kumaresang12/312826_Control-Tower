@@ -18,6 +18,12 @@ from reinvention_ai_control_tower.api_endpoints import (
 )
 from reinvention_ai_control_tower.config import settings
 from reinvention_ai_control_tower.core.metrics import MetricsCollector
+from reinvention_ai_control_tower.services.evidence.export_worker import (
+    export_worker,
+)
+from reinvention_ai_control_tower.services.evidence.export_event_bridge import (
+    export_event_bridge,
+)
 
 # Ingestion components
 from reinvention_ai_control_tower.ingestion.consumer import EventConsumer
@@ -84,6 +90,14 @@ async def lifespan(app: FastAPI):
         logger.info("Starting Control Tower telemetry consumer.")
         consumer_task = asyncio.create_task(consumer.start())
 
+    # 4. Start Evidence Export worker (Kafka queue consumer)
+    logger.info("Starting evidence export worker.")
+    await export_worker.start()
+
+    # 5. Start Export Event Bridge (Kafka → Redis Pub/Sub → SSE)
+    logger.info("Starting evidence export event bridge (Kafka → Redis → SSE).")
+    await export_event_bridge.start()
+
     yield
 
     # Shutdown
@@ -91,6 +105,8 @@ async def lifespan(app: FastAPI):
 
     # Stop consumer
     await consumer.stop()
+    await export_worker.stop()
+    await export_event_bridge.stop()
     await close_db()
     if consumer_task:
         try:

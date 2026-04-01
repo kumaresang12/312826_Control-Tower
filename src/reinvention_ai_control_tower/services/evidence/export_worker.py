@@ -332,7 +332,7 @@ class EvidenceExportWorker:
 
             # Always generate JSON (it's the canonical format)
             json_key = f"exports/{export_id}.json"
-            storage_paths["json"] = await self._s3_client.upload_object(
+            storage_paths["json"] = await self._s3_client.upload_object_multipart(
                 bucket=tenant_bucket,
                 key=json_key,
                 data=json_content,
@@ -347,7 +347,7 @@ class EvidenceExportWorker:
                 try:
                     csv_content = json_to_csv(json_content, request["export_type"])
                     csv_key = f"exports/{export_id}.csv"
-                    storage_paths["csv"] = await self._s3_client.upload_object(
+                    storage_paths["csv"] = await self._s3_client.upload_object_multipart(
                         bucket=tenant_bucket,
                         key=csv_key,
                         data=csv_content,
@@ -364,7 +364,7 @@ class EvidenceExportWorker:
                 try:
                     pdf_content = json_to_pdf(json_content, request["export_type"], export_id)
                     pdf_key = f"exports/{export_id}.pdf"
-                    storage_paths["pdf"] = await self._s3_client.upload_object(
+                    storage_paths["pdf"] = await self._s3_client.upload_object_multipart(
                         bucket=tenant_bucket,
                         key=pdf_key,
                         data=pdf_content,

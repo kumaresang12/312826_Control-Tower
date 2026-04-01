@@ -196,22 +196,28 @@ class EventLevelDetector:
             if event_value is None:
                 return False
             if condition.startswith(">="):
-                if not (event_value >= float(condition[2:])):
+                if not (float(event_value) >= float(condition[2:])):
                     return False
             elif condition.startswith("<="):
-                if not (event_value <= float(condition[2:])):
+                if not (float(event_value) <= float(condition[2:])):
                     return False
             elif condition.startswith(">"):
-                if not (event_value > float(condition[1:])):
+                if not (float(event_value) > float(condition[1:])):
                     return False
             elif condition.startswith("<"):
-                if not (event_value < float(condition[1:])):
+                if not (float(event_value) < float(condition[1:])):
                     return False
             elif condition.startswith("=="):
                 if str(event_value) != condition[2:].strip():
                     return False
-            elif str(event_value) != condition:
-                return False
+            else:
+                # Plain equality - try numeric first, then string
+                try:
+                    if float(event_value) != float(condition):
+                        return False
+                except (ValueError, TypeError):
+                    if str(event_value) != condition:
+                        return False
         return True
 
     async def reload_config(self) -> None:

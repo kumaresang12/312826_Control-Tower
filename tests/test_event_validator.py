@@ -132,3 +132,119 @@ async def test_validator_derives_event_category():
     validated = await validator.validate(event)
     # event_category should be auto-derived from event_type
     assert validated["event_type"] == "connectors.call.started"
+
+
+@pytest.mark.asyncio
+async def test_validator_event_type_must_be_namespaced():
+    validator = EventValidator()
+    event = {
+        "event_id": str(uuid4()),
+        "event_type": "hubonly",
+        "event_time": datetime.now(timezone.utc).isoformat(),
+        "schema_version": "v1.0.0",
+        "tenant_id": "tenant-1",
+        "region": "us-east-1",
+        "trace_id": str(uuid4()),
+        "run_id": str(uuid4()),
+        "actor": {"user_id": "u", "actor_type": "user"},
+        "payload": {},
+    }
+    with pytest.raises(ValueError, match="Validation failed"):
+        await validator.validate(event)
+
+
+@pytest.mark.asyncio
+async def test_validator_cannot_derive_category_from_event_type():
+    validator = EventValidator()
+    event = {
+        "event_id": str(uuid4()),
+        "event_type": "unknownprefix.run.created",
+        "event_time": datetime.now(timezone.utc).isoformat(),
+        "schema_version": "v1.0.0",
+        "tenant_id": "tenant-1",
+        "region": "us-east-1",
+        "trace_id": str(uuid4()),
+        "run_id": str(uuid4()),
+        "actor": {"user_id": "u", "actor_type": "user"},
+        "payload": {},
+    }
+    with pytest.raises(ValueError, match="Cannot derive event_category"):
+        await validator.validate(event)
+
+
+@pytest.mark.asyncio
+async def test_validator_invalid_region_characters():
+    validator = EventValidator()
+    event = {
+        "event_id": str(uuid4()),
+        "event_type": "hub.run.created",
+        "event_time": datetime.now(timezone.utc).isoformat(),
+        "schema_version": "v1.0.0",
+        "tenant_id": "tenant-1",
+        "region": "us east!!!",
+        "trace_id": str(uuid4()),
+        "run_id": str(uuid4()),
+        "actor": {"user_id": "u", "actor_type": "user"},
+        "payload": {},
+    }
+    with pytest.raises(ValueError, match="Validation failed"):
+        await validator.validate(event)
+
+
+@pytest.mark.asyncio
+async def test_validator_payload_rejects_sensitive_keys():
+    validator = EventValidator()
+    event = {
+        "event_id": str(uuid4()),
+        "event_type": "hub.run.created",
+        "event_time": datetime.now(timezone.utc).isoformat(),
+        "schema_version": "v1.0.0",
+        "tenant_id": "tenant-1",
+        "region": "us-east-1",
+        "trace_id": str(uuid4()),
+        "run_id": str(uuid4()),
+        "actor": {"user_id": "u", "actor_type": "user"},
+        "payload": {"api_key": "secret"},
+    }
+    with pytest.raises(ValueError, match="Validation failed"):
+        await validator.validate(event)
+
+
+@pytest.mark.asyncio
+async def test_validator_payload_allows_token_count_keys():
+    validator = EventValidator()
+    event = {
+        "event_id": str(uuid4()),
+        "event_type": "hub.run.created",
+        "event_time": datetime.now(timezone.utc).isoformat(),
+        "schema_version": "v1.0.0",
+        "tenant_id": "tenant-1",
+        "region": "us-east-1",
+        "trace_id": str(uuid4()),
+        "run_id": str(uuid4()),
+        "actor": {"user_id": "u", "actor_type": "user"},
+        "payload": {"token_count": 100, "tokens_used": 50},
+    }
+    validated = await validator.validate(event)
+    assert validated["payload"]["token_count"] == 100
+
+
+@pytest.mark.asyncio
+async def test_validator_actor_invalid_actor_type_in_nested_actor_ok():
+    """Invalid actor_type string is accepted; model coerces to None internally."""
+    validator = EventValidator()
+    event = {
+        "event_id": str(uuid4()),
+        "event_type": "hub.run.created",
+        "event_time": datetime.now(timezone.utc).isoformat(),
+        "schema_version": "v1.0.0",
+        "tenant_id": "tenant-1",
+        "region": "us-east-1",
+        "trace_id": str(uuid4()),
+        "run_id": str(uuid4()),
+        "user_id": "u1",
+        "actor": {"user_id": "u1", "actor_type": "not_an_enum_value"},
+        "payload": {},
+    }
+    validated = await validator.validate(event)
+    assert validated["actor"]["actor_type"] == "not_an_enum_value"

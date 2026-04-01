@@ -485,15 +485,16 @@ def test_lineage_failed_increments_counter(mc):
 
 
 # ===========================================================================
-# 12. Field resolution – payload_summary fallback
+# 12. Field resolution – tool_id from event or raw payload (_tool_key)
 # ===========================================================================
 
-def test_tool_id_resolved_from_payload_summary(mc):
+def test_tool_id_resolved_from_event_or_payload(mc):
+    """Metrics key uses event['tool_id'] or payload['tool_id'], not payload_summary."""
     event = {
         "event_type": "tools.tool.invoked",
         "tenant_id": _T,
         "region": _R,
-        "payload_summary": {"tool_id": "payload-tool"},
+        "payload": {"tool_id": "payload-tool"},
     }
     mc.process_event(event)
 

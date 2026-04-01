@@ -121,6 +121,8 @@ services:
     ports:
       - "8005:8005"
     environment:
+      - APP_ENV=dev
+      - AUTH_DEV_MODE=true
       - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - DATABASE_URL=postgresql+asyncpg://user:pass@timescaledb:5432/control_tower_db
       - S3_ENDPOINT_URL=http://minio:9000

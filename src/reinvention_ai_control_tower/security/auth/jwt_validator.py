@@ -1,10 +1,12 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
+import logging
 
 from reinvention_ai_control_tower.config import settings
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="not_used")
+logger = logging.getLogger(__name__)
 
 
 class TokenData:
@@ -29,21 +31,24 @@ def validate_keycloak_token(
     token: str = Depends(oauth2_scheme),
 ) -> TokenData:
     if not settings.JWT_SECRET_KEY:
+        logger.error("Authentication misconfiguration: JWT_SECRET_KEY missing")
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="JWT_SECRET_KEY not configured",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is not configured",
         )
 
     if not settings.KEYCLOAK_ISSUER:
+        logger.error("Authentication misconfiguration: KEYCLOAK_ISSUER missing")
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="KEYCLOAK_ISSUER not configured",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is not configured",
         )
 
     if not settings.KEYCLOAK_AUDIENCE:
+        logger.error("Authentication misconfiguration: KEYCLOAK_AUDIENCE missing")
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="KEYCLOAK_AUDIENCE not configured",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is not configured",
         )
 
     try:

@@ -2,6 +2,7 @@
 Evidence Exports Database Operations
 """
 
+import logging
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone
 from uuid import UUID
@@ -10,6 +11,8 @@ from sqlalchemy import and_, desc, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from reinvention_ai_control_tower.db_operations.models import EvidenceExport
+
+logger = logging.getLogger(__name__)
 
 
 class EvidenceExportsDB:
@@ -138,7 +141,12 @@ class EvidenceExportsDB:
         if status == "completed":
             update_data["completed_at"] = datetime.now(timezone.utc)
 
-        export_uuid = self._to_uuid(export_id)
+        try:
+            export_uuid = self._to_uuid(export_id)
+        except ValueError:
+            logger.warning("Skipping export status update for invalid export_id: %s", export_id)
+            return
+
         stmt = update(EvidenceExport).where(EvidenceExport.export_id == export_uuid)
         if tenant_id is not None:
             stmt = stmt.where(EvidenceExport.tenant_id == tenant_id)

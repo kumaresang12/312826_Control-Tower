@@ -6,6 +6,7 @@ import asyncio
 import json
 import time
 from typing import AsyncGenerator, Optional
+from uuid import UUID
 
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, HTTPException, status, Query
@@ -73,7 +74,7 @@ async def create_evidence_export(
 
 @router.get("/exports/{export_id}")
 async def get_export_status(
-    export_id: str,
+    export_id: UUID,
     current_user: dict = Depends(get_current_user),
 ):
     """
@@ -87,7 +88,7 @@ async def get_export_status(
     export_service = EvidenceExportService()
     try:
         export = await export_service.get_export_status(
-            export_id=export_id,
+            export_id=str(export_id),
             tenant_id=current_user.get("tenant_id"),
         )
         if not export:
@@ -146,7 +147,7 @@ async def list_exports(
     response_class=StreamingResponse,
 )
 async def stream_export_status(
-    export_id: str,
+    export_id: UUID,
     current_user: dict = Depends(get_current_user),
 ) -> StreamingResponse:
     """
@@ -186,7 +187,7 @@ async def stream_export_status(
     # the stream.  This prevents unauthenticated enumeration of export IDs.
     export_service = EvidenceExportService()
     export = await export_service.get_export_status(
-        export_id=export_id, tenant_id=tenant_id
+        export_id=str(export_id), tenant_id=tenant_id
     )
     if not export:
         raise HTTPException(
@@ -204,7 +205,8 @@ async def stream_export_status(
         # Subscribe BEFORE reading history to avoid a race between the
         # history read and the subscribe (events that arrive in between
         # would be missed without the early subscribe).
-        await pubsub.subscribe(channel_for(export_id))
+        export_id_str = str(export_id)
+        await pubsub.subscribe(channel_for(export_id_str))
 
         try:
             # ── 1. Replay ring-buffer history (oldest → newest) ──────────
@@ -213,7 +215,7 @@ async def stream_export_status(
             seen: set[str] = set()
             last_keepalive_at = time.monotonic()
             history = await redis.lrange(
-                history_key_for(export_id), 0, -1
+                history_key_for(export_id_str), 0, -1
             )
             for raw in reversed(history):   # list is newest-first; reverse → oldest-first
                 try:
@@ -278,7 +280,7 @@ async def stream_export_status(
                     return   # gracefully close the stream
 
         finally:
-            await pubsub.unsubscribe(channel_for(export_id))
+            await pubsub.unsubscribe(channel_for(export_id_str))
             await redis.close()
 
     return StreamingResponse(
@@ -295,7 +297,7 @@ async def stream_export_status(
 
 @router.get("/exports/{export_id}/download", response_model=EvidenceDownloadResponse)
 async def download_export(
-    export_id: str,
+    export_id: UUID,
     format: ExportFormat = Query(ExportFormat.JSON),
     current_user: dict = Depends(get_current_user),
 ):
@@ -315,7 +317,7 @@ async def download_export(
     export_service = EvidenceExportService()
     try:
         export = await export_service.get_export_status(
-            export_id=export_id,
+            export_id=str(export_id),
             tenant_id=current_user.get("tenant_id"),
         )
         if not export or export.status != "completed":
@@ -334,7 +336,7 @@ async def download_export(
             )
         
         download = await export_service.get_download_url(
-            export_id=export_id,
+            export_id=str(export_id),
             tenant_id=current_user.get("tenant_id"),
             format=format.value,
         )

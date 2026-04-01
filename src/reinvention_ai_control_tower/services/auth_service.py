@@ -2,10 +2,11 @@
 Authentication service
 
 Production path: decodes and validates the Bearer JWT using the local
-secret key (HS256) or Keycloak JWKS, depending on what is configured.
+secret key (HS256) configured via JWT_SECRET_KEY.
 
-Dev / local path: when JWT_SECRET_KEY is not set, any bearer token is
-accepted and a hardcoded dev-user context is returned so that API
+Dev / local path: when AUTH_DEV_MODE=true, APP_ENV is non-production,
+and JWT_SECRET_KEY is not set, any bearer token is accepted and a
+hardcoded dev-user context is returned so that API
 endpoints can be exercised without a real Keycloak instance.
 """
 
@@ -38,8 +39,13 @@ _DEV_USER: dict = {
 
 
 def _is_dev_mode() -> bool:
-    """Return True when JWT validation is intentionally disabled (no secret configured)."""
-    return not settings.JWT_SECRET_KEY
+    """Return True only for explicitly enabled non-production auth bypass."""
+    non_prod_envs = {"dev", "local", "test"}
+    return (
+        settings.AUTH_DEV_MODE
+        and settings.APP_ENV.lower() in non_prod_envs
+        and not settings.JWT_SECRET_KEY
+    )
 
 
 def _token_data_to_user_dict(token: TokenData) -> dict:
@@ -84,7 +90,8 @@ async def get_current_user(
       - user_id:   str  (JWT ``sub`` claim)
       - roles:     list[str]  (realm + client roles combined)
 
-    In dev mode (JWT_SECRET_KEY not set) returns a hardcoded admin user
+    In dev mode (AUTH_DEV_MODE + non-prod APP_ENV + empty JWT_SECRET_KEY)
+    returns a hardcoded admin user
     so that any bearer token (including "dummy") works for local testing.
     """
     if _is_dev_mode():

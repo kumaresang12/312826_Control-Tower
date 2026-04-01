@@ -3,7 +3,6 @@ Evidence Export Service
 """
 
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
 
 from typing import Optional, List
 from reinvention_ai_control_tower.data_models.evidence import (
@@ -29,6 +28,8 @@ from reinvention_ai_control_tower.services.evidence.export_worker import export_
 
 class EvidenceExportService:
     """Service for evidence export generation"""
+
+    SUPPORTED_FORMATS = {"json", "csv", "pdf"}
     
     def __init__(self):
         self.exports_db = EvidenceExportsDB()
@@ -106,9 +107,21 @@ class EvidenceExportService:
         - Insert pending record and return export_id.
         - Queue request payload to Kafka.
         """
-        window_days = (
-            request.time_window.end - request.time_window.start
-        ).total_seconds() / 86400
+        start = request.time_window.start
+        end = request.time_window.end
+
+        if (start.tzinfo is None) != (end.tzinfo is None):
+            raise ValueError(
+                "time_window.start and time_window.end must both be timezone-aware or both be naive"
+            )
+
+        start_dt = start.astimezone(timezone.utc) if start.tzinfo is not None else start
+        end_dt = end.astimezone(timezone.utc) if end.tzinfo is not None else end
+
+        if end_dt <= start_dt:
+            raise ValueError("time_window.end must be after time_window.start")
+
+        window_days = (end_dt - start_dt).total_seconds() / 86400
         if window_days > settings.EVIDENCE_EXPORT_RETENTION_DAYS:
             raise ValueError(
                 "time_window must be <= "
@@ -121,7 +134,13 @@ class EvidenceExportService:
 
         region = requester.get("region") or settings.REGION
         user_id = requester.get("user_id") or requester.get("sub") or "unknown"
-        role = requester.get("role") or "unknown"
+        role = requester.get("role")
+        if not role:
+            roles = requester.get("roles") or []
+            if isinstance(roles, list) and roles:
+                role = roles[0]
+            else:
+                role = "unknown"
 
         export_data = {
             "export_type": request.export_type.value,
@@ -283,12 +302,24 @@ class EvidenceExportService:
             return None  # type: ignore[return-value]
 
         requested_format = (format or "json").lower()
+        if requested_format not in self.SUPPORTED_FORMATS:
+            raise ValueError(f"Unsupported format '{requested_format}'")
+
+        available_formats = [
+            str(fmt).lower() for fmt in (row.get("available_formats") or []) if fmt
+        ]
+        if available_formats and requested_format not in available_formats:
+            return None  # type: ignore[return-value]
+
         bucket, key = self._storage_location_for_format(
             row=row,
             tenant_id=tenant_id,
             export_id=export_id,
             fmt=requested_format,
         )
+
+        if not await self.s3_client.object_exists(bucket=bucket, key=key):
+            return None  # type: ignore[return-value]
 
         url = await self.s3_client.generate_presigned_url(
             bucket=bucket,

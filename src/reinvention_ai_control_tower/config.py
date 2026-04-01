@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "Control Tower API"
     VERSION: str = "1.0.0"
     REGION: str = "us-east-1"
+    APP_ENV: str = "dev"
     DEBUG: bool = False
 
     # Database (TimescaleDB)
@@ -50,6 +51,7 @@ class Settings(BaseSettings):
     VAULT_TIMEOUT: int = 5
 
     # Security
+    AUTH_DEV_MODE: bool = False
     JWT_SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     KEYCLOAK_ISSUER: str = ""

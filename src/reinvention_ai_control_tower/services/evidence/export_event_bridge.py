@@ -98,9 +98,10 @@ class ExportEventBridge:
         if self._running:
             return
 
-        self._redis = await aioredis.from_url(
+        self._redis = aioredis.from_url(
             settings.REDIS_URL, decode_responses=True
         )
+        await self._redis.ping()
         self._running = True
         self._task = asyncio.create_task(
             self._consume_loop(), name="export-event-bridge"

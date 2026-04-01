@@ -17,6 +17,7 @@ from reinvention_ai_control_tower.data_models.evidence import (
     EvidenceExportStatusResponse,
     EvidenceExportListResponse,
     EvidenceDownloadResponse,
+    ExportFormat,
     VerificationRequest,
     VerificationResultResponse,
     ExportTemplateListResponse,
@@ -58,6 +59,11 @@ async def create_evidence_export(
             requester=current_user,
         )
         return result
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(e),
+        )
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -190,7 +196,7 @@ async def stream_export_status(
 
     async def _event_generator() -> AsyncGenerator[str, None]:
         """Async generator that yields SSE-formatted strings."""
-        redis = await aioredis.from_url(
+        redis = aioredis.from_url(
             settings.REDIS_URL, decode_responses=True
         )
         pubsub = redis.pubsub()
@@ -290,7 +296,7 @@ async def stream_export_status(
 @router.get("/exports/{export_id}/download", response_model=EvidenceDownloadResponse)
 async def download_export(
     export_id: str,
-    format: Optional[str] = Query("json", enum=["json", "csv", "pdf"]),
+    format: ExportFormat = Query(ExportFormat.JSON),
     current_user: dict = Depends(get_current_user),
 ):
     """
@@ -321,16 +327,16 @@ async def download_export(
         # Check if requested format is available when metadata is present.
         # Some legacy rows may not have available_formats populated.
         available_formats = getattr(export, "available_formats", []) or []
-        if available_formats and format not in available_formats:
+        if available_formats and format.value not in available_formats:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Format '{format}' not available. Available: {', '.join(available_formats)}"
+                detail=f"Format '{format.value}' not available. Available: {', '.join(available_formats)}"
             )
         
         download = await export_service.get_download_url(
             export_id=export_id,
             tenant_id=current_user.get("tenant_id"),
-            format=format,
+            format=format.value,
         )
         if not download:
             raise HTTPException(
@@ -340,6 +346,11 @@ async def download_export(
         return download
     except HTTPException:
         raise
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

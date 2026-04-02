@@ -132,6 +132,12 @@ services:
       - AWS_SECRET_ACCESS_KEY=minioadmin
       - REDIS_URL=redis://redis:6379/0
       - DISABLE_CONSUMER=true
+      - MEMORY_API_URL=http://control-tower-memory-consumer:8005
+      - MARKETPLACE_API_URL=http://control-tower-marketplace-consumer:8005
+      - CANVAS_API_URL=http://control-tower-canvas-consumer:8005
+      - HUB_API_URL=http://control-tower-hub-consumer:8005
+      - TOOLS_API_URL=http://reinvention_ai-api:8000
+      - CONNECTORS_API_URL=http://control-tower-connectors-consumer:8005
     depends_on:
       kafka:
         condition: service_healthy

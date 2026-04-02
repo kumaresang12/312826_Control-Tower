@@ -2,12 +2,23 @@
 Health Service - Component health metrics
 """
 
+import asyncio
+import logging
+import random
 from datetime import UTC, datetime, timedelta
+from typing import Any, Dict, List, Optional
 
 from reinvention_ai_control_tower.data_models.telemetry import (
     ConnectorHealthResponse,
-    MemoryHealthResponse,
     ToolHealthResponse,
+    MemoryHealthResponse,
+)
+
+from reinvention_ai_control_tower.data_models.health import (
+    ModulesHealthResponse,
+    ModuleHealthItem,
+    ModuleApiHealth,
+    SubServiceHealth
 )
 from reinvention_ai_control_tower.db_operations.database import (
     AsyncSessionLocal,
@@ -15,6 +26,42 @@ from reinvention_ai_control_tower.db_operations.database import (
 from reinvention_ai_control_tower.db_operations.normalized_events_db import (
     NormalizedEventsDB,
 )
+from reinvention_ai_control_tower.db_operations.redis_client import (
+    RedisClient,
+)
+
+logger = logging.getLogger(__name__)
+
+
+MODULE_HEALTH_ORDER = (
+    "hub",
+    "connectors",
+    "tools",
+    "memory",
+    "marketplace",
+    "canvas",
+)
+
+# All modules use readiness endpoint now.
+MODULE_HEALTH_PATH_BY_MODULE = {
+    "hub": "/health/ready",
+    "connectors": "/health/ready",
+    "tools": "/health/ready",
+    "memory": "/health/ready",
+    "marketplace": "/health/ready",
+    "canvas": "/health/ready",
+}
+
+# Optional fallback criticality map if /health/ready returns booleans only.
+# If your payload includes {"critical": true/false} per sub-service, that wins.
+MODULE_CRITICAL_DEPENDENCIES = {
+    "hub": {"database", "redis"},
+    "connectors": {"database", "redis"},
+    "tools": {"database", "redis", "s3"},
+    "memory": {"database", "redis"},
+    "marketplace": {"database", "redis"},
+    "canvas": {"database", "redis"},
+}
 
 
 class HealthService:
@@ -22,6 +69,7 @@ class HealthService:
 
     def __init__(self):
         self.events_db = NormalizedEventsDB()
+        self.redis_client = RedisClient()
 
     def _get_time_window(self, window: str) -> datetime:
         """Convert window string to start datetime"""
@@ -205,3 +253,28 @@ class HealthService:
                 model_versions=model_versions,
                 index_versions=index_versions,
             )
+
+    async def get_modules_health(self) -> ModulesHealthResponse:
+        """Return live module health snapshot from Redis only."""
+        modules: List[ModuleHealthItem] = []
+
+        for module_name in MODULE_HEALTH_ORDER:
+            cached = await self.redis_client.get(f"ct:health:{module_name}")
+
+            if cached is None:
+                modules.append(
+                    ModuleHealthItem(
+                        module=module_name,
+                        status="unknown",
+                        api_health=ModuleApiHealth(
+                            endpoint=MODULE_HEALTH_PATH_BY_MODULE.get(
+                                module_name, "/health/ready"
+                            ),
+                        ),
+                    )
+                )
+                continue
+
+            modules.append(ModuleHealthItem.model_validate(cached))
+
+        return ModulesHealthResponse(modules=modules)

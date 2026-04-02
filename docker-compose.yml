@@ -128,13 +128,22 @@ services:
       - S3_ENDPOINT_URL=http://minio:9000
       - AWS_ACCESS_KEY_ID=minioadmin
       - AWS_SECRET_ACCESS_KEY=minioadmin
+      - REDIS_URL=redis://redis:6379/0
       - DISABLE_CONSUMER=true
+      - MEMORY_API_URL=http://control-tower-memory-consumer:8005
+      - MARKETPLACE_API_URL=http://control-tower-marketplace-consumer:8005
+      - CANVAS_API_URL=http://control-tower-canvas-consumer:8005
+      - HUB_API_URL=http://control-tower-hub-consumer:8005
+      - TOOLS_API_URL=http://reinvention_ai-api:8000
+      - CONNECTORS_API_URL=http://control-tower-connectors-consumer:8005
     depends_on:
       kafka:
         condition: service_healthy
       timescaledb:
         condition: service_healthy
       minio:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   # 2. Hub Consumer

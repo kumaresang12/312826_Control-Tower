@@ -25,14 +25,12 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 FROM base AS dependencies
 
-COPY packages/control-tower/pyproject.toml packages/control-tower/README.md ./packages/control-tower/
-COPY packages/control-tower/src ./packages/control-tower/src
-COPY pyproject.toml ./
+COPY pyproject.toml README.md ./
+COPY src ./src
 
 RUN uv venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-WORKDIR /app/packages/control-tower
 RUN uv pip install ".[dev]"
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -44,7 +42,7 @@ FROM base AS production
 COPY --from=dependencies /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-COPY packages/control-tower/src ./src
+COPY src ./src
 
 WORKDIR /app
 

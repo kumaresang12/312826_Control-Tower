@@ -88,6 +88,7 @@ class Settings(BaseSettings):
     MEMORY_API_URL: str = "http://localhost:8003"
     MARKETPLACE_API_URL: str = "http://localhost:8004"
     CONNECTORS_API_URL: str = "http://localhost:8006"
+    CANVAS_API_URL: str = "http://localhost:8007"
 
     # Anomaly Detection
     ANOMALY_DETECTION_ENABLED: bool = True

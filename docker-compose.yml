@@ -114,8 +114,8 @@ services:
   # 1. Main API Service
   api:
     build:
-      context: ../..
-      dockerfile: packages/control-tower/Dockerfile
+      context: .
+      dockerfile: Dockerfile
     image: reinvention/control-tower:latest
     container_name: control-tower-api
     ports:
@@ -290,20 +290,32 @@ services:
         condition: service_healthy
 
   # ═══════════════════════════════════════════════════════════════════════════
-  # Pattern Detection Service
+  # Scheduler Service (Health Check + Pattern Detector)
   # ═══════════════════════════════════════════════════════════════════════════
 
-  # 8. Pattern Detector Service
-  pattern-detector:
+  # 8. Unified Scheduler Service
+  scheduler-service:
     image: reinvention/control-tower:latest
-    container_name: control-tower-pattern-detector
-    command: python -m reinvention_ai_control_tower.pattern_detector_service
+    container_name: control-tower-scheduler-service
+    command: python -m reinvention_ai_control_tower.scheduler_main
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
     environment:
       - DATABASE_URL=postgresql+asyncpg://user:pass@timescaledb:5432/control_tower_db
+      - REDIS_URL=redis://redis:6379/0
       - TENANT_ID=all
       - LOG_LEVEL=INFO
+      - HUB_API_URL=http://control-tower-hub-consumer:8005
+      # - CONNECTORS_API_URL=http://host.docker.internal:3001
+      # - TOOLS_API_URL=http://host.docker.internal:3001
+      - TOOLS_API_URL=http://reinvention_ai-api:8000
+      - CONNECTORS_API_URL=http://control-tower-connectors-consumer:8005
+      - MEMORY_API_URL=http://control-tower-memory-consumer:8005
+      - MARKETPLACE_API_URL=http://control-tower-marketplace-consumer:8005
     depends_on:
       timescaledb:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
 

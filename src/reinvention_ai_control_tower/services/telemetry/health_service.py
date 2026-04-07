@@ -278,3 +278,28 @@ class HealthService:
             modules.append(ModuleHealthItem.model_validate(cached))
 
         return ModulesHealthResponse(modules=modules)
+
+    async def get_module_health(self, module_name: str) -> ModuleHealthItem:
+        """
+        Return live health snapshot for a single module from Redis.
+        
+        Args:
+            module_name: Name of the module (hub, tools, connectors, etc.)
+            
+        Returns:
+            ModuleHealthItem with current health status
+        """
+        cached = await self.redis_client.get(f"ct:health:{module_name}")
+
+        if cached is None:
+            return ModuleHealthItem(
+                module=module_name,
+                status="unknown",
+                api_health=ModuleApiHealth(
+                    endpoint=MODULE_HEALTH_PATH_BY_MODULE.get(
+                        module_name, "/health/ready"
+                    ),
+                ),
+            )
+
+        return ModuleHealthItem.model_validate(cached)

@@ -328,8 +328,6 @@ services:
         condition: service_healthy
       timescaledb:
         condition: service_healthy
-      redis:
-        condition: service_healthy
     restart: unless-stopped
 
 volumes:

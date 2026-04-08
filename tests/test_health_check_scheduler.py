@@ -263,6 +263,94 @@ class TestHealthChecker:
         assert api_health.http_code is None
 
     @pytest.mark.asyncio
+    async def test_check_module_health_timeout_falls_back_to_health_endpoint(self):
+        """Falls back to /health endpoint when /health/ready times out."""
+        checker = HealthChecker(timeout_seconds=5)
+        config = ModuleConfig(name="test", base_url="http://test.local")
+
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "status": "healthy",
+            "sub_services": {},
+            "critical_all_healthy": True,
+            "non_critical_failures": [],
+        }
+
+        call_count = 0
+
+        async def side_effect(url, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                raise httpx.TimeoutException("timeout")
+            return mock_response
+
+        with patch("httpx.AsyncClient") as MockClient:
+            mock_client_instance = AsyncMock()
+            mock_client_instance.get.side_effect = side_effect
+            MockClient.return_value.__aenter__.return_value = mock_client_instance
+
+            api_health, success = await checker.check_module_health(config)
+
+        assert success is True
+        assert api_health.http_code == 200
+        assert api_health.endpoint == config.health_endpoint
+
+    @pytest.mark.asyncio
+    async def test_check_module_health_connection_error_falls_back_to_health_endpoint(self):
+        """Falls back to /health endpoint when /health/ready has a connection error."""
+        checker = HealthChecker(timeout_seconds=5)
+        config = ModuleConfig(name="test", base_url="http://test.local")
+
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "status": "healthy",
+            "sub_services": {},
+            "critical_all_healthy": True,
+            "non_critical_failures": [],
+        }
+
+        call_count = 0
+
+        async def side_effect(url, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                raise httpx.ConnectError("connection refused")
+            return mock_response
+
+        with patch("httpx.AsyncClient") as MockClient:
+            mock_client_instance = AsyncMock()
+            mock_client_instance.get.side_effect = side_effect
+            MockClient.return_value.__aenter__.return_value = mock_client_instance
+
+            api_health, success = await checker.check_module_health(config)
+
+        assert success is True
+        assert api_health.http_code == 200
+        assert api_health.endpoint == config.health_endpoint
+
+    @pytest.mark.asyncio
+    async def test_check_module_health_all_endpoints_fail_returns_last_error(self):
+        """Returns error from the last endpoint tried when all endpoints fail."""
+        checker = HealthChecker(timeout_seconds=5)
+        config = ModuleConfig(name="test", base_url="http://test.local")
+
+        with patch("httpx.AsyncClient") as MockClient:
+            mock_client_instance = AsyncMock()
+            mock_client_instance.get.side_effect = httpx.TimeoutException("timeout")
+            MockClient.return_value.__aenter__.return_value = mock_client_instance
+
+            api_health, success = await checker.check_module_health(config)
+
+        assert success is False
+        assert api_health.error == "timeout"
+        # The last endpoint tried is the fallback /health endpoint
+        assert api_health.endpoint == config.health_endpoint
+
+    @pytest.mark.asyncio
     async def test_check_module_health_non_json_non_200_response(self):
         """Handles non-JSON non-200 responses as unhealthy."""
         checker = HealthChecker(timeout_seconds=5)

@@ -181,6 +181,8 @@ class HealthChecker:
             module_config.health_endpoint,
         ]
 
+        last_error_result: tuple[ApiHealth, bool] | None = None
+
         for endpoint in endpoints_to_try:
             url = f"{module_config.base_url}{endpoint}"
             start_time = datetime.now(UTC)
@@ -212,7 +214,7 @@ class HealthChecker:
             except httpx.TimeoutException:
                 latency_ms = self.timeout_seconds * 1000
                 logger.warning(f"[HEALTH POLL] {module_config.name} TIMEOUT after {latency_ms}ms: {url}")
-                return ApiHealth(
+                last_error_result = ApiHealth(
                     endpoint=endpoint,
                     http_code=None,
                     latency_ms=latency_ms,
@@ -222,7 +224,7 @@ class HealthChecker:
             except httpx.ConnectError as e:
                 latency_ms = int((datetime.now(UTC) - start_time).total_seconds() * 1000)
                 logger.warning(f"[HEALTH POLL] {module_config.name} CONNECTION ERROR: {url} - {str(e)}")
-                return ApiHealth(
+                last_error_result = ApiHealth(
                     endpoint=endpoint,
                     http_code=None,
                     latency_ms=latency_ms,
@@ -232,14 +234,17 @@ class HealthChecker:
             except Exception as e:
                 latency_ms = int((datetime.now(UTC) - start_time).total_seconds() * 1000)
                 logger.exception(f"[HEALTH POLL] {module_config.name} UNEXPECTED ERROR: {url}")
-                return ApiHealth(
+                last_error_result = ApiHealth(
                     endpoint=endpoint,
                     http_code=None,
                     latency_ms=latency_ms,
                     error=f"unexpected_error: {str(e)}",
                 ), False
 
-        # Should not reach here, but return error if we do
+        # All endpoints failed; return the last error result
+        if last_error_result is not None:
+            return last_error_result
+
         return ApiHealth(
             endpoint=module_config.health_endpoint,
             http_code=None,

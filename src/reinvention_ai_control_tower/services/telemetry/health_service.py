@@ -15,7 +15,6 @@ from reinvention_ai_control_tower.data_models.health import (
     ModulesHealthResponse,
     ModuleHealthItem,
     ModuleApiHealth,
-    SubServiceHealth
 )
 from reinvention_ai_control_tower.db_operations.database import (
     AsyncSessionLocal,

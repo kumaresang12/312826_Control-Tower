@@ -438,14 +438,15 @@ class TestPatternDetectorServiceMain:
                     with patch.object(
                         PatternDetectorService, "start", new_callable=AsyncMock
                     ):
-                        # Need to set attributes after __init__
-                        mock_init.return_value = None
+                        await main()
 
-                        # Just verify the function runs without direct init check
-                        # since mocking __init__ is tricky
-                        pass
+                        mock_init.assert_called_once()
+                        args, kwargs = mock_init.call_args
+                        tenant_id = kwargs.get("tenant_id")
+                        if tenant_id is None and len(args) > 1:
+                            tenant_id = args[1]
 
-
+                        assert tenant_id == "env_tenant"
 class TestPatternDetectorServiceCheckRuleMultipleTenants:
     """Tests for rule checking across multiple tenants."""
 

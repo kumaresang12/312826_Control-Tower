@@ -51,9 +51,13 @@ MODULE_HEALTH_PATH_BY_MODULE = {
 class HealthService:
     """Service for component health metrics"""
 
+    _shared_redis_client: Optional[RedisClient] = None
+
     def __init__(self):
         self.events_db = NormalizedEventsDB()
-        self.redis_client = RedisClient()
+        if HealthService._shared_redis_client is None:
+            HealthService._shared_redis_client = RedisClient()
+        self.redis_client = HealthService._shared_redis_client
 
     def _get_time_window(self, window: str) -> datetime:
         """Convert window string to start datetime"""

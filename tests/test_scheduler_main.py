@@ -210,11 +210,6 @@ class TestSchedulerServiceManagerStart:
                 MockHealthMonitor.return_value = mock_health
                 MockPatternDetector.return_value = mock_pattern
 
-                # Create a task that stops the manager after a short delay
-                async def stop_after_delay():
-                    await asyncio.sleep(0.1)
-                    await manager.stop()
-
                 # Mock the service runners to complete immediately
                 with patch.object(
                     manager, "_run_health_monitor", new_callable=AsyncMock

@@ -4,6 +4,7 @@ Health Service - Component health metrics
 
 import logging
 from datetime import UTC, datetime, timedelta
+from typing import Optional
 
 from reinvention_ai_control_tower.data_models.telemetry import (
     ConnectorHealthResponse,

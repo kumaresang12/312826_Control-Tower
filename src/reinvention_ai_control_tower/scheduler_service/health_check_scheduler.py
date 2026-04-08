@@ -19,7 +19,7 @@ import json
 import logging
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Optional
 
 import httpx
 import redis.asyncio as redis

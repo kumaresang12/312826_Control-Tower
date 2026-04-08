@@ -48,18 +48,6 @@ MODULE_HEALTH_PATH_BY_MODULE = {
     "canvas": "/health/ready",
 }
 
-# Optional fallback criticality map if /health/ready returns booleans only.
-# If your payload includes {"critical": true/false} per sub-service, that wins.
-MODULE_CRITICAL_DEPENDENCIES = {
-    "hub": {"database", "redis"},
-    "connectors": {"database", "redis"},
-    "tools": {"database", "redis", "s3"},
-    "memory": {"database", "redis"},
-    "marketplace": {"database", "redis"},
-    "canvas": {"database", "redis"},
-}
-
-
 class HealthService:
     """Service for component health metrics"""
 

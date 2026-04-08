@@ -413,12 +413,12 @@ class HealthCache:
         try:
             key = f"{HEALTH_CACHE_KEY_PREFIX}{health_data.module}"
 
-            # Convert to JSON-serializable dict
-            data = health_data.model_dump()
+            # Serialize using Pydantic JSON mode so enums/datetimes use stable JSON values
+            data = health_data.model_dump_json()
 
             await self._redis.set(
                 key,
-                json.dumps(data, default=str),
+                data,
                 ex=self.ttl_seconds,
             )
 

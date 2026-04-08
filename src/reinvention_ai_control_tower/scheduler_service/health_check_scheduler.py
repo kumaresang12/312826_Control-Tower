@@ -214,32 +214,32 @@ class HealthChecker:
             except httpx.TimeoutException:
                 latency_ms = self.timeout_seconds * 1000
                 logger.warning(f"[HEALTH POLL] {module_config.name} TIMEOUT after {latency_ms}ms: {url}")
-                last_error_result = ApiHealth(
+                last_error_result = (ApiHealth(
                     endpoint=endpoint,
                     http_code=None,
                     latency_ms=latency_ms,
                     error="timeout",
-                ), False
+                ), False)
 
             except httpx.ConnectError as e:
                 latency_ms = int((datetime.now(UTC) - start_time).total_seconds() * 1000)
                 logger.warning(f"[HEALTH POLL] {module_config.name} CONNECTION ERROR: {url} - {str(e)}")
-                last_error_result = ApiHealth(
+                last_error_result = (ApiHealth(
                     endpoint=endpoint,
                     http_code=None,
                     latency_ms=latency_ms,
                     error=f"connection_error: {str(e)}",
-                ), False
+                ), False)
 
             except Exception as e:
                 latency_ms = int((datetime.now(UTC) - start_time).total_seconds() * 1000)
                 logger.exception(f"[HEALTH POLL] {module_config.name} UNEXPECTED ERROR: {url}")
-                last_error_result = ApiHealth(
+                last_error_result = (ApiHealth(
                     endpoint=endpoint,
                     http_code=None,
                     latency_ms=latency_ms,
                     error=f"unexpected_error: {str(e)}",
-                ), False
+                ), False)
 
         # All endpoints failed; return the last error result
         if last_error_result is not None:

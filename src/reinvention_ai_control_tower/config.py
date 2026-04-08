@@ -25,6 +25,19 @@ class Settings(BaseSettings):
     # Redis
     REDIS_URL: str = "redis://127.0.0.1:6379/0"
     REDIS_CACHE_TTL: int = 3600
+    REDIS_HEALTH_TTL_SECONDS: int = 120
+
+    # Health Polling
+    HEALTH_POLLING_ENABLED: bool = True
+    HEALTH_POLLING_INTERVAL_SECONDS: int = 60
+    HEALTH_POLLING_TIMEOUT_SECONDS: int = 5
+    HEALTH_POLLING_RETRY_COUNT: int = 1
+    HEALTH_POLLING_RETRY_BACKOFF_SECONDS: float = 0.5
+    HEALTH_POLLING_JITTER_SECONDS: float = 1.0
+    HEALTH_LATENCY_THRESHOLD_MS: int = 3000
+    HEALTH_CIRCUIT_BREAKER_THRESHOLD: int = 3
+    HEALTH_CIRCUIT_BREAKER_RESET_SECONDS: int = 120
+    HEALTH_ENDPOINT_PATH: str = "/health"
 
     # Kafka (Event Bus)
     KAFKA_BOOTSTRAP_SERVERS: str = "127.0.0.1:9092"
@@ -75,6 +88,7 @@ class Settings(BaseSettings):
     MEMORY_API_URL: str = "http://localhost:8003"
     MARKETPLACE_API_URL: str = "http://localhost:8004"
     CONNECTORS_API_URL: str = "http://localhost:8006"
+    CANVAS_API_URL: str = "http://localhost:8007"
 
     # Anomaly Detection
     ANOMALY_DETECTION_ENABLED: bool = True

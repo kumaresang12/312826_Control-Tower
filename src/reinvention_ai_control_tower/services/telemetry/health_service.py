@@ -2,12 +2,20 @@
 Health Service - Component health metrics
 """
 
+import logging
 from datetime import UTC, datetime, timedelta
+from typing import Optional
 
 from reinvention_ai_control_tower.data_models.telemetry import (
     ConnectorHealthResponse,
-    MemoryHealthResponse,
     ToolHealthResponse,
+    MemoryHealthResponse,
+)
+
+from reinvention_ai_control_tower.data_models.health import (
+    ModulesHealthResponse,
+    ModuleHealthItem,
+    ModuleApiHealth,
 )
 from reinvention_ai_control_tower.db_operations.database import (
     AsyncSessionLocal,
@@ -15,13 +23,42 @@ from reinvention_ai_control_tower.db_operations.database import (
 from reinvention_ai_control_tower.db_operations.normalized_events_db import (
     NormalizedEventsDB,
 )
+from reinvention_ai_control_tower.db_operations.redis_client import (
+    RedisClient,
+)
 
+logger = logging.getLogger(__name__)
+
+
+MODULE_HEALTH_ORDER = (
+    "hub",
+    "connectors",
+    "tools",
+    "memory",
+    "marketplace",
+    "canvas",
+)
+
+# All modules use readiness endpoint now.
+MODULE_HEALTH_PATH_BY_MODULE = {
+    "hub": "/health/ready",
+    "connectors": "/health/ready",
+    "tools": "/health/ready",
+    "memory": "/health/ready",
+    "marketplace": "/health/ready",
+    "canvas": "/health/ready",
+}
 
 class HealthService:
     """Service for component health metrics"""
 
+    _shared_redis_client: Optional[RedisClient] = None
+
     def __init__(self):
         self.events_db = NormalizedEventsDB()
+        if HealthService._shared_redis_client is None:
+            HealthService._shared_redis_client = RedisClient()
+        self.redis_client = HealthService._shared_redis_client
 
     def _get_time_window(self, window: str) -> datetime:
         """Convert window string to start datetime"""
@@ -205,3 +242,53 @@ class HealthService:
                 model_versions=model_versions,
                 index_versions=index_versions,
             )
+
+    async def get_modules_health(self) -> ModulesHealthResponse:
+        """Return live module health snapshot from Redis only."""
+        modules: List[ModuleHealthItem] = []
+
+        for module_name in MODULE_HEALTH_ORDER:
+            cached = await self.redis_client.get(f"ct:health:{module_name}")
+
+            if cached is None:
+                modules.append(
+                    ModuleHealthItem(
+                        module=module_name,
+                        status="unknown",
+                        api_health=ModuleApiHealth(
+                            endpoint=MODULE_HEALTH_PATH_BY_MODULE.get(
+                                module_name, "/health/ready"
+                            ),
+                        ),
+                    )
+                )
+                continue
+
+            modules.append(ModuleHealthItem.model_validate(cached))
+
+        return ModulesHealthResponse(modules=modules)
+
+    async def get_module_health(self, module_name: str) -> ModuleHealthItem:
+        """
+        Return live health snapshot for a single module from Redis.
+        
+        Args:
+            module_name: Name of the module (hub, tools, connectors, etc.)
+            
+        Returns:
+            ModuleHealthItem with current health status
+        """
+        cached = await self.redis_client.get(f"ct:health:{module_name}")
+
+        if cached is None:
+            return ModuleHealthItem(
+                module=module_name,
+                status="unknown",
+                api_health=ModuleApiHealth(
+                    endpoint=MODULE_HEALTH_PATH_BY_MODULE.get(
+                        module_name, "/health/ready"
+                    ),
+                ),
+            )
+
+        return ModuleHealthItem.model_validate(cached)

@@ -2,7 +2,7 @@
 Telemetry API endpoints
 """
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, status
 
 from reinvention_ai_control_tower.data_models.health import (
     ModuleHealthItem,

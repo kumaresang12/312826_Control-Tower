@@ -312,7 +312,6 @@ services:
       - KAFKA_BOOTSTRAP_SERVERS=control-tower-kafka:9092
       - REDIS_URL=redis://redis:6379/0
       - DATABASE_URL=postgresql+asyncpg://user:pass@timescaledb:5432/control_tower_db
-      - REDIS_URL=redis://redis:6379/0
       - TENANT_ID=all
       - LOG_LEVEL=INFO
       - HUB_API_URL=http://control-tower-hub-consumer:8005

@@ -16,6 +16,9 @@ from reinvention_ai_control_tower.api_endpoints import (
     evidence,
     telemetry,
 )
+from reinvention_ai_control_tower.api_endpoints.health.health import (
+    router as health_router,
+)
 from reinvention_ai_control_tower.config import settings
 from reinvention_ai_control_tower.core.metrics import MetricsCollector
 from reinvention_ai_control_tower.services.evidence.export_worker import (
@@ -124,6 +127,9 @@ app = FastAPI(
 
 app.include_router(
     telemetry.router, prefix="/v1/telemetry", tags=["Telemetry"]
+)
+app.include_router(
+    health_router, prefix="/v1/telemetry", tags=["Health"]
 )
 app.include_router(admin.router, prefix="/v1", tags=["Admin"])
 app.include_router(

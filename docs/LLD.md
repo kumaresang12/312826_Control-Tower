@@ -1,0 +1,861 @@
+# Low Level Design — AI Control Tower
+
+**Project:** 312826 Control Tower  
+**Version:** 1.0  
+**Date:** April 2, 2026
+
+---
+
+## 1. Module Breakdown
+
+### 1.1 Entry Point — `__main__.py`
+
+**Startup sequence (lifespan):**
+1. Conditionally start `EventConsumer` based on runtime role (`DISABLE_CONSUMER` in API role).
+2. Start `EvidenceExportWorker` (`EVIDENCE_EXPORT_WORKER_COUNT` parallel async tasks, max 2).
+3. Start `ExportEventBridge` (Kafka → Redis bridge, separate consumer group).
+4. Mount FastAPI routers: `/v1/admin`, `/v1/events`, `/v1/evidence`, `/v1/telemetry`.
+5. Mount Prometheus ASGI app at `/metrics`.
+6. Apply CORS middleware from `settings.ALLOWED_ORIGINS`.
+
+**Shutdown sequence (lifespan):**
+1. Stop `EventConsumer` (flush pending batch, commit Kafka offsets)
+2. Stop `EvidenceExportWorker` (flush Kafka producer)
+3. Stop `ExportEventBridge`
+
+**Compose runtime roles (dev):**
+1. `api` runs HTTP API + metrics, with ingestion disabled.
+2. Domain consumers (`hub-consumer`, `tools-consumer`, `canvas-consumer`, `connectors-consumer`, `memory-consumer`, `marketplace-consumer`) run ingestion with domain-specific topic/group configuration.
+3. `pattern-detector` runs scheduled pattern anomaly detection **and** the health polling scheduler (`scheduler_main.py`) — both run within the same container; there is no separate `scheduler-service` container.
+
+---
+
+## 2. Ingestion Layer
+
+### 2.1 Event Consumer — `ingestion/consumer.py`
+
+**Class:** `EventConsumer`
+
+**Kafka configuration:**
+- Bootstrap server: `control-tower-kafka:9092` (compose service DNS)
+- Topic binding: `settings.KAFKA_TOPICS` is set per consumer service (single domain topic in compose)
+- Consumer group: set per consumer service (`ct-hub-group`, `ct-tools-group`, `ct-canvas-group`, `ct-connectors-group`, `ct-memory-group`, `ct-marketplace-group`)
+- Batch commit: N=20 messages OR T=2 seconds, whichever comes first
+
+**Processing loop per message:**
+```
+poll(timeout=1.0)
+    │
+    ├── Deserialized JSON
+    ├── EventValidator.validate(event)
+    │       ├── PASS → continue
+    │       └── FAIL → log + skip (no Kafka commit)
+    │
+    ├── RawArchive.store(event)
+    │       └── S3 key: {tenant_id}/{region}/{date}/{event_id}.json
+    │
+    ├── EventNormalizer.normalize(event)
+    │       └── Routes to per-module processor (HubProcessor, ToolsProcessor, …)
+    │
+    ├── EventLevelDetector.get_anomalies(normalized_event)
+    │       └── Returns list[AnomalyData] or []
+    │
+    ├── MetricsCollector.record_event(normalized_event)
+    │       └── Increments Prometheus counters/histograms
+    │
+    └── PendingBatchItem(normalized_event, anomaly_data, kafka_msg)
+            └── Enqueued to BatchCommitter
+```
+
+**BatchCommitter (asyncio.Queue consumer):**
+```
+Dequeue items (max N=20 or 2s timeout)
+    │
+    ├── NormalizedEventsDB.batch_insert(session, events)
+    ├── AnomaliesDB.batch_insert(session, anomalies) [if any]
+    └── consumer.commit() for last kafka_msg in batch
+```
+
+---
+
+### 2.2 Event Validator — `ingestion/event_validator.py`
+
+**Required fields:** `event_id`, `event_type`, `tenant_id`, `event_time`  
+**Validation rules:**
+- `event_type` must match `{category}.{action}` pattern
+- `tenant_id` must not be empty
+- `event_time` must be parseable ISO timestamp
+- Schema version checked if present
+
+Returns `(is_valid: bool, errors: list[str])`
+
+---
+
+### 2.3 Event Normalizer — `ingestion/normalizers/event_normalizer.py`
+
+**Routing:** splits `event_type` on `.` → first segment = category → dispatches to processor.
+
+| Category | Processor Class | File |
+|----------|----------------|------|
+| `hub` | `HubProcessor` | `processors/hub_processor.py` |
+| `canvas` | `CanvasProcessor` | `processors/canvas_processor.py` |
+| `tools` | `ToolsProcessor` | `processors/tools_processor.py` |
+| `connectors` | `ConnectorsProcessor` | `processors/connectors_processor.py` |
+| `memory` | `MemoryProcessor` | `processors/memory_processor.py` |
+| `marketplace` | `MarketplaceProcessor` | `processors/marketplace_processor.py` |
+
+**Output model** (unified `NormalizedEvent`):
+
+| Field | Type | Source |
+|-------|------|--------|
+| `event_id` | UUID | from raw event |
+| `event_time` | TIMESTAMP WITH TZ | from raw event |
+| `tenant_id` | str(64) | from raw event |
+| `region` | str(16) | from raw event |
+| `event_type` | str(128) | from raw event |
+| `event_category` | str(32) | derived (first segment of event_type) |
+| `trace_id` | str(64) | W3C trace context propagated from product |
+| `run_id` | UUID | Hub run ID (propagated across products) |
+| `step_id` | UUID | Hub step ID |
+| `tool_id` | str(128) | from tools events |
+| `connector_id` | str(128) | from connectors events |
+| `status` | str(32) | success\|failure\|denied\|pending |
+| `latency_ms` | int | from raw event |
+| `token_count` | int | from LLM events |
+| `error_code` | str | from failure events |
+| `raw_payload` | JSONB | full raw event |
+
+---
+
+### 2.4 Raw Archive — `ingestion/storage/raw_archive.py`
+
+**Class:** `RawArchive`  
+**Storage:** MinIO/S3 via `S3Client`  
+**Key format:** `{tenant_id}/{region}/{event_time[:10]}/{event_id}.json`  
+**Bucket:** `settings.S3_BUCKET` (`control-tower-raw-events`)  
+**Content-Type:** `application/json`
+
+---
+
+## 3. Health Polling System
+
+Full design detail: `polling_api/HEALTH_POLLING_SYSTEM_NEW.md`.
+
+### 3.1 HealthMonitorService — `scheduler_service/health_check_scheduler.py`
+
+**Class:** `HealthMonitorService`
+
+**Lifecycle:**
+- Launched by `scheduler_main.py` within the `pattern-detector` container (no separate `scheduler-service` container)
+- `APScheduler` with `IntervalTrigger` fires every `POLL_INTERVAL_SECONDS` (default 60s)
+- Polls all configured modules concurrently
+
+**Configuration constants:**
+
+| Constant | Value | Purpose |
+|----------|-------|---------|
+| `POLL_INTERVAL_SECONDS` | 60 | Polling cadence |
+| `HEALTH_CACHE_TTL_SECONDS` | 120 | Redis TTL per key (survives one missed poll) |
+| `HTTP_TIMEOUT_SECONDS` | 10 | Per-module HTTP timeout |
+| `CONSECUTIVE_FAILURES_FOR_UNREACHABLE` | 3 | Failures before `unreachable` status |
+
+---
+
+### 3.2 HealthChecker
+
+- Tries `ready_endpoint` (`/health/ready`) first
+- Falls back to `health_endpoint` (`/health`) **only** if the first request fails with a connection error or timeout — if any HTTP response is received (even non-200), the result is returned immediately without fallback
+- Parses JSON response to extract sub-service health, critical flags, and non-critical failures
+- Returns `(ApiHealth, check_success: bool)`
+
+**Endpoint Fallback Logic:**
+```
+Request /health/ready
+        │
+        ▼
+┌───────────────────┐
+│ Connection error  │─── YES ──► Request /health (fallback)
+│ or timeout?       │
+└────────┬──────────┘
+         │ NO
+         ▼
+    HTTP Response?
+         │
+         ▼
+      RETURN
+```
+
+---
+
+### 3.3 HealthStatusCalculator
+
+**Status determination logic (scheduler-assigned — written to Redis):**
+
+| Condition | Status |
+|-----------|--------|
+| HTTP 200 + `critical_all_healthy=true` + no non-critical failures | `healthy` |
+| HTTP 200 + non-critical failures only | `degraded` |
+| HTTP failure + consecutive failures < 3 | `degraded` |
+| HTTP 200 + `critical_all_healthy=false` | `unreachable` |
+| Consecutive HTTP failures >= 3 | `unreachable` |
+
+> **Important:** The scheduler **never** sets `unknown` status. `unknown` is returned by the **API layer** (`health_service.py`) when no Redis data exists for a module. This happens when: the module is not configured, the Redis TTL has expired (120s), the service has not yet completed its first poll cycle, or Redis was flushed.
+
+On recovery: consecutive failures counter resets to 0.
+
+**Consecutive Failure Tracking:**
+
+| Poll # | HTTP Result | Previous Failures | New Failures | Status |
+|--------|-------------|-------------------|--------------|--------|
+| 1 | FAIL | 0 | 1 | DEGRADED |
+| 2 | FAIL | 1 | 2 | DEGRADED |
+| 3 | FAIL | 2 | 3 | UNREACHABLE |
+| 4 | FAIL | 3 | 4 | UNREACHABLE |
+| 5 | SUCCESS | 4 | 0 | HEALTHY (reset) |
+
+---
+
+### 3.4 HealthCache — Redis
+
+**Key format:** `ct:health:{module_name}`  
+**TTL:** 120 seconds  
+**TTL > poll interval** ensures data survives one missed poll cycle.
+
+**Stored model (`ModuleHealthData`):**
+- `module`, `status`, `checked_at`, `latency_ms`, `consecutive_failures`
+- `last_success_at`, `api_health` (raw endpoint response)
+
+---
+
+### 3.5 Health API Endpoints — `api_endpoints/health/health.py`
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /v1/telemetry/modules/health` | Returns health snapshot for all 6 modules |
+| `GET /v1/telemetry/modules/{module_name}/health` | Returns health snapshot for one module |
+
+Data is served from Redis cache. The API layer returns `status=unknown` (never written by the scheduler) when:
+1. Module name is not in `get_module_configs()` (never polled)
+2. Redis TTL (120s) expired — no poll in 120+ seconds
+3. First startup — before the first poll cycle completes
+4. Redis was flushed — all keys deleted
+
+---
+
+### 3.6 Module Configuration
+
+| Module | Base URL Setting | Health Endpoint | Ready Endpoint |
+|--------|-----------------|-----------------|----------------|
+| hub | `HUB_API_URL` | `/health` | `/health/ready` |
+| tools | `TOOLS_API_URL` | `/health` | `/health/ready` |
+| connectors | `CONNECTORS_API_URL` | `/health` | `/health/ready` |
+| memory | `MEMORY_API_URL` | `/health` | `/health/ready` |
+| marketplace | `MARKETPLACE_API_URL` | `/health` | `/health/ready` |
+| canvas | `CANVAS_API_URL` | `/health` | `/health/ready` |
+
+> **Note:** Tools and Connectors use the same endpoint for both `health_endpoint` and `ready_endpoint` as they may not have separate ready endpoints.
+
+---
+
+### 3.7 Response Parsing Behavior
+
+| API Response | Scheduler Behavior |
+|--------------|-------------------|
+| Has `sub_services` | Parses each sub-service; calculates `critical_all_healthy` and `non_critical_failures` |
+| Has `critical_all_healthy` in response | Uses API-provided value (overrides calculated) |
+| Has `non_critical_failures` in response | Uses API-provided value (overrides calculated) |
+| No `sub_services` key | `critical_all_healthy = True`, `non_critical_failures = []` |
+| Empty JSON `{}` | `critical_all_healthy = True` → **HEALTHY** |
+| Non-JSON response + HTTP 200 | `critical_all_healthy = True` → **HEALTHY** |
+| Non-JSON response + HTTP != 200 | `critical_all_healthy = False` → leads to **DEGRADED/UNREACHABLE** |
+
+---
+
+## 4. Anomaly Detection Engine
+
+### 3.1 Event-Level Detector — `anomaly/event_level_detector.py`
+
+**Class:** `EventLevelDetector`
+
+**Lifecycle:**
+- Initialised once at startup via `get_engine()` singleton
+- `initialize()`: loads YAML rules from `anomaly/rules/`, builds `event_type_index`
+- `get_anomalies(event)`: O(k) lookup where k = rules matching event_type
+
+**Rule schema (YAML):**
+```yaml
+id: RULE_001
+name: Budget Exceeded
+event_types: ["hub.budget.exceeded"]
+severity: high
+condition:
+  field: status
+  operator: eq
+  value: failure
+message: "Budget limit exceeded for run {run_id}"
+```
+
+**Index structure:** `dict[event_type → list[Rule]]`  
+Detected anomalies returned as `list[dict]` for batch insert by committer.
+
+---
+
+### 3.2 Pattern-Level Detector — `anomaly/pattern_level_detector.py`
+
+**Class:** `PatternLevelDetector`  
+**Trigger:** Scheduled polling (via `PatternDetectorService`)
+
+**Rule types:**
+| Type | SQL pattern | Example |
+|------|-------------|---------|
+| `rate_spike` | COUNT(*) in window > threshold | Failure rate > 10% in 5 min |
+| `latency_regression` | P99 latency > threshold | P99 > 3000ms in 15 min |
+| `error_rate` | failures / total > threshold | Error rate > 5% in 1 hour |
+| `absence` | COUNT(*) == 0 in window | No hub.run events in 10 min |
+| `sequential_failures` | N consecutive failures | 5 consecutive connector failures |
+
+Rules loaded from `anomaly/config/*.yaml` per domain.
+
+---
+
+## 4. Evidence Export Subsystem
+
+### 4.1 Export Request Flow — `services/evidence/export_service.py`
+
+**`create_export(request, requester)`:**
+1. Validate time window:
+   - timezone consistency (both aware or both naive)
+   - `end > start`
+   - `window_days <= settings.EVIDENCE_EXPORT_RETENTION_DAYS` (default 90)
+2. Extract `tenant_id`, `region`, `user_id`, `role` from requester dict
+3. Validate `requested_format` against `SUPPORTED_FORMATS = {"json", "csv", "pdf"}`
+4. INSERT `evidence_exports` row (status=`pending`, `progress_percent=0`)
+5. `export_worker.enqueue(payload)` — non-blocking Kafka produce with delivery callback
+6. `notification_service.publish_export_status(...)` — produces to `controltower.evidence.export.status`
+7. Return `EvidenceExportStatusResponse` (202)
+
+**`get_export_status(export_id, tenant_id)`:**
+1. DB lookup by `export_id` + `tenant_id`
+2. `_detect_available_formats()` — for `completed` exports, HEAD-checks all 3 format keys in S3 and merges with DB `available_formats`
+
+**`get_download_url(export_id, tenant_id, format)`:**
+1. DB lookup
+2. Validate format against `SUPPORTED_FORMATS`
+3. Check format in row's `available_formats`
+4. `_storage_location_for_format()` — resolves bucket/key by deriving from `storage_path` or constructing from tenant+export_id
+5. `s3_client.object_exists(bucket, key)` — guard before presigned URL generation
+6. `s3_client.generate_presigned_url(bucket, key, expiration=3600)`
+
+---
+
+### 4.2 Export Worker — `services/evidence/export_worker.py`
+
+**Class:** `EvidenceExportWorker`  
+**Consumer group:** `settings.EVIDENCE_EXPORT_CONSUMER_GROUP`  
+**Topic:** `settings.EVIDENCE_EXPORT_TOPIC` (`controltower.evidence.export.requests`)  
+**Workers:** up to 2 concurrent async tasks
+
+**Per-message processing:**
+```
+Deserialize payload
+    │
+    ├── Load export row (get_export_by_id) — worker-internal validation
+    ├── Verify tenant_id matches payload
+    ├── Verify status == "pending" (skip if re-delivered)
+    │
+    ├── UPDATE status=processing, progress=10%, step=querying_normalized_events
+    │
+    ├── Page through normalized_events (limit=1000, offset increments)
+    │       └── UPDATE progress 10–90% per page
+    │
+    ├── Build export_doc = {export_id, tenant_id, generated_at (UTC), events[]}
+    ├── json.dumps → json_content, SHA-256 checksum
+    │
+    ├── Ensure S3 bucket exists
+    │
+    ├── UPDATE status=processing, progress=90%, step=uploading_to_storage
+    │
+    ├── Multipart upload JSON → s3://{tenant_bucket}/exports/{export_id}.json
+    ├── [if csv requested] json_to_csv() → upload .csv
+    ├── [if pdf requested] json_to_pdf() → upload .pdf
+    │       └── Per-format errors are non-fatal; format skipped from available_formats
+    │
+    └── UPDATE status=completed, available_formats=[...], checksum, size_bytes
+            └── Publish completion notification
+```
+
+**Failure handling:**  
+`except Exception` at outer level → UPDATE status=failed, error_message set, wrapped in try-except so worker loop survives DB errors.
+
+---
+
+### 4.3 Export Event Bridge — `services/evidence/export_event_bridge.py`
+
+**Purpose:** Kafka → Redis fan-out for multi-instance SSE safety  
+**Consumer group:** `settings.EVIDENCE_EXPORT_STREAM_CONSUMER_GROUP` (separate from worker)
+
+**Per-message:**
+1. Parse JSON notification
+2. `redis.publish("export.status.{export_id}", raw_json)`
+3. `redis.lpush("export.history.{export_id}", raw_json)` — ring buffer
+4. `redis.ltrim("export.history.{export_id}", 0, 49)` — max 50 entries
+5. `redis.expire("export.history.{export_id}", 7200)` — 2h TTL
+
+---
+
+### 4.4 SSE Stream — `api_endpoints/evidence/evidence.py`
+
+**Endpoint:** `GET /v1/evidence/exports/{export_id}/stream`
+
+**Security check before opening stream:** verifies export exists AND belongs to `current_user.tenant_id`.
+
+**Generator logic:**
+1. Subscribe to Redis channel BEFORE reading history (avoid race)
+2. Replay history (lrange, newest-first → reversed → oldest-first)
+   - Tenant-check each event
+   - Dedup by `event_id` into `seen` set
+   - Early return if terminal state in history
+3. Live loop: `pubsub.get_message(timeout=1.0)`
+   - Tenant-check, dedup
+   - Yield `data: {raw}\n\n`
+   - Keepalive comment every 20s
+   - Return on `status in (completed, failed)`
+4. `finally`: unsubscribe + `redis.close()`
+
+---
+
+### 4.5 Format Converters — `services/evidence/export_format_converter.py`
+
+**`json_to_csv(json_str, export_type) → str`:**
+- Parses JSON → extracts `events` array (or uses root if list)
+- `_flatten_dict()` — recursive key flattening with `.` separator; lists → JSON string
+- `csv.DictWriter` — all unique flattened keys as columns
+
+**`json_to_pdf(json_str, export_type, export_id) → bytes`:**
+- ReportLab `SimpleDocTemplate` (letter size, in-memory BytesIO)
+- Metadata table: export_type, generated_at, record_count, checksum (truncated to 16 chars)
+- Events table: up to 100 rows, columns = ID / Type / Time / Status / Category
+- Lazy import via `_ensure_reportlab()` to handle missing package gracefully
+
+---
+
+## 5. API Layer
+
+### 5.1 Auth — `services/auth_service.py`
+
+**`get_current_user(credentials)` dependency:**
+- If `_is_dev_mode()` → return `_DEV_USER` (all roles, tenant=`tenant-dev`)
+- Else → `validate_keycloak_token(token)` → `_token_data_to_user_dict()`
+
+**`_is_dev_mode()`:** requires ALL three:
+1. `settings.AUTH_DEV_MODE == True`
+2. `settings.APP_ENV in {dev, local, test}`
+3. `settings.JWT_SECRET_KEY` is empty
+
+**Error responses:**  
+- Missing config → 503 (not 500)  
+- Invalid token → 401  
+- Insufficient permission → 403
+
+---
+
+### 5.2 RBAC — `security/rbac/rbac_service.py`
+
+**Role hierarchy:**
+```
+control_tower_security_admin
+    └── control_tower_admin
+            └── control_tower_operator
+                    └── control_tower_viewer
+```
+
+**Permissions by role:**
+| Role | Permissions |
+|------|-------------|
+| viewer | `control_tower:viewer` |
+| operator | viewer + `control_tower:operator` |
+| admin | operator + `control_tower:admin` |
+| security_admin | admin + `control_tower:security_admin` |
+
+---
+
+### 5.3 Admin API — `api_endpoints/admin/admin.py`
+
+| Endpoint | Method | Permission | Description |
+|----------|--------|------------|-------------|
+| `/tenants/{tenant_id}/posture` | GET | viewer | Tenant posture snapshot |
+| `/tenants/{tenant_id}/posture/history` | GET | viewer | Posture change history |
+| `/tenants/{tenant_id}/connectors/{id}/disable` | POST | operator | Disable connector |
+| `/tenants/{tenant_id}/connectors/{id}/enable` | POST | operator | Enable connector |
+| `/tenants/{tenant_id}/tools/{id}/disable` | POST | operator | Disable tool |
+| `/tenants/{tenant_id}/assets/{id}/disable` | POST | operator | Disable asset version |
+| `/tenants/{tenant_id}/workflows/pause` | POST | operator | Pause scheduled workflows |
+| `/tenants/{tenant_id}/emergency-kill-switch` | POST | admin | Emergency kill switch |
+| `/tenants/{tenant_id}/budgets` | GET/PUT | operator | Budget management |
+| `/actions/{id}/approve` | POST | admin | Approve pending action |
+| `/actions/{id}/deny` | POST | admin | Deny pending action |
+| `/actions` | GET | viewer | List all admin actions |
+
+---
+
+### 5.4 Telemetry API — `api_endpoints/telemetry/telemetry.py`
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/events:ingest` | POST | Internal test ingestion endpoint |
+| `/events/query` | POST | Filtered event query |
+| `/summary` | GET | Telemetry summary |
+| `/tools/{tool_id}/health` | GET | Tool health metrics |
+| `/connectors/{connector_id}/health` | GET | Connector health metrics |
+| `/memory/health` | GET | Memory health metrics |
+| `/runs/{run_id}/timeline` | GET | Run event timeline |
+| `/traces/{trace_id}/timeline` | GET | Cross-product trace timeline |
+
+---
+
+## 6. Database Schema (key tables)
+
+`normalized_events` and `anomalies` are separate tables in the same TimescaleDB/PostgreSQL instance.
+
+### 6.1 `normalized_events` (TimescaleDB hypertable)
+```sql
+PRIMARY KEY (event_time, event_id)
+PARTITION BY RANGE (event_time)     -- 1-day chunks
+SPACE PARTITION BY tenant_id         -- 4 partitions
+
+Indexes: event_time, tenant_id, event_type, trace_id, run_id, tool_id, connector_id, action_id
+```
+
+### 6.2 `anomalies`
+```sql
+anomaly_id UUID PK
+tenant_id  VARCHAR(64)
+rule_id    VARCHAR(64)
+severity   VARCHAR(16)   -- critical|high|medium|low|info
+event_id   UUID          -- triggering event (nullable for pattern anomalies)
+detected_at TIMESTAMP WITH TZ
+resolved_at TIMESTAMP WITH TZ
+status     VARCHAR(16)   -- open|acknowledged|resolved
+details    JSONB
+```
+
+### 6.3 `evidence_exports`
+```sql
+export_id         UUID PK
+tenant_id         VARCHAR(64)
+export_type       VARCHAR(64)   -- AUDIT_TIMELINE|RESIDENCY_REPORT|ACCESS_CHANGES|INSTALL_ACTIVE
+status            VARCHAR(16)   -- pending|processing|completed|failed
+progress_percent  INTEGER
+current_step      VARCHAR(64)
+available_formats TEXT[]        -- ['json','csv','pdf']
+storage_path      VARCHAR(256)  -- s3://bucket/key (JSON canonical)
+checksum_sha256   VARCHAR(64)
+size_bytes        BIGINT
+completed_at      TIMESTAMP WITH TZ (timezone-aware)
+error_message     TEXT
+```
+
+### 6.4 `admin_actions`
+```sql
+action_id    UUID PK
+tenant_id    VARCHAR(64)
+action_type  VARCHAR(64)
+status       VARCHAR(16)   -- pending|approved|denied|executing|completed|failed
+requester_id VARCHAR(128)
+approver_id  VARCHAR(128)
+request_data JSONB
+result_data  JSONB
+created_at   TIMESTAMP WITH TZ
+```
+
+---
+
+## 7. Kafka Topics Summary
+
+| Topic | Producer | Consumer | Consumer Group |
+|-------|----------|----------|----------------|
+| `hub` | Hub module | `hub-consumer` | `ct-hub-group` |
+| `canvas` | Canvas module | `canvas-consumer` | `ct-canvas-group` |
+| `tools` | Tools module | `tools-consumer` | `ct-tools-group` |
+| `connectors` | Connectors module | `connectors-consumer` | `ct-connectors-group` |
+| `memory` | Memory module | `memory-consumer` | `ct-memory-group` |
+| `marketplace` | Marketplace module | `marketplace-consumer` | `ct-marketplace-group` |
+| `controltower.evidence.export.requests` | ExportService | EvidenceExportWorker | `control-tower-evidence-exporter-v1` |
+| `controltower.evidence.export.status` | ExportWorker + NotificationService | ExportEventBridge | `control-tower-sse-bridge-v1` |
+
+---
+
+## 7.1 Compose Infrastructure Notes (Dev)
+
+1. Kafka runs in KRaft mode (`KAFKA_PROCESS_ROLES=broker,controller`) with `CLUSTER_ID` and `KAFKA_CONTROLLER_QUORUM_VOTERS` configured.
+2. Redis is exposed on host port `6380` and remains reachable as `redis:6379` from compose services.
+3. Grafana is included as a first-class observability service and depends on Prometheus.
+4. Topic-per-consumer deployment improves domain isolation and enables per-domain horizontal scaling.
+
+---
+
+## 8. Redis Key Namespace
+
+| Key pattern | Type | Purpose | TTL |
+|-------------|------|---------|-----|
+| `export.status.{export_id}` | Channel (Pub/Sub) | Live SSE fan-out | — |
+| `export.history.{export_id}` | List (ring buffer) | SSE reconnect replay | 2h |
+
+---
+
+## 9. MinIO/S3 Bucket Layout
+
+| Bucket | Content | Key Pattern |
+|--------|---------|-------------|
+| `control-tower-raw-events` | Raw event JSON | `{tenant_id}/{region}/{date}/{event_id}.json` |
+| `control-tower-evidence-{tenant}` | Evidence bundles | `exports/{export_id}.json`, `.csv`, `.pdf` |
+
+---
+
+## 10. Metrics Exposed to Prometheus
+
+| Metric | Type | Labels |
+|--------|------|--------|
+| `reinvention_ai_requests_total` | Counter | product, operation, status |
+| `reinvention_ai_request_duration_seconds` | Histogram | product, operation |
+| `reinvention_ai_active_connections` | Gauge | product |
+| `reinvention_ai_tokens_total` | Counter | product, model |
+| `reinvention_ai_tools_invocations_total` | Counter | tool_id, tenant_id, status |
+| `reinvention_ai_tools_latency_seconds` | Histogram | tool_id, tenant_id |
+| `reinvention_ai_export_requested_total` | Counter | tenant_id |
+| `reinvention_ai_export_completed_total` | Counter | tenant_id, format |
+| `reinvention_ai_export_denied_total` | Counter | tenant_id |
+
+---
+
+## 10.1 Future Development Alignment
+
+Detailed scope, sequencing, and release planning are maintained in `docs/FUTURE_DEVELOPMENT.md`.
+
+This LLD intentionally includes only implementation-driving details from that roadmap:
+
+1. API/event contracts required for build and integration.
+2. Correlation keys and required telemetry fields.
+3. RBAC, audit, and approval requirements for admin actions.
+4. MVP/GA engineering readiness checks that affect implementation and testing.
+
+---
+
+## Sequence Diagrams (Module Flows)
+
+The following sequence diagrams capture implementation-critical behavior across the major module flows.
+
+### Telemetry Ingestion (Domain Consumer)
+
+// Generated by GitHub Copilot
+```mermaid
+sequenceDiagram
+   participant Producer as Producer Module
+   participant Kafka as Kafka Topic
+   participant Consumer as Domain Consumer
+   participant Validator as EventValidator
+   participant Normalizer as EventNormalizer
+   participant Archive as RawArchive/MinIO
+   participant Metrics as MetricsCollector
+    participant DB as normalized_events table
+
+   Producer->>Kafka: Publish domain event
+   Consumer->>Kafka: Poll message
+   Consumer->>Validator: validate(event)
+   alt invalid event
+      Validator-->>Consumer: validation errors
+      Consumer-->>Consumer: Log and skip commit
+   else valid event
+      Consumer->>Archive: store raw payload
+      Consumer->>Normalizer: normalize(event)
+      Consumer->>Metrics: record_event(normalized)
+      Consumer->>DB: batch insert normalized/anomalies
+      Consumer->>Kafka: Commit offset
+   end
+```
+
+### Admin Control Action (RBAC + Audit)
+
+// Generated by GitHub Copilot
+```mermaid
+sequenceDiagram
+   participant User as Admin User
+   participant API as Admin API
+   participant Auth as Auth/RBAC
+   participant Approval as Approval Service
+   participant Control as Control Service
+   participant External as External Product API
+   participant Audit as Audit Trail DB
+
+   User->>API: POST admin action
+   API->>Auth: Validate token + permission
+   alt unauthorized
+      Auth-->>API: 401/403
+      API-->>User: Reject request
+   else authorized
+      API->>Approval: Check approval requirement
+      alt approval required
+         Approval-->>API: pending
+         API->>Audit: Log requested action
+         API-->>User: Accepted/Pending
+      else immediate execution
+         API->>Control: Execute action
+         Control->>External: Call control endpoint
+         External-->>Control: Result
+         API->>Audit: Log completed/failed action
+         API-->>User: Action result
+      end
+   end
+```
+
+### Evidence Export (Request to Download)
+
+// Generated by GitHub Copilot
+```mermaid
+sequenceDiagram
+   participant User as API Client
+   participant API as Evidence API
+   participant DB as EvidenceExportsDB
+   participant Kafka as Kafka
+   participant Worker as Export Worker
+   participant S3 as MinIO/S3
+   participant Bridge as ExportEventBridge
+   participant Redis as Redis PubSub
+
+   User->>API: POST /v1/evidence:export
+   API->>DB: Create pending export row
+   API->>Kafka: Publish export request
+   API-->>User: 202 export_id
+
+   Worker->>Kafka: Consume export request
+   Worker->>DB: Set status=processing
+   Worker->>DB: Query normalized events
+   Worker->>S3: Upload json/csv/pdf
+   Worker->>DB: Set status=completed
+   Worker->>Kafka: Publish export status
+
+   Bridge->>Kafka: Consume export status
+   Bridge->>Redis: Publish and append history
+   User->>API: GET stream/download
+   API->>Redis: Stream status events
+   API-->>User: SSE updates + download URL
+```
+
+### Pattern Anomaly Detection (Scheduled)
+
+// Generated by GitHub Copilot
+```mermaid
+sequenceDiagram
+   participant Scheduler as PatternDetectorService
+   participant Detector as PatternLevelDetector
+    participant DB as normalized_events table
+    participant AnomalyDB as anomalies table
+   participant Alert as Alert Hook
+
+   Scheduler->>Detector: Run detection cycle
+   Detector->>DB: Execute rule query window
+   DB-->>Detector: Aggregated metrics
+   alt threshold breached
+      Detector->>AnomalyDB: Insert anomaly record
+      Detector->>Alert: Emit alert event/hook
+   else no breach
+      Detector-->>Scheduler: No anomalies
+   end
+```
+
+### Correlation Timeline Query
+
+// Generated by GitHub Copilot
+```mermaid
+sequenceDiagram
+   participant User as Ops User
+   participant API as Telemetry API
+   participant Correlation as Correlation Service
+    participant DB as normalized_events table
+
+   User->>API: GET run/trace timeline
+   API->>Correlation: correlate_by_run_id/trace_id
+   Correlation->>DB: Query by trace_id + run_id + tenant
+   DB-->>Correlation: Ordered event set
+   Correlation-->>API: Correlated timeline model
+   API-->>User: Timeline response
+```
+
+### Health Polling (Scheduled)
+
+// Generated by GitHub Copilot
+```mermaid
+sequenceDiagram
+    participant Scheduler as APScheduler (60s)
+    participant Monitor as HealthMonitorService
+    participant Checker as HealthChecker
+    participant Module as Module /health/ready
+    participant Calculator as HealthStatusCalculator
+    participant Cache as HealthCache (Redis)
+    participant API as Telemetry API
+    participant User as Ops User
+
+    Scheduler->>Monitor: Trigger poll cycle
+    Monitor->>Checker: check_module_health(config)
+    Checker->>Module: GET /health/ready (timeout 10s)
+    alt HTTP 200
+        Module-->>Checker: JSON with sub_services + critical flags
+        Checker->>Calculator: calculate_status(api_health, success=true, prev_failures)
+    else HTTP error or timeout
+        Checker->>Calculator: calculate_status(api_health, success=false, prev_failures)
+    end
+    Calculator-->>Monitor: (status, new_failure_count)
+    Monitor->>Cache: store ModuleHealthData (TTL=120s)
+    User->>API: GET /v1/telemetry/modules/health
+    API->>Cache: GET ct:health:{module}
+    alt key exists
+        Cache-->>API: ModuleHealthData
+        API-->>User: status + latency + sub_services
+    else TTL expired
+        Cache-->>API: null
+        API-->>User: status=unknown
+    end
+```
+
+---
+
+## 11. Future Implementation — OpenTelemetry (`otel/`)
+
+### 11.1 Scope
+
+OpenTelemetry is planned as a future observability layer to complement existing Prometheus metrics.
+
+Planned repository location:
+
+- `otel/`
+
+### 11.2 Planned Components
+
+1. **OTel SDK instrumentation** inside Control Tower services:
+   - FastAPI request spans
+   - Kafka consumer/producer spans
+   - AsyncPG/SQLAlchemy DB spans
+   - S3/MinIO client spans
+2. **OTel Collector** as a dedicated container/service.
+3. **Trace backend** integration (Tempo or Jaeger) using OTLP export, and **log backend** integration with Loki.
+4. Optional log correlation by injecting `trace_id`/`span_id` into structured logs.
+
+### 11.3 Planned Data Path
+
+```
+Control Tower Services
+   └── OTLP (gRPC/HTTP)
+       └── OTel Collector (future container)
+           ├── traces  -> Tempo/Jaeger
+           ├── metrics -> Prometheus remote write or OTLP backend
+           └── logs    -> Loki (or compatible log backend)
+```
+
+### 11.4 Planned Config Artifacts
+
+Future files under `otel/` are expected to include:
+
+1. Collector config (`otel-collector-config.yaml`)
+2. Environment overrides (`dev`, `staging`, `prod`)
+3. Sampling and processor policies
+4. Exporter endpoint definitions and auth settings

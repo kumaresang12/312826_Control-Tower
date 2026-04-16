@@ -55,3 +55,7 @@ permissions:
   contents: write
   id-token: write
   actions: read
+
+jobs:
+  build-and-deploy: 
+  run:  echo "Building and deploying to ${{ github.event.inputs.environment }} with deploy=${{ github.event.inputs.deploy }} and dry-run=${{ github.event.inputs['dry-run'] }}"

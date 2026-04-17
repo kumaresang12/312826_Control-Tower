@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: control-tower-api
+  namespace: control-tower
+  labels:
+    app: control-tower-api
+    component: control-tower
+spec:
+  type: ClusterIP
+  selector:
+    app: control-tower-api
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 8005

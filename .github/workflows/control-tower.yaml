@@ -95,6 +95,11 @@ jobs:
         ENVIRONMENT_URL=/riai/environment/base_url
         KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
         MINIO_ENDPOINT_URL=/riai/minio/endpoint_url 
+        REDIS_URL=/riai/redis/url
+        ENVIRONMENT=/riai/environment/name
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+        DATABASE_URL=/riai/database/url
 
       # Preview deployment without applying resources when true.
       dry-run: ${{ inputs.dry-run }} 

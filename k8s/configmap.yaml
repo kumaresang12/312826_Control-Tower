@@ -13,13 +13,13 @@ data:
   # Redis Configuration
   REDIS_URL: ${REDIS_URL} # e.g., "redis://redis:6379/0"
   # Application Settings
-  APP_ENV: "dev"
+  APP_ENV: ${ENVIRONMENT} # e.g., "development", "staging", "production"
   AUTH_DEV_MODE: "true"
   DISABLE_CONSUMER: "true"
   # Internal Service URLs
-  MEMORY_API_URL: 
-  MARKETPLACE_API_URL: 
-  CANVAS_API_URL: 
-  HUB_API_URL: 
-  TOOLS_API_URL: 
-  CONNECTORS_API_URL: 
+  MEMORY_API_URL: ${ENVIRONMENT_URL}/riai/enterprise-memory
+  MARKETPLACE_API_URL: ${ENVIRONMENT_URL}/riai/marketplace
+  CANVAS_API_URL: ${ENVIRONMENT_URL}/riai/canvas
+  HUB_API_URL: ${ENVIRONMENT_URL}/riai/hub
+  TOOLS_API_URL: ${ENVIRONMENT_URL}/riai/tools
+  CONNECTORS_API_URL: ${ENVIRONMENT_URL}/riai/connectors

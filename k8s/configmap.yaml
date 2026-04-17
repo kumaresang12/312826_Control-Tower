@@ -23,3 +23,4 @@ data:
   HUB_API_URL: ${ENVIRONMENT_URL}/riai/hub
   TOOLS_API_URL: ${ENVIRONMENT_URL}/riai/tools
   CONNECTORS_API_URL: ${ENVIRONMENT_URL}/riai/connectors
+  DATABASE_URL: 'postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/control-tower' # Optional: If you want to keep the database URL secret as well

@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: api
-          image: reinvention-ai/control-tower:latest:latest
+          image: reinvention-ai/control-tower-api:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8005

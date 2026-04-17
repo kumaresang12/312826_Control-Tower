@@ -54,7 +54,7 @@ jobs:
   #   2. Docker image build and push to ECR
   #   3. Kubernetes deployment to EKS control tower namespace
   # ============================================
-  build-and-deploy-control tower-api:
+  build-and-deploy-control-tower-api:
     name: Build & Deploy control tower API
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
     with:

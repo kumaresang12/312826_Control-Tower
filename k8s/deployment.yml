@@ -27,17 +27,9 @@ spec:
           envFrom:
             - configMapRef:
                 name: control-tower-config
-          env:
-            - name: AWS_ACCESS_KEY_ID
-              valueFrom:
-                secretKeyRef:
-                  name: control-tower-secrets
-                  key: AWS_ACCESS_KEY_ID
-            - name: AWS_SECRET_ACCESS_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: control-tower-secrets
-                  key: AWS_SECRET_ACCESS_KEY
+          envFrom:
+            - secretRef:
+                name: control-tower-secrets
           livenessProbe:
             httpGet:
               path: /health

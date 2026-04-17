@@ -99,7 +99,12 @@ jobs:
         ENVIRONMENT=/riai/environment/name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
-        DATABASE_URL=/riai/database/url
+        POSTGRES_USER=/riai/aurora/master_username
+        POSTGRES_PASSWORD=/riai/aurora/master_password
+        POSTGRES_HOST=/riai/aurora/cluster_endpoint
+        POSTGRES_PORT=/riai/aurora/port
+
+        
 
       # Preview deployment without applying resources when true.
       dry-run: ${{ inputs.dry-run }} 

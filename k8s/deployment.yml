@@ -1,24 +1,24 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: api
+  name: control-tower-api
   namespace: control-tower
   labels:
-    app: api
+    app: control-tower-api
     component: control-tower
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: api
+      app: control-tower-api
   template:
     metadata:
       labels:
-        app: api
+        app: control-tower-api
         component: control-tower
     spec:
       containers:
-        - name: api
+        - name: control-tower-api
           image: reinvention-ai/control-tower-api:latest
           imagePullPolicy: Always
           ports:

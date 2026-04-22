@@ -54,9 +54,10 @@ class Settings(BaseSettings):
     AWS_SECRET_ACCESS_KEY: str = "minioadmin"
 
     # Security Spine
-    SECURITY_SPINE_URL: str = "https://security-spine.example.com"
     OPA_URL: str = "http://localhost:8181"
     OPA_TIMEOUT: int = 5
+    SECURITY_SPINE_URL: str = "http://host.docker.internal:8003"
+    DECISION_API_TIMEOUT_SECONDS: float = 2.0
 
     # Vault
     VAULT_URL: str = "http://localhost:8200"

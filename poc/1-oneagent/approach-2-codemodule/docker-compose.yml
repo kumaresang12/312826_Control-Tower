@@ -1,0 +1,59 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: poc/1-oneagent/approach-2-codemodule/Dockerfile.oneagent
+    image: reinvention/control-tower:oneagent
+    environment:
+      - DT_TENANT=${DT_TENANT}
+      - DT_TENANTTOKEN=${DT_TENANTTOKEN}
+      - DT_CONNECTION_POINT=${DT_CONNECTION_POINT}
+
+  hub-consumer:
+    image: reinvention/control-tower:oneagent
+    environment:
+      - DT_TENANT=${DT_TENANT}
+      - DT_TENANTTOKEN=${DT_TENANTTOKEN}
+      - DT_CONNECTION_POINT=${DT_CONNECTION_POINT}
+
+  tools-consumer:
+    image: reinvention/control-tower:oneagent
+    environment:
+      - DT_TENANT=${DT_TENANT}
+      - DT_TENANTTOKEN=${DT_TENANTTOKEN}
+      - DT_CONNECTION_POINT=${DT_CONNECTION_POINT}
+
+  canvas-consumer:
+    image: reinvention/control-tower:oneagent
+    environment:
+      - DT_TENANT=${DT_TENANT}
+      - DT_TENANTTOKEN=${DT_TENANTTOKEN}
+      - DT_CONNECTION_POINT=${DT_CONNECTION_POINT}
+
+  connectors-consumer:
+    image: reinvention/control-tower:oneagent
+    environment:
+      - DT_TENANT=${DT_TENANT}
+      - DT_TENANTTOKEN=${DT_TENANTTOKEN}
+      - DT_CONNECTION_POINT=${DT_CONNECTION_POINT}
+
+  memory-consumer:
+    image: reinvention/control-tower:oneagent
+    environment:
+      - DT_TENANT=${DT_TENANT}
+      - DT_TENANTTOKEN=${DT_TENANTTOKEN}
+      - DT_CONNECTION_POINT=${DT_CONNECTION_POINT}
+
+  marketplace-consumer:
+    image: reinvention/control-tower:oneagent
+    environment:
+      - DT_TENANT=${DT_TENANT}
+      - DT_TENANTTOKEN=${DT_TENANTTOKEN}
+      - DT_CONNECTION_POINT=${DT_CONNECTION_POINT}
+
+  scheduler-service:
+    image: reinvention/control-tower:oneagent
+    environment:
+      - DT_TENANT=${DT_TENANT}
+      - DT_TENANTTOKEN=${DT_TENANTTOKEN}
+      - DT_CONNECTION_POINT=${DT_CONNECTION_POINT}

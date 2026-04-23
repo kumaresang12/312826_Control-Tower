@@ -1,0 +1,10 @@
+FROM reinvention/control-tower:latest
+
+USER root
+
+# Inject OneAgent python code module into the application image
+# This bakes OneAgent inside the container for application-only monitoring
+COPY --from=nrh57182.live.dynatrace.com/linux/oneagent-codemodules:python / /
+ENV LD_PRELOAD=/opt/dynatrace/oneagent/agent/lib64/liboneagentproc.so
+
+USER appuser

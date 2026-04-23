@@ -1,0 +1,26 @@
+FROM reinvention/control-tower:latest
+
+USER root
+
+# Install OTel packages into the venv using uv
+RUN /usr/local/bin/uv pip install --python /opt/venv \
+    opentelemetry-distro \
+    opentelemetry-exporter-otlp \
+    opentelemetry-instrumentation-fastapi \
+    opentelemetry-instrumentation-sqlalchemy \
+    opentelemetry-instrumentation-redis \
+    opentelemetry-instrumentation-httpx \
+    opentelemetry-instrumentation-asyncpg \
+    opentelemetry-instrumentation-logging
+
+# Copy POC-specific files into the installed package (no changes to source code)
+COPY poc/3-manual-instrumentation/telemetry.py \
+     /opt/venv/lib/python3.13/site-packages/reinvention_ai_control_tower/core/telemetry.py
+
+COPY poc/3-manual-instrumentation/consumer.py \
+     /opt/venv/lib/python3.13/site-packages/reinvention_ai_control_tower/ingestion/consumer.py
+
+COPY poc/3-manual-instrumentation/__main__.py \
+     /opt/venv/lib/python3.13/site-packages/reinvention_ai_control_tower/__main__.py
+
+USER appuser

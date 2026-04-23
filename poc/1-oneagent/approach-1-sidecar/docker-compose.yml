@@ -1,0 +1,23 @@
+services:
+  dynatrace-oneagent:
+    image: dynatrace/oneagent:latest
+    container_name: dynatrace-oneagent
+    environment:
+      - ONEAGENT_INSTALLER_SCRIPT_URL=https://${DT_TENANT}.live.dynatrace.com/api/v1/deployment/installer/agent/unix/default/latest
+      - ONEAGENT_INSTALLER_DOWNLOAD_TOKEN=${DT_PAASTOKEN}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock  # discover all containers
+      - /proc:/proc                                 # read process metrics
+      - /sys:/sys                                   # read system metrics
+      - /:/mnt/root                                 # install on host filesystem
+      - oneagent_data:/mnt/oneagent-output
+    cap_add:
+      - SYS_PTRACE   # trace/inspect other processes
+      - SYS_ADMIN    # mount/unmount filesystems
+    privileged: true
+    pid: "host"          # share host process namespace
+    network_mode: host   # use host network directly
+    restart: unless-stopped
+
+volumes:
+  oneagent_data:

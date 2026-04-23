@@ -1,0 +1,144 @@
+services:
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Dynatrace OTel Collector
+  # ═══════════════════════════════════════════════════════════════════════════
+  dynatrace-otel-collector:
+    image: ghcr.io/dynatrace/dynatrace-otel-collector/dynatrace-otel-collector:0.47.0
+    container_name: dynatrace-otel-collector
+    volumes:
+      - ./poc/2-dynatrace-otel-collector/otel-collector-config.yaml:/etc/otelcol/config.yaml
+    environment:
+      - DT_ENDPOINT=${DT_ENDPOINT}
+      - DT_API_TOKEN=${DT_API_TOKEN}
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    restart: unless-stopped
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Override app services to use OTel instrumented image + send to collector
+  # ═══════════════════════════════════════════════════════════════════════════
+
+  api:
+    build:
+      context: .
+      dockerfile: poc/2-dynatrace-otel-collector/Dockerfile.otel
+    image: reinvention/control-tower:otel
+    command: ["opentelemetry-instrument", "python", "-m", "reinvention_ai_control_tower"]
+    environment:
+      - OTEL_SERVICE_NAME=control-tower-api
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://dynatrace-otel-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_RESOURCE_ATTRIBUTES=service.namespace=reinvention-ai,deployment.environment=dev
+      - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
+    depends_on:
+      - dynatrace-otel-collector
+
+  hub-consumer:
+    image: reinvention/control-tower:otel
+    command: ["opentelemetry-instrument", "python", "-m", "reinvention_ai_control_tower"]
+    environment:
+      - OTEL_SERVICE_NAME=control-tower-hub-consumer
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://dynatrace-otel-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_RESOURCE_ATTRIBUTES=service.namespace=reinvention-ai,deployment.environment=dev
+      - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
+    depends_on:
+      - dynatrace-otel-collector
+
+  tools-consumer:
+    image: reinvention/control-tower:otel
+    command: ["opentelemetry-instrument", "python", "-m", "reinvention_ai_control_tower"]
+    environment:
+      - OTEL_SERVICE_NAME=control-tower-tools-consumer
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://dynatrace-otel-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_RESOURCE_ATTRIBUTES=service.namespace=reinvention-ai,deployment.environment=dev
+      - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
+    depends_on:
+      - dynatrace-otel-collector
+
+  canvas-consumer:
+    image: reinvention/control-tower:otel
+    command: ["opentelemetry-instrument", "python", "-m", "reinvention_ai_control_tower"]
+    environment:
+      - OTEL_SERVICE_NAME=control-tower-canvas-consumer
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://dynatrace-otel-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_RESOURCE_ATTRIBUTES=service.namespace=reinvention-ai,deployment.environment=dev
+      - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
+    depends_on:
+      - dynatrace-otel-collector
+
+  connectors-consumer:
+    image: reinvention/control-tower:otel
+    command: ["opentelemetry-instrument", "python", "-m", "reinvention_ai_control_tower"]
+    environment:
+      - OTEL_SERVICE_NAME=control-tower-connectors-consumer
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://dynatrace-otel-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_RESOURCE_ATTRIBUTES=service.namespace=reinvention-ai,deployment.environment=dev
+      - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
+    depends_on:
+      - dynatrace-otel-collector
+
+  memory-consumer:
+    image: reinvention/control-tower:otel
+    command: ["opentelemetry-instrument", "python", "-m", "reinvention_ai_control_tower"]
+    environment:
+      - OTEL_SERVICE_NAME=control-tower-memory-consumer
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://dynatrace-otel-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_RESOURCE_ATTRIBUTES=service.namespace=reinvention-ai,deployment.environment=dev
+      - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
+    depends_on:
+      - dynatrace-otel-collector
+
+  marketplace-consumer:
+    image: reinvention/control-tower:otel
+    command: ["opentelemetry-instrument", "python", "-m", "reinvention_ai_control_tower"]
+    environment:
+      - OTEL_SERVICE_NAME=control-tower-marketplace-consumer
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://dynatrace-otel-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_RESOURCE_ATTRIBUTES=service.namespace=reinvention-ai,deployment.environment=dev
+      - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
+    depends_on:
+      - dynatrace-otel-collector
+
+  scheduler-service:
+    image: reinvention/control-tower:otel
+    command: ["opentelemetry-instrument", "python", "-m", "reinvention_ai_control_tower.scheduler_main"]
+    environment:
+      - OTEL_SERVICE_NAME=control-tower-scheduler
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://dynatrace-otel-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_RESOURCE_ATTRIBUTES=service.namespace=reinvention-ai,deployment.environment=dev
+      - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
+    depends_on:
+      - dynatrace-otel-collector

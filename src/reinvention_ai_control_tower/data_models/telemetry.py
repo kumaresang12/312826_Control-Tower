@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 class EventCategory(str, Enum):
     """Event categories"""
+
     HUB = "hub"
     TOOLS = "tools"
     CONNECTORS = "connectors"
@@ -21,6 +22,7 @@ class EventCategory(str, Enum):
 
 class EventStatus(str, Enum):
     """Event status"""
+
     SUCCESS = "success"
     FAILURE = "failure"
     DENIED = "denied"
@@ -30,20 +32,29 @@ class EventStatus(str, Enum):
 
 class TimeWindow(BaseModel):
     """Time window for queries"""
+
     start: datetime
     end: datetime
 
 
 class TelemetryQueryRequest(BaseModel):
     """Telemetry query request"""
+
     time_window: TimeWindow
-    filters: Optional[Dict[str, Any]] = Field(None, description="Query filters")
-    aggregations: Optional[Dict[str, Any]] = Field(None, description="Aggregation config")
-    pagination: Optional[Dict[str, int]] = Field(None, description="Pagination config")
+    filters: Optional[Dict[str, Any]] = Field(
+        None, description="Query filters"
+    )
+    aggregations: Optional[Dict[str, Any]] = Field(
+        None, description="Aggregation config"
+    )
+    pagination: Optional[Dict[str, int]] = Field(
+        None, description="Pagination config"
+    )
 
 
 class NormalizedEvent(BaseModel):
     """Normalized event response"""
+
     event_id: str
     event_type: str
     event_category: str
@@ -62,6 +73,7 @@ class NormalizedEvent(BaseModel):
 
 class TelemetryQueryResponse(BaseModel):
     """Telemetry query response"""
+
     query_id: str
     executed_at: datetime
     total_count: int
@@ -72,6 +84,7 @@ class TelemetryQueryResponse(BaseModel):
 
 class RunTimelineResponse(BaseModel):
     """Run timeline response"""
+
     run_id: str
     workflow_id: Optional[str]
     tenant_id: str
@@ -87,6 +100,7 @@ class RunTimelineResponse(BaseModel):
 
 class TraceTimelineResponse(BaseModel):
     """Trace timeline response"""
+
     trace_id: str
     span_count: int
     start_time: datetime
@@ -97,6 +111,7 @@ class TraceTimelineResponse(BaseModel):
 
 class ConnectorHealthResponse(BaseModel):
     """Connector health response"""
+
     connector_id: str
     window: str
     metrics: Dict[str, Any]
@@ -105,6 +120,7 @@ class ConnectorHealthResponse(BaseModel):
 
 class ToolHealthResponse(BaseModel):
     """Tool health response"""
+
     tool_id: str
     window: str
     metrics: Dict[str, Any]
@@ -113,6 +129,7 @@ class ToolHealthResponse(BaseModel):
 
 class MemoryHealthResponse(BaseModel):
     """Memory health response"""
+
     window: str
     metrics: Dict[str, Any]
     model_versions: List[Dict[str, Any]]
@@ -121,8 +138,23 @@ class MemoryHealthResponse(BaseModel):
 
 class TelemetrySummaryResponse(BaseModel):
     """Telemetry summary response"""
+
     window: str
     by_category: Dict[str, Any]
     run_metrics: Dict[str, Any]
     anomalies: Dict[str, Any]
 
+
+class SQLPromptRequest(BaseModel):
+    prompt: str
+    limit: Optional[int] = Field(
+        None, ge=1, le=1000, description="Maximum rows to return"
+    )
+    offset: int = Field(0, ge=0, description="Number of rows to skip")
+    stream: bool = Field(
+        False, description="Stream results as NDJSON for large datasets"
+    )
+
+
+class SQLPromptResponse(BaseModel):
+    sql: str

@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from prometheus_client import make_asgi_app
 
 from reinvention_ai_control_tower import __version__
@@ -98,7 +99,9 @@ async def lifespan(app: FastAPI):
     await export_worker.start()
 
     # 5. Start Export Event Bridge (Kafka → Redis Pub/Sub → SSE)
-    logger.info("Starting evidence export event bridge (Kafka → Redis → SSE).")
+    logger.info(
+        "Starting evidence export event bridge (Kafka → Redis → SSE)."
+    )
     await export_event_bridge.start()
 
     yield
@@ -128,9 +131,7 @@ app = FastAPI(
 app.include_router(
     telemetry.router, prefix="/v1/telemetry", tags=["Telemetry"]
 )
-app.include_router(
-    health_router, prefix="/v1/telemetry", tags=["Health"]
-)
+app.include_router(health_router, prefix="/v1/telemetry", tags=["Health"])
 app.include_router(admin.router, prefix="/v1", tags=["Admin"])
 app.include_router(
     evidence.router, prefix="/v1/evidence", tags=["Evidence"]
@@ -148,6 +149,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 @app.get("/")

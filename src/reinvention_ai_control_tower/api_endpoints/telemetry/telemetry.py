@@ -560,31 +560,19 @@ async def generate_sql_and_query_events(
                         time.perf_counter() - db_start
                     ) * 1000
 
-                    yield (
-                        json.dumps(
-                            {
-                                "type": "meta",
-                                "sql": sql,
-                                "pagination": first_page["pagination"],
-                                "diagnostics": {
-                                    "actual_query": sql,
-                                    "prompt_to_query_time_ms": round(
-                                        prompt_to_query_ms, 2
-                                    ),
-                                    "token_usage_input": usage.get(
-                                        "prompt_tokens"
-                                    ),
-                                    "token_usage_output": usage.get(
-                                        "completion_tokens"
-                                    ),
-                                    "token_source": usage.get(
-                                        "source", "unknown"
-                                    ),
-                                },
-                            }
-                        )
-                        + "\n"
-                    ).encode("utf-8")
+                    meta_payload = {
+                        "type": "meta",
+                        # "sql": sql,  # hidden — internal detail
+                        "pagination": first_page["pagination"],
+                        # "diagnostics": {  # hidden — internal detail
+                        #     "actual_query": sql,
+                        #     "prompt_to_query_time_ms": round(prompt_to_query_ms, 2),
+                        #     "token_usage_input": usage.get("prompt_tokens"),
+                        #     "token_usage_output": usage.get("completion_tokens"),
+                        #     "token_source": usage.get("source", "unknown"),
+                        # },
+                    }
+                    yield (json.dumps(meta_payload) + "\n").encode("utf-8")
 
                     for row in first_page["results"]:
                         yield (
@@ -658,12 +646,10 @@ async def generate_sql_and_query_events(
                     done_payload = {
                         "type": "done",
                         "streamed": streamed,
-                        "diagnostics": {
-                            "total_time_ms": round(total_ms, 2),
-                            "db_fetch_time_ms": round(
-                                db_fetch_ms_total, 2
-                            ),
-                        },
+                        # "diagnostics": {  # hidden — internal detail
+                        #     "total_time_ms": round(total_ms, 2),
+                        #     "db_fetch_time_ms": round(db_fetch_ms_total, 2),
+                        # },
                     }
 
                     if has_more_pages:
@@ -705,20 +691,18 @@ async def generate_sql_and_query_events(
                 for row in query_output["results"]
             ]
             return {
-                "sql": sql,
+                # "sql": sql,  # hidden — internal detail
                 "results": serialized_results,
                 "pagination": query_output["pagination"],
-                "diagnostics": {
-                    "actual_query": sql,
-                    "total_time_ms": round(total_ms, 2),
-                    "prompt_to_query_time_ms": round(
-                        prompt_to_query_ms, 2
-                    ),
-                    "db_fetch_time_ms": round(db_fetch_ms, 2),
-                    "token_usage_input": usage.get("prompt_tokens"),
-                    "token_usage_output": usage.get("completion_tokens"),
-                    "token_source": usage.get("source", "unknown"),
-                },
+                # "diagnostics": {  # hidden — internal detail
+                #     "actual_query": sql,
+                #     "total_time_ms": round(total_ms, 2),
+                #     "prompt_to_query_time_ms": round(prompt_to_query_ms, 2),
+                #     "db_fetch_time_ms": round(db_fetch_ms, 2),
+                #     "token_usage_input": usage.get("prompt_tokens"),
+                #     "token_usage_output": usage.get("completion_tokens"),
+                #     "token_source": usage.get("source", "unknown"),
+                # },
             }
         else:
             return {

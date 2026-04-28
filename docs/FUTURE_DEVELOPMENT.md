@@ -47,6 +47,7 @@ Date: April 6, 2026
 | Multi-region deployment + validation | S7 | Infrastructure, regional routing, and load/soak testing |
 | Load / soak testing + pen-test readiness pack | S7 | Non-functional test execution and results |
 | Hardening cycle #1 (formal security test pass) | S6/S7 | Code complete; formal hardening cycle not confirmed completed |
+| LLM token usage accounting and cost governance | S8/S9 | Planned canonical usage ledger in Control Tower; supports either LiteLLM spend-log polling (`/spend/logs/v2`) or producer-emitted usage events |
 | Advanced governance posture dashboards (policy drift, controls coverage) | S8 | GA scope |
 | Version / deprecation compatibility tracking | S9 | GA scope |
 | Incident evidence bundle automation | S10 | GA scope; incident declaration + automated evidence capture on incident open |
@@ -167,6 +168,10 @@ MVP deliverables (hard artifacts)
 ### 2.2 GA (S8-S17): Enterprise Ops + Governance at Scale — **NOT YET IMPLEMENTED 🔲**
 
 - Advanced governance posture dashboards (controls coverage, policy drift)
+- Token usage governance and chargeback support:
+  - Track tenant/module/model token usage and cost centrally in Control Tower
+  - Support LiteLLM spend-log ingestion and producer-emitted usage events
+  - Expose usage trends, anomalies, and evidence-ready spend reports
 - Release/deprecation management support:
   - Version compatibility tracking across tenants
   - Deprecation deadlines and migration tracking
@@ -457,6 +462,61 @@ Control Tower does not generate end-user AI output, but it governs AI behavior c
 - Prompt/version drift monitoring from Memory/Tools/Marketplace signals
 - Evidence for model/index versions used (Memory)
 - Admin approvals for enabling high-risk assets/connectors (GA)
+
+### 10.1 Future LLM Token Usage Accounting Design
+
+Control Tower should maintain a tenant-scoped token-usage ledger so FinOps, operations, and compliance teams can answer questions such as:
+- Which tenant, module, and model consumed tokens in a given period?
+- What spend was routed through LiteLLM versus direct provider access?
+- Which runs, traces, or exports drove unusual token spikes?
+
+Two future implementation approaches are supported.
+
+**Approach A — Poll LiteLLM spend logs**
+
+Control Tower runs a scheduled collector that calls the LiteLLM admin API (for example `GET /spend/logs/v2`) with pagination and date filters, then writes normalized usage rows into a canonical `llm_usage_events` ledger.
+
+Design points:
+1. Maintain a watermark by `end_date` plus the last processed LiteLLM request identifier.
+2. Deduplicate records on `(request_id, model, captured_at)`.
+3. Normalize `prompt_tokens`, `completion_tokens`, `total_cost`, provider/model metadata, and tenant/user context when present.
+4. Use reconciliation jobs to re-pull a small overlap window to tolerate delayed writes.
+
+Strengths:
+- Fastest path when all LLM traffic already goes through LiteLLM.
+- Supports backfill from historical spend logs.
+- No dependency on producer-team changes.
+
+Limitations:
+- Tenant/run/trace context may be incomplete unless propagated into LiteLLM metadata.
+- Does not cover traffic that bypasses LiteLLM.
+
+**Approach B — Producer-emitted usage events**
+
+Each product module emits a canonical usage event through the Event Library after an LLM call completes. Control Tower consumes those events through Kafka and persists them into the same `llm_usage_events` ledger.
+
+Planned event content:
+- `tenant_id`, `region`, `source_module`
+- `provider`, `model`, `request_id`
+- `trace_id`, `run_id`, `step_id` when available
+- `prompt_tokens`, `completion_tokens`, `total_tokens`
+- `input_cost`, `output_cost`, `total_cost`
+- `status`, `error_code`, `captured_at`
+
+Strengths:
+- Best module-level business context for chargeback, anomaly detection, and evidence exports.
+- Captures usage even when modules do not route through LiteLLM.
+- Fits naturally into Control Tower's event-driven ingestion model.
+
+Limitations:
+- Requires every producer team to implement and maintain the contract.
+- Historical backfill is harder unless paired with a separate data source.
+
+**Recommended roadmap**
+
+1. Start with LiteLLM polling to stand up a usable central ledger quickly.
+2. Add producer-emitted usage events as the long-term source of truth for contextual accuracy.
+3. Reconcile both feeds in Control Tower and flag mismatches as an operational anomaly class.
 
 ---
 

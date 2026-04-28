@@ -459,3 +459,4 @@ Planned future enhancement:
 2. Deploy an OTel Collector container to receive OTLP traces/metrics/logs.
 3. Export traces to Tempo/Jaeger, logs to Loki, and optionally forward metrics to Prometheus via OpenMetrics pipeline.
 4. Store OTel collector configuration under `otel/` for environment-specific deployment.
+5. Add LLM token-usage accounting and cost governance using either a scheduled LiteLLM spend-log collector (`/spend/logs/v2`) or producer-emitted usage events persisted by Control Tower.

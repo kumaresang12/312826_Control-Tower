@@ -711,6 +711,63 @@ Safety transformations applied before execution:
 
 ---
 
+### COMPONENT 15 — Token Usage Accounting Service (Future)
+
+**Location:** `services/usage/` (planned), `api_endpoints/telemetry/` (planned), `db_operations/llm_usage_db.py` (planned)
+**Purpose:** Maintain a tenant-scoped ledger of LLM token usage and cost at Control Tower so operators can query spend, detect anomalies, and support chargeback/showback. The design supports two ingestion approaches.
+
+**Approach A — LiteLLM Spend Log Collector**
+
+Control Tower periodically pulls usage records from the LiteLLM admin API (for example `GET /spend/logs/v2?page=1&page_size=50&start_date=YYYY-MM-DD&end_date=YYYY-MM-DD`) and normalizes them into a `llm_usage_events` ledger.
+
+**Planned sub-components:**
+1. `LiteLLMUsageCollector` — scheduled poller with pagination, watermarking, and retry logic.
+2. `LiteLLMUsageNormalizer` — maps provider/model usage payloads to a canonical token-usage event schema.
+3. `UsageLedgerService` — upserts canonical records, deduplicates by request/response identifiers, and computes aggregate spend views.
+
+**Approach B — Producer-emitted Usage Events**
+
+Each product module emits a usage event through the shared Event Library whenever it completes an LLM call. Control Tower consumes those events through Kafka and stores them in the same canonical ledger.
+
+**Planned sub-components:**
+1. `UsageEventProducerContract` — shared schema in `event-library/` for token, cost, model, tenant, trace, run, and module metadata.
+2. `UsageEventIngestionAdapter` — Control Tower consumer path that validates and normalizes usage events.
+3. `UsageLedgerService` — shared persistence and aggregation layer reused by both approaches.
+
+**Canonical usage fields (planned):**
+- `usage_event_id`
+- `tenant_id`
+- `region`
+- `source_module`
+- `provider`
+- `model`
+- `request_id`
+- `trace_id`
+- `run_id`
+- `prompt_tokens`
+- `completion_tokens`
+- `total_tokens`
+- `input_cost`
+- `output_cost`
+- `total_cost`
+- `captured_at`
+
+**Interfaces:**
+
+| Interface | Direction | Protocol |
+|-----------|-----------|----------|
+| LiteLLM admin API (`/spend/logs/v2`) | IN | HTTP GET with pagination + date filters |
+| Product usage events | IN | Kafka via Event Library schema |
+| TimescaleDB / PostgreSQL (`llm_usage_events`) | OUT | SQLAlchemy async |
+| Future usage APIs / dashboards | OUT | FastAPI + Grafana |
+
+**Design trade-offs:**
+- Approach A is faster to adopt for centrally routed LiteLLM traffic and can backfill historical data, but it depends on LiteLLM API access and may miss usage generated outside that gateway.
+- Approach B captures module context more accurately (`tenant_id`, `run_id`, `trace_id`, business operation), but requires all producer teams to emit consistent usage events.
+- Recommended target state: support both, using producer-emitted events as the primary source of truth and LiteLLM polling as reconciliation/backfill.
+
+---
+
 ## 2.1 Future Development Alignment
 
 Detailed product roadmap, gates, and delivery sequencing are maintained in `docs/FUTURE_DEVELOPMENT.md`.

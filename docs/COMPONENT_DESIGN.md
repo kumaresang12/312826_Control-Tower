@@ -98,6 +98,10 @@ src/reinvention_ai_control_tower/
 │   ├── audit/
 │   └── secrets/
 │
+├── integration/                       ← [COMPONENT] External Service Integrations
+│   └── security_spine/
+│       └── security_spine_client.py   ← OPA Decision API client (SecuritySpineClient)
+│
 ├── storage/                           ← [COMPONENT] Object Storage
 │   └── s3_client.py
 │
@@ -322,20 +326,29 @@ Uses delivery callback + `poll(0)` (non-blocking batch) instead of per-message `
 - All endpoints: `require_permission()` enforced, audit logged
 
 #### Evidence Router (`evidence/evidence.py`)
-- `POST :export` — create export request (202)
-- `GET /exports/{id}` — get status (UUID path param, returns `available_formats`)
-- `GET /exports` — list exports (status/type/time filters)
-- `GET /exports/{id}/stream` — SSE live status stream
-- `GET /exports/{id}/download?format=csv` — typed `ExportFormat` enum, presigned URL
-- `POST /verify` — evidence integrity verification
-- `GET /templates` — list available export templates
+All 7 endpoints enforce OPA policy decisions via `require_decision()` (Security Spine `POST /v1/policies/decide`):
+- `POST /v1/evidence:export` — create export request (202); OPA URI: `/v1/evidence:export`
+- `GET /v1/evidence/exports/{id}` — get status; OPA URI: `/v1/evidence/exports/*`
+- `GET /v1/evidence/exports` — list exports (status/type/time filters); OPA URI: `/v1/evidence/exports`
+- `GET /v1/evidence/exports/{id}/stream` — SSE live status stream; OPA URI: `/v1/evidence/exports/*`
+- `GET /v1/evidence/exports/{id}/download?format=csv` — presigned URL; OPA URI: `/v1/evidence/exports/*`
+- `POST /v1/evidence/verify` — evidence integrity verification; OPA URI: `/v1/evidence/verify`
+- `GET /v1/evidence/templates` — list available export templates; OPA URI: `/v1/evidence/templates`
 
 #### Telemetry Router (`telemetry/telemetry.py`)
-- Event ingestion (internal/testing)
-- Event query with filters
-- Telemetry summary
-- Per-component health (tools, connectors, memory)
-- Run timeline, trace timeline
+8 endpoints enforce OPA policy decisions via `require_decision()` (Security Spine `POST /v1/policies/decide`):
+- `POST /v1/telemetry/events:ingest` — internal/testing ingestion; OPA URI: `/v1/telemetry/events:ingest`
+- `POST /v1/telemetry:query` — event query with filters; OPA URI: `/v1/telemetry:query`
+- `GET /v1/telemetry/summary` — telemetry summary; OPA URI: `/v1/telemetry/summary`
+- `GET /v1/telemetry/tools/{tool_id}/health` — tool health; OPA URI: `/v1/telemetry/tools/*`
+- `GET /v1/telemetry/connectors/{connector_id}/health` — connector health; OPA URI: `/v1/telemetry/connectors/*`
+- `GET /v1/telemetry/memory/health` — memory health; OPA URI: `/v1/telemetry/memory/health`
+- `GET /v1/telemetry/runs/{run_id}/timeline` — run timeline; OPA URI: `/v1/telemetry/runs/*`
+- `GET /v1/telemetry/traces/{trace_id}/timeline` — trace timeline; OPA URI: `/v1/telemetry/traces/*`
+
+2 health endpoints are **public** (no auth required):
+- `GET /v1/telemetry/modules/health` — all-module health snapshot
+- `GET /v1/telemetry/module/{module_name}/health` — single-module health snapshot
 
 #### Events Router (`events/events.py`)
 - Internal HTTP ingestion endpoint (testing only; production path is Kafka)
@@ -374,6 +387,30 @@ Uses delivery callback + `poll(0)` (non-blocking batch) instead of per-message `
 - `get_export_by_id()` — internal worker method, no tenant scoping
 - Database URL: `settings.DATABASE_URL` (asyncpg driver), pool size configurable
 
+**Row-Level Security (RLS):**
+
+All application DB connections use the `app_user` PostgreSQL role (non-superuser). This is required for RLS enforcement — superusers bypass RLS even with `FORCE ROW LEVEL SECURITY`.
+
+At the start of every `get_db()` session, `database.py` sets both RLS session variables in a single round-trip:
+```python
+await session.execute(
+    text("SELECT set_config('app.current_tenant_id', :tenant_id, false), "
+         "set_config('app.current_region', :region, false)"),
+    {"tenant_id": tenant_id, "region": region or ""},
+)
+```
+
+RLS policies active on two tables:
+
+| Table | Policy Name | Isolation |
+|-------|-------------|-----------|
+| `normalized_events` | `tenant_region_isolation_policy` | `tenant_id` matches session var AND (`region` matches session var OR session var is empty = all regions) |
+| `evidence_exports` | `evidence_exports_tenant_region_isolation` | Same COALESCE pattern |
+
+`EvidenceExportWorker` (`services/evidence/export_worker.py`) uses `AsyncSessionLocal()` directly and is not wrapped by `get_db()`. It must manually issue the `set_config` call at the start of `_process_payload` using `tenant_id` and `region` from the Kafka payload. Without this, RLS would block all its `normalized_events` queries.
+
+`app_user` is created by `db/init-app-user.sql` (mounted as a Docker init script) with `SELECT, INSERT, UPDATE, DELETE` on all tables. `DATABASE_URL` in all compose services must reference `app_user`, not the superuser role.
+
 ---
 
 ### COMPONENT 6 — Security Layer
@@ -406,6 +443,16 @@ Uses delivery callback + `poll(0)` (non-blocking batch) instead of per-message `
 #### 6e. Audit (`security/audit/`)
 - Every admin action logged to `audit_trail` DB table
 - Fields: action_type, actor_id, tenant_id, timestamp, result, metadata
+
+#### 6f. OPA Decision Service (`integration/security_spine/security_spine_client.py`)
+- `SecuritySpineClient.evaluate_policy(user_token, api_uri, api_verb, request_context)` calls `POST /v1/policies/decide` at `SECURITY_SPINE_URL`
+- `require_decision(api_uri, api_verb)` — FastAPI dependency used by all Telemetry and Evidence endpoints:
+  1. Extracts JWT from `Authorization: Bearer` header
+  2. Reads request body as context for `POST`/`PUT`/`PATCH`
+  3. Calls `SecuritySpineClient.evaluate_policy()`
+  4. Returns **HTTP 403** if `decision != "allow"`; fails closed on timeout or Security Spine error
+- **Dev-mode bypass:** all three conditions required — `AUTH_DEV_MODE=true` + non-prod `APP_ENV` + empty `JWT_SECRET_KEY`; returns `allow` without calling Security Spine
+- **Scope:** 15 endpoints protected — 8 telemetry (`/v1/telemetry/*`) + 7 evidence (`/v1/evidence/*`); admin endpoints use local RBAC (`require_permission()`) instead
 
 ---
 
@@ -732,20 +779,21 @@ sequenceDiagram
 ## 3. Component Interaction Matrix
 
 ```
-                         │ Ingestion │ Anomaly │ Evidence │ API  │ DB   │ S3   │ Redis │ Kafka │ Metrics │
-─────────────────────────┼───────────┼─────────┼──────────┼──────┼──────┼──────┼───────┼───────┼─────────┤
-Ingestion Pipeline       │     —     │ writes  │    —     │  —   │ RW   │  W   │   —   │  R    │   W     │
-Anomaly Detection Engine │  reads    │   —     │    —     │  —   │ RW   │  —   │   —   │  —    │   —     │
-Evidence Export Worker   │     —     │   —     │   RW     │  —   │  W   │  W   │   —   │  RW   │   —     │
-Export Event Bridge      │     —     │   —     │    —     │  —   │  —   │  —   │   W   │  R    │   —     │
-API Layer (evidence)     │     —     │   —     │  calls   │  —   │  R   │  R   │  R    │  W    │   —     │
-API Layer (admin)        │     —     │   —     │    —     │  —   │  RW  │  —   │   —   │  —    │   —     │
-API Layer (telemetry)    │  calls    │   R     │    —     │  —   │  R   │  —   │   —   │  —    │   R     │
-MetricsCollector         │  called   │   —     │  called  │ served│  —  │  —   │   —   │  —    │   —     │
-Health Polling System    │     —     │   —     │    —     │  —   │  —   │  —   │   W   │  —    │   —     │
+                         │ Ingestion │ Anomaly │ Evidence │ API  │ DB   │ S3   │ Redis │ Kafka │ Metrics │ Sec.Spine│
+─────────────────────────┼───────────┼─────────┼──────────┼──────┼──────┼──────┼───────┼───────┼─────────┼──────────┤
+Ingestion Pipeline       │     —     │ writes  │    —     │  —   │ RW   │  W   │   —   │  R    │   W     │    —     │
+Anomaly Detection Engine │  reads    │   —     │    —     │  —   │ RW   │  —   │   —   │  —    │   —     │    —     │
+Evidence Export Worker   │     —     │   —     │   RW     │  —   │  W   │  W   │   —   │  RW   │   —     │    —     │
+Export Event Bridge      │     —     │   —     │    —     │  —   │  —   │  —   │   W   │  R    │   —     │    —     │
+API Layer (evidence)     │     —     │   —     │  calls   │  —   │  R   │  R   │  R    │  W    │   —     │  calls   │
+API Layer (admin)        │     —     │   —     │    —     │  —   │  RW  │  —   │   —   │  —    │   —     │    —     │
+API Layer (telemetry)    │  calls    │   R     │    —     │  —   │  R   │  —   │   —   │  —    │   R     │  calls   │
+MetricsCollector         │  called   │   —     │  called  │ served│  —  │  —   │   —   │  —    │   —     │    —     │
+Health Polling System    │     —     │   —     │    —     │  —   │  —   │  —   │   W   │  —    │   —     │    —     │
 ```
 
 > Health Polling System writes to Redis only. The Telemetry API reads those Redis keys via `health_service.py`.
+> Security Spine (Sec.Spine) column: `calls` = `require_decision()` calls `POST /v1/policies/decide` on every request. Evidence and Telemetry API layers call it; Admin API uses local RBAC instead.
 
 ---
 

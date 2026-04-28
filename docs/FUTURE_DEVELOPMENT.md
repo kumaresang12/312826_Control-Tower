@@ -32,14 +32,16 @@ Date: April 6, 2026
 | Kafka KRaft mode + domain-scoped consumers | S1 | 6 topic-consumer-group pairs; no Zookeeper |
 | Event correlation engine | S2 | CorrelationService + TimelineBuilder (trace_id/run_id/invocation_id) |
 | Event Library (shared package) | S1 | `KafkaEventService`, `KafkaEvent`, `EventContext` as shared producer library |
+| OPA Decision API integration — `require_decision()` + Security Spine client | S1 | `SecuritySpineClient` (`integration/security_spine/security_spine_client.py`) calls `POST /v1/policies/decide`; enforced on 8 telemetry + 7 evidence endpoints via `require_decision()` FastAPI dependency; fails closed on deny or timeout; dev-mode bypass via `AUTH_DEV_MODE` |
+| JWT authentication + Keycloak integration | S1 | `validate_keycloak_token()` in `services/auth_service.py`; RS256 JWT validation against Keycloak JWKS; `region` claim extracted from token and propagated to RLS session context via `get_db()` |
+| Row-Level Security (tenant_id + region isolation) | S1/S6 | PostgreSQL RLS on `normalized_events` (`tenant_region_isolation_policy`) and `evidence_exports` (`evidence_exports_tenant_region_isolation`); `app_user` non-superuser role required; COALESCE pattern allows empty region = all-regions access; `set_config` called in `get_db()` and manually in `export_worker.py`; `db/init-app-user.sql` creates `app_user` on fresh volume |
 
 ### Not Yet Implemented 🔲
 
 | Capability | Sprint Ref | Notes |
 |-----------|-----------|-------|
 | Admin UI / Console front-end | S1+ | API layer is complete; no frontend component exists yet |
-| JWT authentication + 4-role RBAC integration | S1 | Designed in HLD/LLD, but not integrated yet; current roadmap should treat Keycloak/JWT enforcement and role wiring as pending |
-| OPA Decision API integration | S1 | Not integrated yet; planned as a Decision API wrapper (`POST /v1/policies/decide`) that decodes bearer JWT, extracts tenant and roles, builds OPA input, and calls `POST /v1/data/authz/v1/decision` |
+| 4-role RBAC enforcement (full role hierarchy wiring) | S1 | Roles are defined (`control_tower_viewer`, `operator`, `admin`, `security_admin`) and enforced via `require_permission()` on admin endpoints; OPA `rbac` policy module wiring in Security Spine is pending full validation |
 | OpenTelemetry instrumentation | Future | Planned in HLD §8; `otel/` directory created with `FUTURE_IMPLEMENTATION.txt` |
 | Multi-region deployment + validation | S7 | Infrastructure, regional routing, and load/soak testing |
 | Load / soak testing + pen-test readiness pack | S7 | Non-functional test execution and results |
@@ -302,22 +304,27 @@ Events emitted by Control Tower
 - controltower.anomaly.detected
 - controltower.policy.posture.changed (GA)
 
-### 6.1A Planned OPA Decision API Integration
+### 6.1A OPA Decision API Integration — **IMPLEMENTED ✅**
 
-OPA is a **future integration**, not part of the currently integrated stack.
+The OPA Decision API is integrated via `SecuritySpineClient` (`integration/security_spine/security_spine_client.py`) and the `require_decision()` FastAPI dependency (`security/rbac/rbac_service.py`).
 
-Planned architecture:
-- A Decision API layer exposes `POST /v1/policies/decide`.
-- The Decision API receives a bearer token plus request context (`api`, `tool`, `connector`, `agent`, `classification_context`, `resource`, and similar fields).
-- The Decision API decodes JWT claims and extracts:
-  - tenant identity, preferably from token claims and specifically from the issuer realm when available
+**Implemented architecture:**
+- `require_decision(api_uri, api_verb)` is applied as a FastAPI dependency on all Telemetry and Evidence endpoints (15 total).
+- On each request it extracts the bearer JWT from the `Authorization` header and (for POST/PUT/PATCH) reads the request body as context.
+- `SecuritySpineClient.evaluate_policy(token, api_uri, verb, context)` calls `POST /v1/policies/decide` at the Security Spine service.
+- The Security Spine decodes JWT claims and extracts:
+  - tenant identity from token claims / issuer realm
   - `sub` as `input.identity.user_id`
   - merged realm and client roles as `input.identity.roles`
   - `azp` and `aud` as JWT context for downstream policy evaluation
-- The Decision API builds the OPA input envelope and calls `POST /v1/data/authz/v1/decision`.
-- OPA returns `allow` or `deny` plus reasons and any waiver metadata; the Decision API returns that result to callers.
+- The Security Spine builds the OPA input envelope and calls `POST /v1/data/authz/v1/decision`.
+- OPA returns `allow` or `deny` plus reasons and any waiver metadata.
+- `require_decision()` returns HTTP **403** if `decision != "allow"`; fails closed on timeout or error.
+- Dev-mode bypass: when `AUTH_DEV_MODE=true`, returns `allow` without calling Security Spine.
 
-Planned OPA policy modules:
+**Protected endpoints (15 total):** 8 telemetry + 7 evidence — see LLD.md for full list.
+
+**Planned OPA policy modules (configured in Security Spine, not in Control Tower):**
 - `tenant_isolation`
 - `product_access`
 - `jwt_validation`
@@ -330,12 +337,12 @@ Planned OPA policy modules:
 - `rbac`
 - `residency`
 
-Planned aggregation rule:
+**Aggregation rule (Security Spine):**
 - Final decision is `allow` only if every active module allows.
 - Final decision is `deny` if any active module denies.
 - Response payload includes decision, reasons, waivers applied, tenant context, and trace metadata.
 
-This planned design supersedes the earlier shorthand phrase "policy enforcement via VaultService + OPA." Vault remains a separate secrets-management concern; authorization is planned through a dedicated Decision API to OPA bridge.
+Vault remains a separate secrets-management concern (`security/secrets/`); authorization runs through the dedicated Decision API to OPA bridge.
 
 ### 6.2 Service Ownership Boundaries
 
@@ -408,7 +415,8 @@ Control Tower must minimize:
   - Partial producer outages
   - Ingestion service restart
 - Security tests:
-  - Cross-tenant visibility
+  - Cross-tenant visibility — verified via DB-level RLS (`tenant_region_isolation_policy`); `app_user` cannot see other tenants' rows regardless of application-layer filtering
+  - Region isolation — verified via RLS COALESCE pattern; token with `region=us-east-1` sees only us-east-1 events; token with no region claim sees all regions for that tenant
   - RBAC enforcement
   - Tamper detection for evidence outputs (GA depth: signed exports)
 
@@ -481,7 +489,7 @@ Control Tower does not generate end-user AI output, but it governs AI behavior c
 | 🔲 Planned | S16 | DR drills + incident readiness | Full DR drill; tabletop; final runbooks | RTO/RPO met | Gate D | DR drill demo |
 | 🔲 Planned | S17 (GA) | GA lock + release package | Contract lock; docs; support readiness; evidence automation | GA signoff | GA Gate | GA rehearsal |
 
-> **S1 status note:** The telemetry skeleton and core platform foundations are implemented, but JWT authentication / Keycloak integration, 4-role RBAC enforcement, and OPA Decision API integration are not yet integrated and should remain tracked as pending work.
+> **S1 status note:** The telemetry skeleton and core platform foundations are implemented. OPA Decision API integration is implemented via `require_decision()` and `SecuritySpineClient` for 15 endpoints (8 telemetry + 7 evidence). JWT authentication and Keycloak integration are implemented — RS256 JWT validation, `region` claim extraction, and RLS session context (`set_config`) are all active. PostgreSQL Row-Level Security for both `tenant_id` and `region` is implemented and verified on `normalized_events` and `evidence_exports`. Full 4-role RBAC enforcement wiring in Security Spine OPA remains pending.
 
 > **S6 status note:** Evidence exports v1, anomaly detection v1 (both event-level and pattern-level), Admin API, and Telemetry API are fully implemented. The Health Polling System (not originally in S6 scope) is also implemented. Hardening cycle #1 and the formal pen-test readiness pack are pending.
 

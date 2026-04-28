@@ -363,6 +363,12 @@ Deserialize payload
     ├── Verify tenant_id matches payload
     ├── Verify status == "pending" (skip if re-delivered)
     │
+    ├── Set RLS session context (worker uses AsyncSessionLocal directly, not get_db()):
+    │       SELECT set_config('app.current_tenant_id', :tenant_id, false),
+    │              set_config('app.current_region',    :region,    false)
+    │   -- Required because get_db() is not called in the worker path; without this,
+    │   -- the app_user role's RLS policies would block all normalized_events queries.
+    │
     ├── UPDATE status=processing, progress=10%, step=querying_normalized_events
     │
     ├── Page through normalized_events (limit=1000, offset increments)
@@ -447,6 +453,16 @@ Deserialize payload
 - If `_is_dev_mode()` → return `_DEV_USER` (all roles, tenant=`tenant-dev`)
 - Else → `validate_keycloak_token(token)` → `_token_data_to_user_dict()`
 
+The returned user dict includes `tenant_id` and `region` extracted from the JWT claims. These values flow through `get_tenant_db()` → `get_db(tenant_id, region)`, which sets both RLS session variables:
+```python
+await session.execute(
+    text("SELECT set_config('app.current_tenant_id', :tenant_id, false), "
+         "set_config('app.current_region', :region, false)"),
+    {"tenant_id": tenant_id, "region": region or ""},
+)
+```
+An empty `region` (token has no region claim) triggers the COALESCE fallback in the RLS policy — the query sees all regions for that tenant.
+
 **`_is_dev_mode()`:** requires ALL three:
 1. `settings.AUTH_DEV_MODE == True`
 2. `settings.APP_ENV in {dev, local, test}`
@@ -479,6 +495,48 @@ control_tower_security_admin
 
 ---
 
+### 5.2.1 OPA Decision Enforcement — `require_decision()`
+
+Telemetry and Evidence endpoints use OPA policy decisions (via Security Spine) instead of local RBAC. The `require_decision(api_uri, api_verb)` FastAPI dependency:
+
+1. Extracts the JWT bearer token from the `Authorization` header.
+2. For `POST`/`PUT`/`PATCH` requests, reads and parses the request body as JSON context.
+3. Calls `SecuritySpineClient.evaluate_policy(token, api_uri, verb, context)` → `POST /v1/policies/decide` at `SECURITY_SPINE_URL`.
+4. Returns HTTP **403** if `decision != "allow"`; fails closed on any timeout or error.
+
+**Dev-mode bypass:** When `AUTH_DEV_MODE=true`, returns `{"decision": "allow", "dev_mode": True}` without calling Security Spine.
+
+**OPA-protected endpoints — Telemetry (8 endpoints):**
+
+| Full Path | Method | OPA Policy URI |
+|-----------|--------|----------------|
+| `/v1/telemetry/events:ingest` | POST | `/v1/telemetry/events:ingest` |
+| `/v1/telemetry:query` | POST | `/v1/telemetry:query` |
+| `/v1/telemetry/summary` | GET | `/v1/telemetry/summary` |
+| `/v1/telemetry/tools/{tool_id}/health` | GET | `/v1/telemetry/tools/*` |
+| `/v1/telemetry/connectors/{connector_id}/health` | GET | `/v1/telemetry/connectors/*` |
+| `/v1/telemetry/memory/health` | GET | `/v1/telemetry/memory/health` |
+| `/v1/telemetry/runs/{run_id}/timeline` | GET | `/v1/telemetry/runs/*` |
+| `/v1/telemetry/traces/{trace_id}/timeline` | GET | `/v1/telemetry/traces/*` |
+
+**OPA-protected endpoints — Evidence (7 endpoints):**
+
+| Full Path | Method | OPA Policy URI |
+|-----------|--------|----------------|
+| `/v1/evidence:export` | POST | `/v1/evidence:export` |
+| `/v1/evidence/exports/{export_id}` | GET | `/v1/evidence/exports/*` |
+| `/v1/evidence/exports` | GET | `/v1/evidence/exports` |
+| `/v1/evidence/exports/{export_id}/stream` | GET | `/v1/evidence/exports/*` |
+| `/v1/evidence/exports/{export_id}/download` | GET | `/v1/evidence/exports/*` |
+| `/v1/evidence/verify` | POST | `/v1/evidence/verify` |
+| `/v1/evidence/templates` | GET | `/v1/evidence/templates` |
+
+**Public endpoints (no auth):** `GET /v1/telemetry/modules/health`, `GET /v1/telemetry/module/{module_name}/health`
+
+**Source files:** `security/rbac/rbac_service.py` (`require_decision`), `integration/security_spine/security_spine_client.py` (`SecuritySpineClient`)
+
+---
+
 ### 5.3 Admin API — `api_endpoints/admin/admin.py`
 
 | Endpoint | Method | Permission | Description |
@@ -500,16 +558,34 @@ control_tower_security_admin
 
 ### 5.4 Telemetry API — `api_endpoints/telemetry/telemetry.py`
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/events:ingest` | POST | Internal test ingestion endpoint |
-| `/events/query` | POST | Filtered event query |
-| `/summary` | GET | Telemetry summary |
-| `/tools/{tool_id}/health` | GET | Tool health metrics |
-| `/connectors/{connector_id}/health` | GET | Connector health metrics |
-| `/memory/health` | GET | Memory health metrics |
-| `/runs/{run_id}/timeline` | GET | Run event timeline |
-| `/traces/{trace_id}/timeline` | GET | Cross-product trace timeline |
+| Endpoint | Method | Auth Mechanism | OPA Policy URI | Description |
+|----------|--------|----------------|----------------|-------------|
+| `/v1/telemetry/events:ingest` | POST | `require_decision()` | `/v1/telemetry/events:ingest` | Internal test ingestion endpoint |
+| `/v1/telemetry:query` | POST | `require_decision()` | `/v1/telemetry:query` | Filtered event query |
+| `/v1/telemetry/summary` | GET | `require_decision()` | `/v1/telemetry/summary` | Telemetry summary |
+| `/v1/telemetry/tools/{tool_id}/health` | GET | `require_decision()` | `/v1/telemetry/tools/*` | Tool health metrics |
+| `/v1/telemetry/connectors/{connector_id}/health` | GET | `require_decision()` | `/v1/telemetry/connectors/*` | Connector health metrics |
+| `/v1/telemetry/memory/health` | GET | `require_decision()` | `/v1/telemetry/memory/health` | Memory health metrics |
+| `/v1/telemetry/runs/{run_id}/timeline` | GET | `require_decision()` | `/v1/telemetry/runs/*` | Run event timeline |
+| `/v1/telemetry/traces/{trace_id}/timeline` | GET | `require_decision()` | `/v1/telemetry/traces/*` | Cross-product trace timeline |
+| `/v1/telemetry/modules/health` | GET | None (public) | — | Live health snapshot for all modules |
+| `/v1/telemetry/module/{module_name}/health` | GET | None (public) | — | Live health snapshot for one module |
+
+---
+
+### 5.5 Evidence API — `api_endpoints/evidence/evidence.py`
+
+All endpoints enforce OPA policy decisions via `require_decision()`. Tenant ownership is additionally verified at the service layer before any DB or S3 operation.
+
+| Endpoint | Method | Auth Mechanism | OPA Policy URI | Description |
+|----------|--------|----------------|----------------|-------------|
+| `/v1/evidence:export` | POST | `require_decision()` | `/v1/evidence:export` | Create export request; returns 202 + `export_id` |
+| `/v1/evidence/exports/{export_id}` | GET | `require_decision()` | `/v1/evidence/exports/*` | Get export status and `available_formats` |
+| `/v1/evidence/exports` | GET | `require_decision()` | `/v1/evidence/exports` | List exports with status/type/time filters |
+| `/v1/evidence/exports/{export_id}/stream` | GET | `require_decision()` | `/v1/evidence/exports/*` | SSE live status stream (Redis Pub/Sub fan-out) |
+| `/v1/evidence/exports/{export_id}/download` | GET | `require_decision()` | `/v1/evidence/exports/*` | Typed `ExportFormat` enum; returns presigned S3 URL |
+| `/v1/evidence/verify` | POST | `require_decision()` | `/v1/evidence/verify` | Evidence integrity verification (SHA-256 checksum) |
+| `/v1/evidence/templates` | GET | `require_decision()` | `/v1/evidence/templates` | List available export templates |
 
 ---
 
@@ -524,6 +600,21 @@ PARTITION BY RANGE (event_time)     -- 1-day chunks
 SPACE PARTITION BY tenant_id         -- 4 partitions
 
 Indexes: event_time, tenant_id, event_type, trace_id, run_id, tool_id, connector_id, action_id
+
+-- Row-Level Security (enforced via app_user non-superuser role):
+ALTER TABLE normalized_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE normalized_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_region_isolation_policy ON normalized_events
+    USING (
+        tenant_id = current_setting('app.current_tenant_id', true)
+        AND (
+            COALESCE(current_setting('app.current_region', true), '') = ''
+            OR region = current_setting('app.current_region', true)
+        )
+    );
+-- Session variables set at query start via get_db():
+--   set_config('app.current_tenant_id', tenant_id, false)
+--   set_config('app.current_region',    region,    false)  -- '' = all regions
 ```
 
 ### 6.2 `anomalies`
@@ -543,6 +634,7 @@ details    JSONB
 ```sql
 export_id         UUID PK
 tenant_id         VARCHAR(64)
+region            VARCHAR(32)   -- region from JWT claim at export request time; scopes RLS filtering
 export_type       VARCHAR(64)   -- AUDIT_TIMELINE|RESIDENCY_REPORT|ACCESS_CHANGES|INSTALL_ACTIVE
 status            VARCHAR(16)   -- pending|processing|completed|failed
 progress_percent  INTEGER
@@ -553,6 +645,18 @@ checksum_sha256   VARCHAR(64)
 size_bytes        BIGINT
 completed_at      TIMESTAMP WITH TZ (timezone-aware)
 error_message     TEXT
+
+-- Row-Level Security (enforced via app_user non-superuser role):
+ALTER TABLE evidence_exports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE evidence_exports FORCE ROW LEVEL SECURITY;
+CREATE POLICY evidence_exports_tenant_region_isolation ON evidence_exports
+    USING (
+        tenant_id = current_setting('app.current_tenant_id', true)
+        AND (
+            COALESCE(current_setting('app.current_region', true), '') = ''
+            OR region = current_setting('app.current_region', true)
+        )
+    );
 ```
 
 ### 6.4 `admin_actions`

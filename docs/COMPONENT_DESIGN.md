@@ -58,6 +58,7 @@ src/reinvention_ai_control_tower/
 │   ├── auth_service.py
 │   ├── audit_service.py
 │   ├── kafka_service.py
+│   ├── llm_sql_service.py             ← [COMPONENT] LLM-to-SQL Natural Language Query Service
 │   ├── admin/
 │   │   ├── posture_service.py
 │   │   ├── control_service.py
@@ -345,6 +346,7 @@ All 7 endpoints enforce OPA policy decisions via `require_decision()` (Security 
 - `GET /v1/telemetry/memory/health` — memory health; OPA URI: `/v1/telemetry/memory/health`
 - `GET /v1/telemetry/runs/{run_id}/timeline` — run timeline; OPA URI: `/v1/telemetry/runs/*`
 - `GET /v1/telemetry/traces/{trace_id}/timeline` — trace timeline; OPA URI: `/v1/telemetry/traces/*`
+- `POST /v1/telemetry/fetch_event_info` — **natural-language → SQL → paginated event query** (stream or JSON); OPA URI: `/v1/telemetry/fetch_event_info` — delegates to `LLMSQLService` then `NormalizedEventsDB.execute_llm_sql_query()`
 
 2 health endpoints are **public** (no auth required):
 - `GET /v1/telemetry/modules/health` — all-module health snapshot
@@ -480,19 +482,20 @@ RLS policies active on two tables:
 **Location:** `core/metrics.py`  
 **Purpose:** In-process Prometheus metric registration and update. Single instance shared across ingestion and service layers.
 
-**Metric families registered:**
+Full metrics catalogue (70+ metrics across 7 domains) is documented in **LLD Section 10**. Summary of families:
 
 | Family | Type | Domain |
 |--------|------|--------|
-| requests_total | Counter | All products |
-| request_duration_seconds | Histogram | All products |
-| active_connections | Gauge | All products |
-| tokens_total | Counter | LLM (hub, tools) |
-| tools_invocations_total | Counter | Tools |
-| tools_latency_seconds | Histogram | Tools |
-| export_requested_total | Counter | Evidence |
-| export_completed_total | Counter | Evidence |
-| export_denied_total | Counter | Evidence |
+| `requests_total`, `request_duration_seconds`, `active_connections`, `tokens_total`, `errors_total` | Counter / Histogram / Gauge | All products |
+| `events_processed_total`, `module_events_total`, `module_errors_total`, `module_latency_ms` | Counter / Histogram | Ingestion pipeline |
+| `platform_event_region_total`, `platform_correlation_keys_total`, `platform_token_count_total`, `platform_byte_count_total` | Counter | Platform-wide |
+| `hub_runs_total`, `hub_steps_total`, `hub_run_latency_ms`, `hub_step_latency_ms`, `hub_policy_denials_total`, `hub_budget_exceeded_total`, `hub_active_runs` | Counter / Histogram / Gauge | Hub |
+| `connectors_calls_total`, `connectors_latency_ms`, `connectors_residency_denied_total`, `connectors_response_filtered_total`, `connectors_rate_limited_total` | Counter / Histogram | Connectors |
+| `memory_search_total`, `memory_search_latency_ms`, `memory_cache_total`, `memory_model_switch_total`, `memory_index_switch_total`, `memory_access_denied_total` | Counter / Histogram | Memory |
+| `canvas_*` (7 metrics) | Counter / Gauge | Canvas |
+| `marketplace_*` (4 metrics) | Counter | Marketplace |
+| `controltower_*` (4 metrics) | Counter / Histogram | Control Tower / Anomaly |
+| `tool_*`, `artifact_*`, `lineage_*`, `export_*`, `policy_*` (27 metrics) | Counter / Histogram / Gauge | Tools domain |
 
 **Scrape endpoint:** `/metrics` (Prometheus ASGI app mounted in `__main__.py`)  
 **Scrape interval:** 15s (configured in `prometheus.yml`)
@@ -637,6 +640,74 @@ This component is not yet deployed; configuration and rollout assets will be tra
 | Empty JSON `{}` | `critical_all_healthy = True` → **HEALTHY** |
 | Non-JSON + HTTP 200 | `critical_all_healthy = True` → **HEALTHY** |
 | Non-JSON + HTTP != 200 | `critical_all_healthy = False` → **DEGRADED/UNREACHABLE** |
+
+---
+
+### COMPONENT 14 — LLM-to-SQL Natural Language Query Service
+
+**Location:** `services/llm_sql_service.py`, `api_endpoints/telemetry/telemetry.py`, `db_operations/normalized_events_db.py`  
+**Purpose:** Convert a free-text natural-language prompt into a safe SQL `SELECT` statement using a hosted LLM (Anthropic Claude via LiteLLM proxy), then execute it against `normalized_events` under RLS with API-controlled pagination. Returns paginated results as NDJSON stream or JSON.
+
+**Sub-components:**
+
+#### 14a. LLMSQLService (`services/llm_sql_service.py`)
+Core translation engine with a 4-tier caching pipeline:
+
+| Tier | Mechanism | Token cost | Details |
+|------|-----------|-----------|---------|
+| Fast path | `_build_fast_path_sql()` | 0 | Deterministic SQL for well-known intent patterns |
+| In-memory cache | `_request_cache` dict | 0 | Key: `sha256(prompt:tenant_id)`, process lifetime |
+| Redis cache | `ct:llm_sql:{sha256}` | 0 | TTL 300s (`LLM_SQL_CACHE_TTL_SECONDS`) |
+| LiteLLM API | `POST /v1/chat/completions` (Claude) | prompt + completion tokens | Stores result in tiers 2 & 3 |
+
+**Key methods:**
+- `call_litellm_sql_generator(prompt, tenant_id)` — 4-tier entry point; returns `"sql: …"` or `"error: …"`
+- `build_system_prompt(caller_tenant_id)` — builds tenant-scoped prompt with schema and CRITICAL OUTPUT FORMAT instructions
+- `_extract_sql_from_response(content)` — strips markdown fences, `Note:` / `Explanation:` paragraphs; returns `(sql_string, note_or_None)`
+- `_normalize_llm_output(content)` — wraps extraction; returns normalised `sql:` or `error:` prefixed string
+- `_validate_uuid(value, field_name)` — UUID format validation returning `(is_valid, error_message)`
+- `get_last_llm_usage()` — returns `{prompt_tokens, completion_tokens, source}`
+
+#### 14b. Endpoint Handler (`api_endpoints/telemetry/telemetry.py` — `generate_sql_and_query_events()`)
+Orchestrates the full pipeline:
+1. Validate prompt not empty
+2. Pre-validate UUID references (`_validate_prompt_uuids()`) before LLM call
+3. Call `LLMSQLService.call_litellm_sql_generator()`
+4. Route `error:` → `{"error": …}` response; `sql:` → DB execution
+5. Ensure SQL starts with `SELECT`
+6. Route to streaming (`StreamingResponse`, `application/x-ndjson`) or non-streaming (`JSONResponse`) path
+7. Serialize all rows through `serialize_row_for_json()` (consistent `Z`-suffix UTC datetimes, UUID→str)
+
+#### 14c. DB Execution (`db_operations/normalized_events_db.py` — `execute_llm_sql_query()`)
+Safety transformations applied before execution:
+- Strip trailing semicolons + any `LIMIT`/`OFFSET` from the LLM SQL
+- Run `COUNT(*)` subquery for `total_count`
+- Append API-controlled `LIMIT`/`OFFSET`
+- Execute under the active RLS session context (tenant isolation enforced at DB layer regardless of LLM output)
+
+**Interfaces:**
+
+| Interface | Direction | Protocol |
+|-----------|-----------|----------|
+| HTTP client | IN | FastAPI REST (`POST /v1/telemetry/fetch_event_info`) |
+| LiteLLM proxy | OUT | HTTP POST (`/v1/chat/completions`) |
+| Redis | OUT (cache) | aioredis GET/SET, `ct:llm_sql:{sha256}` |
+| TimescaleDB (`normalized_events`) | OUT (query) | SQLAlchemy async, RLS-enforced |
+
+**Key design decisions:**
+- The LLM generates SQL; the DB layer never executes it verbatim — pagination and semicolons are always controlled by the API layer.
+- RLS provides a defence-in-depth guarantee: even a tenant-unscoped LLM query is filtered at the DB level.
+- SQL is cached (Redis + in-memory); DB results are always queried fresh.
+- Both streaming and non-streaming paths run through the same `serialize_row_for_json()` for consistent output format.
+
+**Environment variables:**
+
+| Variable | Default | Purpose |
+|----------|---------|--------|
+| `LITELLM_API_BASE` | `http://localhost:4000` | LiteLLM proxy base URL |
+| `LITELLM_MODEL` | `us.anthropic.claude-sonnet-4-5-20250929-v1:0` | Claude model identifier |
+| `LITELLM_API_KEY` | — | API key forwarded to proxy |
+| `LLM_SQL_CACHE_TTL_SECONDS` | `300` | Redis TTL for cached SQL strings |
 
 ---
 

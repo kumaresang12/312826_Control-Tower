@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from datetime import datetime
 from typing import Any, Dict, Optional, cast
 
 import structlog
-from prometheus_client import Counter, Gauge, Histogram
+from prometheus_client import Counter, Gauge, Histogram, Info
 
 from reinvention_ai_control_tower.models.types import Metric, MetricType
 
@@ -51,6 +52,11 @@ class MetricsCollector:
         self._t_export_completed: dict = defaultdict(int)
         self._t_export_denied: dict = defaultdict(int)
 
+        # In-memory activity trackers for real-time gauges (hub / canvas)
+        self._active_runs: set[str] = set()
+        self._active_collab_sessions: set[str] = set()
+        self._pending_hitl: set[str] = set()
+
     def _init_default_metrics(self) -> None:
         """Initialize default metrics."""
         # Request metrics
@@ -93,6 +99,158 @@ class MetricsCollector:
             "events_processed_total",
             "Total events processed by type",
             ["type", "status"]
+        )
+
+        # Unified event intake and classification metrics.
+        self.create_counter(
+            "module_events_total",
+            "Total ingested events grouped by module/event/status/severity",
+            ["module", "event_type", "status", "severity", "region"],
+        )
+        self.create_counter(
+            "module_errors_total",
+            "Total error events by module/event/error_code",
+            ["module", "event_type", "error_code"],
+        )
+        self.create_histogram(
+            "module_latency_ms",
+            "Latency observed from ingested events in milliseconds",
+            ["module", "event_type"],
+            buckets=(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000),
+        )
+
+        # Platform-wide KPI metrics.
+        self.create_counter(
+            "platform_event_region_total",
+            "Event volume per region",
+            ["region"],
+        )
+        self.create_counter(
+            "platform_correlation_keys_total",
+            "Correlation key coverage from ingested events",
+            ["coverage"],
+        )
+        self.create_counter(
+            "platform_token_count_total",
+            "Token count extracted from ingested events",
+            ["module"],
+        )
+        self.create_counter(
+            "platform_byte_count_total",
+            "Byte count extracted from ingested events",
+            ["module"],
+        )
+
+        # Hub KPIs.
+        self.create_counter(
+            "hub_runs_total",
+            "Hub run events grouped by terminal status",
+            ["status"],
+        )
+        self.create_counter(
+            "hub_steps_total",
+            "Hub step events grouped by status",
+            ["status"],
+        )
+        self.create_histogram(
+            "hub_run_latency_ms",
+            "Hub run latency in milliseconds",
+            buckets=(10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000),
+        )
+        self.create_histogram(
+            "hub_step_latency_ms",
+            "Hub step latency in milliseconds",
+            buckets=(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000),
+        )
+        self.create_counter(
+            "hub_policy_denials_total",
+            "Hub policy denials count",
+        )
+        self.create_counter(
+            "hub_budget_exceeded_total",
+            "Hub budget exceeded event count",
+        )
+        self.create_gauge(
+            "hub_active_runs",
+            "Approximate active Hub runs observed by this consumer instance",
+        )
+
+        # Connectors KPIs.
+        self.create_counter(
+            "connectors_calls_total",
+            "Connector calls grouped by status",
+            ["status"],
+        )
+        self.create_histogram(
+            "connectors_latency_ms",
+            "Connector call latency in milliseconds",
+            buckets=(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000),
+        )
+        self.create_counter("connectors_residency_denied_total", "Connector residency denials")
+        self.create_counter("connectors_response_filtered_total", "Connector response filtered count")
+        self.create_counter("connectors_rate_limited_total", "Connector rate limited count")
+
+        # Memory KPIs.
+        self.create_counter(
+            "memory_search_total",
+            "Memory search events grouped by status",
+            ["status"],
+        )
+        self.create_histogram(
+            "memory_search_latency_ms",
+            "Memory search latency in milliseconds",
+            buckets=(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000),
+        )
+        self.create_counter(
+            "memory_cache_total",
+            "Memory cache hit/miss counts",
+            ["result"],
+        )
+        self.create_counter("memory_model_switch_total", "Memory model version switch count")
+        self.create_counter("memory_index_switch_total", "Memory index version switch count")
+        self.create_counter("memory_access_denied_total", "Memory access denied count")
+
+        # Canvas KPIs.
+        self.create_counter("canvas_document_created_total", "Canvas documents created")
+        self.create_counter("canvas_document_updated_total", "Canvas documents updated")
+        self.create_counter("canvas_export_requested_total", "Canvas export requests")
+        self.create_counter("canvas_hitl_requested_total", "Canvas HITL approvals requested")
+        self.create_counter("canvas_hitl_completed_total", "Canvas HITL approvals completed")
+        self.create_gauge(
+            "canvas_collaboration_sessions_active",
+            "Approximate active collaboration sessions observed by this consumer instance",
+        )
+        self.create_gauge(
+            "canvas_hitl_pending_active",
+            "Approximate pending HITL approvals observed by this consumer instance",
+        )
+
+        # Marketplace KPIs.
+        self.create_counter("marketplace_asset_installed_total", "Marketplace asset installs")
+        self.create_counter("marketplace_asset_rollback_total", "Marketplace rollbacks")
+        self.create_counter("marketplace_asset_approved_total", "Marketplace asset approvals")
+        self.create_counter("marketplace_asset_deprecated_total", "Marketplace asset deprecations")
+
+        # Control Tower and anomaly KPIs.
+        self.create_counter(
+            "controltower_admin_actions_total",
+            "Control Tower admin actions by terminal status",
+            ["status"],
+        )
+        self.create_counter(
+            "controltower_evidence_exports_total",
+            "Evidence export events by status",
+            ["status"],
+        )
+        self.create_counter(
+            "controltower_anomalies_total",
+            "Detected anomalies by severity",
+            ["severity"],
+        )
+        self.create_histogram(
+            "controltower_anomaly_detection_latency_seconds",
+            "Latency from event to anomaly detection in seconds (if provided)",
+            buckets=(0.5, 1, 2, 5, 10, 30, 60, 120, 300),
         )
 
     def create_counter(
@@ -220,6 +378,59 @@ class MetricsCollector:
             "errors_total",
             labels={"product": product, "error_type": error_type},
         )
+
+    @staticmethod
+    def _safe_str(value: Any, default: str = "unknown") -> str:
+        if value is None:
+            return default
+        text = str(value).strip()
+        return text if text else default
+
+    @staticmethod
+    def _severity_from_event_type(event_type: str) -> str:
+        lowered = event_type.lower()
+        if any(
+            lowered.endswith(suffix)
+            for suffix in (
+                ".failed",
+                ".timed_out",
+                ".corrupted",
+                ".validation.failed",
+                ".normalization.failed",
+            )
+        ):
+            return "error"
+        if any(
+            lowered.endswith(suffix)
+            for suffix in (
+                ".denied",
+                ".exceeded",
+                ".degraded",
+                ".rate_limited",
+                ".escalated",
+                ".breached",
+                ".truncated",
+                ".failed",
+            )
+        ):
+            return "warning"
+        return "info"
+
+    @staticmethod
+    def _normalize_status(event_type: str, raw_status: Any) -> str:
+        if raw_status:
+            return str(raw_status).lower()
+
+        lowered = event_type.lower()
+        if lowered.endswith((".completed", ".created", ".published", ".approved", ".executed")):
+            return "success"
+        if lowered.endswith((".failed", ".timed_out", ".corrupted")):
+            return "failure"
+        if lowered.endswith((".denied", ".rate_limited")):
+            return "denied"
+        if lowered.endswith(".pending"):
+            return "pending"
+        return "unknown"
 
     # ─────────────────────────────────────────────────────────────────────────
     # Tools-domain Prometheus metrics (ported from PrometheusToolsExporter)
@@ -530,4 +741,200 @@ class MetricsCollector:
 
         except Exception:
             logger.warning("tools_metrics_process_event_failed", event_type=event.get("event_type"))
+
+    def record_event_kpis(self, event: Dict[str, Any]) -> None:
+        """
+        Record module-wise KPI metrics from a normalized event.
+
+        This method is called per ingested Kafka event after normalization.
+        """
+        try:
+            event_type = self._safe_str(event.get("event_type"))
+            module = self._safe_str(
+                event.get("event_category")
+                or (event_type.split(".", 1)[0] if "." in event_type else None)
+            )
+            status = self._normalize_status(event_type, event.get("status"))
+            severity = self._severity_from_event_type(event_type)
+            region = self._safe_str(event.get("region"))
+            payload = event.get("payload_summary") or {}
+            latency_ms = event.get("latency_ms")
+            error_code = self._safe_str(event.get("error_code"), default="none")
+
+            # Unified platform counters.
+            self.increment(
+                "module_events_total",
+                labels={
+                    "module": module,
+                    "event_type": event_type,
+                    "status": status,
+                    "severity": severity,
+                    "region": region,
+                },
+            )
+            self.increment("platform_event_region_total", labels={"region": region})
+
+            has_trace = bool(event.get("trace_id"))
+            has_run = bool(event.get("run_id"))
+            coverage = "both" if has_trace and has_run else "trace_only" if has_trace else "run_only" if has_run else "none"
+            self.increment("platform_correlation_keys_total", labels={"coverage": coverage})
+
+            token_count = event.get("token_count")
+            if isinstance(token_count, int) and token_count >= 0:
+                self.increment("platform_token_count_total", value=float(token_count), labels={"module": module})
+
+            byte_count = event.get("byte_count")
+            if isinstance(byte_count, int) and byte_count >= 0:
+                self.increment("platform_byte_count_total", value=float(byte_count), labels={"module": module})
+
+            if isinstance(latency_ms, (int, float)) and latency_ms >= 0:
+                self.observe("module_latency_ms", float(latency_ms), labels={"module": module, "event_type": event_type})
+
+            if severity == "error":
+                self.increment(
+                    "module_errors_total",
+                    labels={"module": module, "event_type": event_type, "error_code": error_code},
+                )
+
+            # Hub KPIs
+            if event_type.startswith("hub.run."):
+                if event_type in (
+                    "hub.run.completed",
+                    "hub.run.failed",
+                    "hub.run.cancelled",
+                    "hub.run.timed_out",
+                ):
+                    self.increment("hub_runs_total", labels={"status": status})
+
+                if event_type == "hub.run.created":
+                    run_id = event.get("run_id")
+                    if run_id:
+                        self._active_runs.add(str(run_id))
+                        self.set_gauge("hub_active_runs", float(len(self._active_runs)))
+
+                if event_type in (
+                    "hub.run.completed",
+                    "hub.run.failed",
+                    "hub.run.cancelled",
+                    "hub.run.timed_out",
+                ):
+                    run_id = event.get("run_id")
+                    if run_id and str(run_id) in self._active_runs:
+                        self._active_runs.remove(str(run_id))
+                        self.set_gauge("hub_active_runs", float(len(self._active_runs)))
+
+                if event_type == "hub.run.completed" and isinstance(latency_ms, (int, float)):
+                    self.observe("hub_run_latency_ms", float(latency_ms))
+
+            if event_type.startswith("hub.step."):
+                if event_type in (
+                    "hub.step.completed",
+                    "hub.step.failed",
+                    "hub.step.cancelled",
+                    "hub.step.skipped",
+                    "hub.step.retried",
+                ):
+                    self.increment("hub_steps_total", labels={"status": status})
+                if event_type == "hub.step.completed" and isinstance(latency_ms, (int, float)):
+                    self.observe("hub_step_latency_ms", float(latency_ms))
+
+            if event_type == "hub.policy.denied":
+                self.increment("hub_policy_denials_total")
+            if event_type == "hub.budget.exceeded":
+                self.increment("hub_budget_exceeded_total")
+
+            # Connectors KPIs
+            if event_type.startswith("connectors.call."):
+                self.increment("connectors_calls_total", labels={"status": status})
+                if event_type == "connectors.call.completed" and isinstance(latency_ms, (int, float)):
+                    self.observe("connectors_latency_ms", float(latency_ms))
+
+            if event_type == "connectors.residency.denied":
+                self.increment("connectors_residency_denied_total")
+            if event_type == "connectors.response.filtered":
+                self.increment("connectors_response_filtered_total")
+            if event_type == "connectors.rate_limited":
+                self.increment("connectors_rate_limited_total")
+
+            # Memory KPIs
+            if event_type in ("memory.search.executed", "memory.search.failed", "memory.search.truncated"):
+                self.increment("memory_search_total", labels={"status": status})
+                if event_type == "memory.search.executed" and isinstance(latency_ms, (int, float)):
+                    self.observe("memory_search_latency_ms", float(latency_ms))
+
+            if event_type == "memory.cache.hit":
+                self.increment("memory_cache_total", labels={"result": "hit"})
+            if event_type == "memory.cache.miss":
+                self.increment("memory_cache_total", labels={"result": "miss"})
+            if event_type == "memory.model_version.changed":
+                self.increment("memory_model_switch_total")
+            if event_type == "memory.index_version.changed":
+                self.increment("memory_index_switch_total")
+            if event_type == "memory.access.denied":
+                self.increment("memory_access_denied_total")
+
+            # Canvas KPIs
+            if event_type == "canvas.document.created":
+                self.increment("canvas_document_created_total")
+            if event_type == "canvas.document.updated":
+                self.increment("canvas_document_updated_total")
+            if event_type == "canvas.export.requested":
+                self.increment("canvas_export_requested_total")
+
+            if event_type == "canvas.collaboration.started":
+                session_id = payload.get("session_id") or event.get("invocation_id")
+                if session_id:
+                    self._active_collab_sessions.add(str(session_id))
+                    self.set_gauge(
+                        "canvas_collaboration_sessions_active",
+                        float(len(self._active_collab_sessions)),
+                    )
+            if event_type == "canvas.collaboration.ended":
+                session_id = payload.get("session_id") or event.get("invocation_id")
+                if session_id and str(session_id) in self._active_collab_sessions:
+                    self._active_collab_sessions.remove(str(session_id))
+                    self.set_gauge(
+                        "canvas_collaboration_sessions_active",
+                        float(len(self._active_collab_sessions)),
+                    )
+
+            if event_type == "canvas.hitl.approval.requested":
+                self.increment("canvas_hitl_requested_total")
+                pending_id = self._safe_str(event.get("step_id"), default="")
+                if pending_id:
+                    self._pending_hitl.add(pending_id)
+                    self.set_gauge("canvas_hitl_pending_active", float(len(self._pending_hitl)))
+            if event_type == "canvas.hitl.approval.completed":
+                self.increment("canvas_hitl_completed_total")
+                pending_id = self._safe_str(event.get("step_id"), default="")
+                if pending_id and pending_id in self._pending_hitl:
+                    self._pending_hitl.remove(pending_id)
+                    self.set_gauge("canvas_hitl_pending_active", float(len(self._pending_hitl)))
+
+            # Marketplace KPIs
+            if event_type in ("marketplace.agent.installed", "marketplace.asset.installed"):
+                self.increment("marketplace_asset_installed_total")
+            if event_type in ("marketplace.agent.rollback", "marketplace.asset.rollback"):
+                self.increment("marketplace_asset_rollback_total")
+            if event_type in ("marketplace.agent.approved", "marketplace.asset.approved"):
+                self.increment("marketplace_asset_approved_total")
+            if event_type == "marketplace.asset.deprecated":
+                self.increment("marketplace_asset_deprecated_total")
+
+            # Control Tower KPIs
+            if event_type.startswith("controltower.admin.action."):
+                self.increment("controltower_admin_actions_total", labels={"status": status})
+
+            if event_type in ("controltower.evidence.exported", "controltower.evidence.export.failed"):
+                export_status = "failed" if event_type.endswith(".failed") else "completed"
+                self.increment("controltower_evidence_exports_total", labels={"status": export_status})
+
+            if event_type == "controltower.anomaly.detected":
+                anomaly_severity = self._safe_str(payload.get("severity") or event.get("status"), default="warning")
+                self.increment("controltower_anomalies_total", labels={"severity": anomaly_severity})
+                detection_latency_s = payload.get("detection_latency_s")
+                if isinstance(detection_latency_s, (int, float)) and detection_latency_s >= 0:
+                    self.observe("controltower_anomaly_detection_latency_seconds", float(detection_latency_s))
+        except Exception as exc:
+            logger.warning("Failed to record event KPI metrics", error=str(exc))
 

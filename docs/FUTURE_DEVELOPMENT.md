@@ -35,6 +35,7 @@ Date: April 6, 2026
 | OPA Decision API integration — `require_decision()` + Security Spine client | S1 | `SecuritySpineClient` (`integration/security_spine/security_spine_client.py`) calls `POST /v1/policies/decide`; enforced on 8 telemetry + 7 evidence endpoints via `require_decision()` FastAPI dependency; fails closed on deny or timeout; dev-mode bypass via `AUTH_DEV_MODE` |
 | JWT authentication + Keycloak integration | S1 | `validate_keycloak_token()` in `services/auth_service.py`; RS256 JWT validation against Keycloak JWKS; `region` claim extracted from token and propagated to RLS session context via `get_db()` |
 | Row-Level Security (tenant_id + region isolation) | S1/S6 | PostgreSQL RLS on `normalized_events` (`tenant_region_isolation_policy`) and `evidence_exports` (`evidence_exports_tenant_region_isolation`); `app_user` non-superuser role required; COALESCE pattern allows empty region = all-regions access; `set_config` called in `get_db()` and manually in `export_worker.py`; `db/init-app-user.sql` creates `app_user` on fresh volume |
+| LLM-to-SQL Natural Language Query API | Beyond S6 | `POST /v1/telemetry/fetch_event_info`; `services/llm_sql_service.py` + `db_operations/normalized_events_db.execute_llm_sql_query()`; 4-tier caching (fast-path → in-memory → Redis `ct:llm_sql:{sha256}`, TTL 300s → LiteLLM/Claude); SQL safety stripping (LIMIT/OFFSET/semicolons); RLS-enforced execution; NDJSON streaming and JSON response paths; UUID pre-validation; `serialize_row_for_json()` for consistent output |
 
 ### Not Yet Implemented 🔲
 
@@ -136,6 +137,7 @@ C) Ops cockpit v1 — **IMPLEMENTED ✅** (API queries; UI dashboards pending)
   - Incident summary -> run/step -> tool/connector invocation references
 - Correlation:
   - trace_id + run_id used to stitch timeline
+- **Natural-language event query** — `POST /v1/telemetry/fetch_event_info` accepts a free-text prompt, converts it to SQL via LLM (Anthropic Claude, LiteLLM proxy, 4-tier cache), executes against `normalized_events` under RLS, returns NDJSON stream or JSON with pagination (implemented beyond S6 scope; see LLD §5.5 and Component Design §14)
 
 D) Evidence exports v1 — **IMPLEMENTED ✅**
 - One-click export bundles:
@@ -494,6 +496,8 @@ Control Tower does not generate end-user AI output, but it governs AI behavior c
 > **S6 status note:** Evidence exports v1, anomaly detection v1 (both event-level and pattern-level), Admin API, and Telemetry API are fully implemented. The Health Polling System (not originally in S6 scope) is also implemented. Hardening cycle #1 and the formal pen-test readiness pack are pending.
 
 > **Additional implemented capability not in original sprint plan:** Health Polling System (APScheduler + HealthMonitorService + HealthChecker + HealthStatusCalculator + Redis cache + health API endpoints) — implemented beyond S6 scope. See `polling_api/HEALTH_POLLING_SYSTEM_NEW.md`.
+
+> **Additional implemented capability not in original sprint plan:** LLM-to-SQL Natural Language Query API (`POST /v1/telemetry/fetch_event_info`) — implemented beyond S6 scope. Converts natural-language prompts to SQL via Anthropic Claude (LiteLLM proxy), with 4-tier caching (fast-path, in-memory, Redis TTL 300s, LiteLLM), RLS-enforced DB execution, SQL safety transformations, UUID pre-validation, and both NDJSON streaming and JSON response paths. See `services/llm_sql_service.py` and LLD Section 5.5.
 
 ---
 

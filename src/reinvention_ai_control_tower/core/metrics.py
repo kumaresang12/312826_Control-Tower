@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import time
 from collections import defaultdict, deque
-from datetime import datetime
 from typing import Any, Dict, Optional, cast
 
 import structlog
-from prometheus_client import Counter, Gauge, Histogram, Info
+from prometheus_client import Counter, Gauge, Histogram
 
 from reinvention_ai_control_tower.models.types import Metric, MetricType
 
@@ -25,6 +25,13 @@ def _to_int_or_none(value: Any) -> Optional[int]:
 
 class MetricsCollector:
     """Collector for AI operations metrics."""
+
+    # Entries in the activity trackers older than this are evicted on the next
+    # periodic sweep, guarding against unbounded growth when terminal events
+    # are dropped or reordered.
+    _ACTIVITY_TTL_S: int = 3600
+    # Run the sweep once every N record_event_kpis calls to amortise cost.
+    _ACTIVITY_EXPIRE_EVERY_N: int = 200
 
     def __init__(self, namespace: str = "reinvention_ai") -> None:
         self.namespace = namespace
@@ -52,10 +59,12 @@ class MetricsCollector:
         self._t_export_completed: dict = defaultdict(int)
         self._t_export_denied: dict = defaultdict(int)
 
-        # In-memory activity trackers for real-time gauges (hub / canvas)
-        self._active_runs: set[str] = set()
-        self._active_collab_sessions: set[str] = set()
-        self._pending_hitl: set[str] = set()
+        # In-memory activity trackers for real-time gauges (hub / canvas).
+        # Stored as id→insertion_timestamp so stale entries can be expired.
+        self._active_runs: dict[str, float] = {}
+        self._active_collab_sessions: dict[str, float] = {}
+        self._pending_hitl: dict[str, float] = {}
+        self._kpi_call_count: int = 0
 
     def _init_default_metrics(self) -> None:
         """Initialize default metrics."""
@@ -428,6 +437,14 @@ class MetricsCollector:
             return "failure"
         if lowered.endswith((".denied", ".rate_limited")):
             return "denied"
+        if lowered.endswith(".cancelled"):
+            return "cancelled"
+        if lowered.endswith(".skipped"):
+            return "skipped"
+        if lowered.endswith(".retried"):
+            return "retried"
+        if lowered.endswith(".truncated"):
+            return "truncated"
         if lowered.endswith(".pending"):
             return "pending"
         return "unknown"
@@ -742,6 +759,20 @@ class MetricsCollector:
         except Exception:
             logger.warning("tools_metrics_process_event_failed", event_type=event.get("event_type"))
 
+    def _expire_activity_trackers(self) -> None:
+        """Remove tracker entries older than _ACTIVITY_TTL_S and sync gauges."""
+        cutoff = time.time() - self._ACTIVITY_TTL_S
+        for tracker, gauge_name in (
+            (self._active_runs, "hub_active_runs"),
+            (self._active_collab_sessions, "canvas_collaboration_sessions_active"),
+            (self._pending_hitl, "canvas_hitl_pending_active"),
+        ):
+            stale = [k for k, ts in tracker.items() if ts < cutoff]
+            if stale:
+                for k in stale:
+                    del tracker[k]
+                self.set_gauge(gauge_name, float(len(tracker)))
+
     def record_event_kpis(self, event: Dict[str, Any]) -> None:
         """
         Record module-wise KPI metrics from a normalized event.
@@ -749,6 +780,10 @@ class MetricsCollector:
         This method is called per ingested Kafka event after normalization.
         """
         try:
+            self._kpi_call_count += 1
+            if self._kpi_call_count % self._ACTIVITY_EXPIRE_EVERY_N == 0:
+                self._expire_activity_trackers()
+
             event_type = self._safe_str(event.get("event_type"))
             module = self._safe_str(
                 event.get("event_category")
@@ -809,7 +844,7 @@ class MetricsCollector:
                 if event_type == "hub.run.created":
                     run_id = event.get("run_id")
                     if run_id:
-                        self._active_runs.add(str(run_id))
+                        self._active_runs[str(run_id)] = time.time()
                         self.set_gauge("hub_active_runs", float(len(self._active_runs)))
 
                 if event_type in (
@@ -820,7 +855,7 @@ class MetricsCollector:
                 ):
                     run_id = event.get("run_id")
                     if run_id and str(run_id) in self._active_runs:
-                        self._active_runs.remove(str(run_id))
+                        del self._active_runs[str(run_id)]
                         self.set_gauge("hub_active_runs", float(len(self._active_runs)))
 
                 if event_type == "hub.run.completed" and isinstance(latency_ms, (int, float)):
@@ -884,7 +919,7 @@ class MetricsCollector:
             if event_type == "canvas.collaboration.started":
                 session_id = payload.get("session_id") or event.get("invocation_id")
                 if session_id:
-                    self._active_collab_sessions.add(str(session_id))
+                    self._active_collab_sessions[str(session_id)] = time.time()
                     self.set_gauge(
                         "canvas_collaboration_sessions_active",
                         float(len(self._active_collab_sessions)),
@@ -892,7 +927,7 @@ class MetricsCollector:
             if event_type == "canvas.collaboration.ended":
                 session_id = payload.get("session_id") or event.get("invocation_id")
                 if session_id and str(session_id) in self._active_collab_sessions:
-                    self._active_collab_sessions.remove(str(session_id))
+                    del self._active_collab_sessions[str(session_id)]
                     self.set_gauge(
                         "canvas_collaboration_sessions_active",
                         float(len(self._active_collab_sessions)),
@@ -902,13 +937,13 @@ class MetricsCollector:
                 self.increment("canvas_hitl_requested_total")
                 pending_id = self._safe_str(event.get("step_id"), default="")
                 if pending_id:
-                    self._pending_hitl.add(pending_id)
+                    self._pending_hitl[pending_id] = time.time()
                     self.set_gauge("canvas_hitl_pending_active", float(len(self._pending_hitl)))
             if event_type == "canvas.hitl.approval.completed":
                 self.increment("canvas_hitl_completed_total")
                 pending_id = self._safe_str(event.get("step_id"), default="")
                 if pending_id and pending_id in self._pending_hitl:
-                    self._pending_hitl.remove(pending_id)
+                    del self._pending_hitl[pending_id]
                     self.set_gauge("canvas_hitl_pending_active", float(len(self._pending_hitl)))
 
             # Marketplace KPIs
@@ -936,5 +971,5 @@ class MetricsCollector:
                 if isinstance(detection_latency_s, (int, float)) and detection_latency_s >= 0:
                     self.observe("controltower_anomaly_detection_latency_seconds", float(detection_latency_s))
         except Exception as exc:
-            logger.warning("Failed to record event KPI metrics", error=str(exc))
+            logger.warning("kpi_metrics_record_event_failed", event_type=event.get("event_type"))
 

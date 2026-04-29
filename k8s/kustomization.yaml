@@ -9,9 +9,17 @@ resources:
   - secrets.yaml
   - deployment.yml
   - service.yml
+  - consumers.yaml
+  - scheduler.yaml
   - prometheus.yaml
   - ingress.yaml
 
 commonLabels:
   app.kubernetes.io/part-of: control-tower
   app.kubernetes.io/managed-by: kustomize
+
+# All control-tower workloads share the same image; the CI workflow
+# substitutes the `:latest` tag with the built commit SHA.
+images:
+  - name: reinvention-ai/control-tower-api
+    newTag: latest

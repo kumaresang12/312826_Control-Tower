@@ -4,24 +4,26 @@ metadata:
   name: control-tower-config
   namespace: control-tower
 data:
-  # Kafka Configuration
-  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS} # e.g., "kafka:9092"
-  # Database Configuration
- 
-  # MinIO/S3 Configuration
-  S3_ENDPOINT_URL: ${MINIO_ENDPOINT_URL} # e.g., "http://minio:9000"
-  # Redis Configuration
-  REDIS_URL: ${REDIS_URL} # e.g., "redis://redis:6379/0"
-  # Application Settings
-  APP_ENV: ${ENVIRONMENT} # e.g., "development", "staging", "production"
-  AUTH_DEV_MODE: "true"
-  DISABLE_CONSUMER: "true"
-  # Internal Service URLs
+  # ─── Infrastructure ────────────────────────────────────────────────
+  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
+  REDIS_URL: ${REDIS_URL}
+  S3_ENDPOINT_URL: ${MINIO_ENDPOINT_URL}
+  # TimescaleDB connection string sourced from SSM
+  # (/riai/timescaledb/connection_string). The application converts the
+  # `postgresql://` scheme to `postgresql+asyncpg://` at runtime.
+  DATABASE_URL: ${TIMESCALEDB_CONNECTION_STRING}
+
+  # ─── Application ───────────────────────────────────────────────────
+  APP_ENV: ${ENVIRONMENT}
+  LOG_LEVEL: "INFO"
+  TENANT_ID: "all"
+
+  # ─── Upstream platform URLs (used by individual domain consumers) ──
+  # The API and scheduler override these to point at the in-cluster
+  # consumer Services (see deployment.yml / scheduler.yaml).
   MEMORY_API_URL: ${ENVIRONMENT_URL}/riai/enterprise-memory
   MARKETPLACE_API_URL: ${ENVIRONMENT_URL}/riai/marketplace
   CANVAS_API_URL: ${ENVIRONMENT_URL}/riai/canvas
   HUB_API_URL: ${ENVIRONMENT_URL}/riai/hub
   TOOLS_API_URL: ${ENVIRONMENT_URL}/riai/tools
   CONNECTORS_API_URL: ${ENVIRONMENT_URL}/riai/connectors
-  DATABASE_URL: 'postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/control-tower' # Optional: If you want to keep the database URL secret as well
-  PROMETHEUS_PORT: ${PROMETHEUS_PORT}

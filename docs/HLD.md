@@ -60,7 +60,7 @@ The AI Control Tower is a centralised observability, governance, and evidence pl
 
 | Principle | Application |
 |-----------|-------------|
-| **Multi-tenancy** | Every record is scoped by `tenant_id`. All DB queries, Kafka messages, and API responses enforce tenant isolation. |
+| **Multi-tenancy** | Every record is scoped by `tenant_id` and `region`. PostgreSQL Row-Level Security (RLS) enforces tenant and region isolation at the database layer — queries run under the `app_user` non-superuser role and are filtered by `app.current_tenant_id` and `app.current_region` session variables set in `get_db()`. An empty `region` (COALESCE fallback) grants cross-region visibility for unscoped tokens. |
 | **Event-driven** | Platform modules emit domain events to Kafka. Control Tower consumes and acts; no polling of source systems. |
 | **Dual-path processing** | Same event → Prometheus (real-time) AND TimescaleDB (historical). |
 | **Asynchronous processing** | Export generation, anomaly detection, and DB writes are async; API responses are non-blocking. |
@@ -202,12 +202,12 @@ FastAPI application exposing four endpoint groups:
 
 | Router | Base Path | Responsibility |
 |--------|-----------|----------------|
-| Telemetry | `/v1/telemetry` | Query normalised events, run timelines, health summaries |
+| Telemetry | `/v1/telemetry` | Query normalised events, run timelines, health summaries, **natural-language SQL query** |
 | Evidence | `/v1/evidence` | Export lifecycle, SSE stream, format download |
 | Admin | `/v1/admin` | Tenant posture, control actions, budgets, approvals |
 | Events | `/v1/events` | Internal event ingestion (testing) |
 
-Authentication is JWT (Keycloak in production, dev-mode bypass for local env). RBAC enforced by `require_permission()` at every endpoint.
+Authentication is JWT (Keycloak in production, dev-mode bypass for local env). **Admin** endpoints are protected by RBAC via `require_permission()`. **Telemetry and Evidence** endpoints (15 total) are protected by OPA policy decisions via `require_decision()`, which calls the Security Spine Decision API (`POST /v1/policies/decide`) and fails closed on deny or timeout.
 
 ---
 
@@ -221,8 +221,43 @@ Authentication is JWT (Keycloak in production, dev-mode bypass for local env). R
 | SSE Fan-out | Redis Pub/Sub | Export status events fanned out across all API instances |
 | SSE Replay buffer | Redis Lists | Per-export ring buffer (last 50 events, 2h TTL) |
 | Health Status Cache | Redis Keys (`ct:health:{module}`) | Module health snapshots, TTL 120s, polled every 60s |
+| LLM SQL Cache | Redis Keys (`ct:llm_sql:{sha256}`) + in-memory dict | LLM-generated SQL keyed by SHA-256 of `prompt:tenant_id`; TTL 300s |
 
 Note: `normalized_events` and `anomalies` are tables in the same TimescaleDB operational database, not separate databases.
+
+---
+
+### 4.9 LLM-to-SQL Natural Language Query Subsystem
+
+An API subsystem that converts a free-text natural-language prompt into a safe SQL `SELECT` statement using a hosted LLM (Anthropic Claude via LiteLLM proxy) and executes it against the `normalized_events` TimescaleDB table, returning paginated results to the caller.
+
+```
+POST /v1/telemetry/fetch_event_info
+    │
+    ├── SQLPromptRequest (prompt, stream, limit, offset)
+    │
+    ├── Input validation
+    │       ├── Empty prompt guard
+    │       └── UUID format pre-validation for step/run/trace references
+    │
+    ├── LLMSQLService.call_litellm_sql_generator(prompt, tenant_id)
+    │       ├── Fast path  — deterministic SQL for common intents (token cost = 0)
+    │       ├── In-memory cache — SHA-256(prompt:tenant_id) lookup
+    │       ├── Redis cache    — ct:llm_sql:{sha256} (TTL 300s)
+    │       └── LiteLLM proxy → Anthropic Claude → SQL string
+    │
+    ├── SQL safety: must start with SELECT; LIMIT/OFFSET stripped and re-appended by DB layer
+    │
+    ├── NormalizedEventsDB.execute_llm_sql_query (TimescaleDB, RLS-enforced)
+    │
+    └── Response: NDJSON stream (meta + row + done chunks) or JSON (results + pagination)
+```
+
+**Key design decisions:**
+- LLM output is **never** executed verbatim; the DB layer strips all LLM-supplied `LIMIT`/`OFFSET`/semicolons and appends API-controlled pagination.
+- RLS ensures the LLM-generated query is tenant-scoped even if the LLM omits a `WHERE tenant_id =` clause.
+- SQL and result caching are at different layers: the SQL string is cached in Redis/memory (LLM cost reduction); DB results are always queried fresh.
+- Non-SELECT responses and LLM error outputs are surfaced as `{"error": "..."}` without DB execution.
 
 ---
 
@@ -233,7 +268,8 @@ Note: `normalized_events` and `anomalies` are tables in the same TimescaleDB ope
 | Authentication | JWT (HS256 / Keycloak RS256), dev-mode bypass via `AUTH_DEV_MODE` |
 | Authorisation | Role-based (`control_tower_viewer`, `operator`, `admin`, `security_admin`) |
 | Secrets | HashiCorp Vault integration (VaultService) |
-| Policy | OPA (Open Policy Agent) integration |
+| Policy | OPA via Security Spine (`POST /v1/policies/decide`); `require_decision()` enforced on all 8 telemetry and 7 evidence endpoints; fails closed on deny or timeout; bypassed in dev mode (`AUTH_DEV_MODE=true`) |
+| Row-Level Security | PostgreSQL RLS on `normalized_events` (`tenant_region_isolation_policy`) and `evidence_exports` (`evidence_exports_tenant_region_isolation`); enforced via `app_user` non-superuser role; `COALESCE` pattern allows empty region = all-regions access for backward compatibility |
 | Audit | Every admin action logged to `audit_trail` |
 | Input validation | Pydantic models at API boundary, UUID type params, Enum typed query params |
 
@@ -275,7 +311,58 @@ APScheduler (60s interval)
                                     └── GET /v1/telemetry/modules/health → API response
 ```
 
-### 5.5 Executive End-to-end Sequence
+### 5.5 LLM-to-SQL Natural Language Query Flow
+```
+Client → POST /v1/telemetry/fetch_event_info
+    │
+    ├── Validate prompt (non-empty, UUID format for step/run/trace references)
+    │
+    ├── LLMSQLService (4-tier lookup)
+    │       ├── Fast path (common intents)     ← 0 LLM tokens
+    │       ├── In-memory cache (per-process)  ← 0 LLM tokens
+    │       ├── Redis cache (ct:llm_sql:*)      ← 0 LLM tokens, TTL 300s
+    │       └── LiteLLM proxy → Claude         ← prompt+completion tokens, store result
+    │
+    ├── LLM returns sql: <SELECT …> or error: <message>
+    │
+    ├── NormalizedEventsDB.execute_llm_sql_query
+    │       ├── Strip semicolons + LLM LIMIT/OFFSET
+    │       ├── COUNT(*) subquery → total_count
+    │       └── Append API LIMIT/OFFSET → execute under RLS
+    │
+    └── StreamingResponse (NDJSON) or JSONResponse
+```
+
+---
+
+### 5.6 OPA Decision Flow (Telemetry and Evidence APIs)
+
+```
+Client Request (Telemetry or Evidence endpoint)
+    │
+    ├── Extract JWT from Authorization: Bearer <token>
+    │
+    ├── [POST/PUT/PATCH only] Read + parse request body as context
+    │
+    ├── SecuritySpineClient.evaluate_policy(token, api_uri, verb, context)
+    │       └── POST /v1/policies/decide  →  Security Spine
+    │               └── Decode JWT (sub, tenant_id, realm_roles, client_roles)
+    │               └── Build OPA input envelope
+    │               └── POST /v1/data/authz/v1/decision  →  OPA
+    │                       └── Evaluate: tenant_isolation, api_access,
+    │                                      control_tower_access, rbac, residency, …
+    │
+    ├── decision == "allow"  →  continue to endpoint handler
+    └── decision == "deny"   →  HTTP 403 (fails closed on timeout or error)
+```
+
+**Dev-mode:** `AUTH_DEV_MODE=true` bypasses Security Spine and returns `allow` immediately.
+
+**Admin endpoints** use `require_permission()` (local RBAC role check) instead of OPA.
+
+---
+
+### 5.7 Executive End-to-end Sequence
 
 // Generated by GitHub Copilot
 ```mermaid
@@ -372,3 +459,4 @@ Planned future enhancement:
 2. Deploy an OTel Collector container to receive OTLP traces/metrics/logs.
 3. Export traces to Tempo/Jaeger, logs to Loki, and optionally forward metrics to Prometheus via OpenMetrics pipeline.
 4. Store OTel collector configuration under `otel/` for environment-specific deployment.
+5. Add LLM token-usage accounting and cost governance using either a scheduled LiteLLM spend-log collector (`/spend/logs/v2`) or producer-emitted usage events persisted by Control Tower.

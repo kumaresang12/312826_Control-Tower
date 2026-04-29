@@ -384,6 +384,7 @@ class EventConsumer:
                     # replays the same batch on restart.
                     for pending in batch:
                         self.metrics.process_event(pending.normalized_event)
+                        self.metrics.record_event_kpis(pending.normalized_event)
 
                     logger.debug(
                         f"Committer flushed batch of {len(batch)} items"

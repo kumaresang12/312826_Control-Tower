@@ -58,6 +58,7 @@ src/reinvention_ai_control_tower/
 │   ├── auth_service.py
 │   ├── audit_service.py
 │   ├── kafka_service.py
+│   ├── llm_sql_service.py             ← [COMPONENT] LLM-to-SQL Natural Language Query Service
 │   ├── admin/
 │   │   ├── posture_service.py
 │   │   ├── control_service.py
@@ -97,6 +98,10 @@ src/reinvention_ai_control_tower/
 │   ├── rbac/rbac_service.py
 │   ├── audit/
 │   └── secrets/
+│
+├── integration/                       ← [COMPONENT] External Service Integrations
+│   └── security_spine/
+│       └── security_spine_client.py   ← OPA Decision API client (SecuritySpineClient)
 │
 ├── storage/                           ← [COMPONENT] Object Storage
 │   └── s3_client.py
@@ -322,20 +327,30 @@ Uses delivery callback + `poll(0)` (non-blocking batch) instead of per-message `
 - All endpoints: `require_permission()` enforced, audit logged
 
 #### Evidence Router (`evidence/evidence.py`)
-- `POST :export` — create export request (202)
-- `GET /exports/{id}` — get status (UUID path param, returns `available_formats`)
-- `GET /exports` — list exports (status/type/time filters)
-- `GET /exports/{id}/stream` — SSE live status stream
-- `GET /exports/{id}/download?format=csv` — typed `ExportFormat` enum, presigned URL
-- `POST /verify` — evidence integrity verification
-- `GET /templates` — list available export templates
+All 7 endpoints enforce OPA policy decisions via `require_decision()` (Security Spine `POST /v1/policies/decide`):
+- `POST /v1/evidence:export` — create export request (202); OPA URI: `/v1/evidence:export`
+- `GET /v1/evidence/exports/{id}` — get status; OPA URI: `/v1/evidence/exports/*`
+- `GET /v1/evidence/exports` — list exports (status/type/time filters); OPA URI: `/v1/evidence/exports`
+- `GET /v1/evidence/exports/{id}/stream` — SSE live status stream; OPA URI: `/v1/evidence/exports/*`
+- `GET /v1/evidence/exports/{id}/download?format=csv` — presigned URL; OPA URI: `/v1/evidence/exports/*`
+- `POST /v1/evidence/verify` — evidence integrity verification; OPA URI: `/v1/evidence/verify`
+- `GET /v1/evidence/templates` — list available export templates; OPA URI: `/v1/evidence/templates`
 
 #### Telemetry Router (`telemetry/telemetry.py`)
-- Event ingestion (internal/testing)
-- Event query with filters
-- Telemetry summary
-- Per-component health (tools, connectors, memory)
-- Run timeline, trace timeline
+8 endpoints enforce OPA policy decisions via `require_decision()` (Security Spine `POST /v1/policies/decide`):
+- `POST /v1/telemetry/events:ingest` — internal/testing ingestion; OPA URI: `/v1/telemetry/events:ingest`
+- `POST /v1/telemetry:query` — event query with filters; OPA URI: `/v1/telemetry:query`
+- `GET /v1/telemetry/summary` — telemetry summary; OPA URI: `/v1/telemetry/summary`
+- `GET /v1/telemetry/tools/{tool_id}/health` — tool health; OPA URI: `/v1/telemetry/tools/*`
+- `GET /v1/telemetry/connectors/{connector_id}/health` — connector health; OPA URI: `/v1/telemetry/connectors/*`
+- `GET /v1/telemetry/memory/health` — memory health; OPA URI: `/v1/telemetry/memory/health`
+- `GET /v1/telemetry/runs/{run_id}/timeline` — run timeline; OPA URI: `/v1/telemetry/runs/*`
+- `GET /v1/telemetry/traces/{trace_id}/timeline` — trace timeline; OPA URI: `/v1/telemetry/traces/*`
+- `POST /v1/telemetry/fetch_event_info` — **natural-language → SQL → paginated event query** (stream or JSON); OPA URI: `/v1/telemetry/fetch_event_info` — delegates to `LLMSQLService` then `NormalizedEventsDB.execute_llm_sql_query()`
+
+2 health endpoints are **public** (no auth required):
+- `GET /v1/telemetry/modules/health` — all-module health snapshot
+- `GET /v1/telemetry/module/{module_name}/health` — single-module health snapshot
 
 #### Events Router (`events/events.py`)
 - Internal HTTP ingestion endpoint (testing only; production path is Kafka)
@@ -374,6 +389,30 @@ Uses delivery callback + `poll(0)` (non-blocking batch) instead of per-message `
 - `get_export_by_id()` — internal worker method, no tenant scoping
 - Database URL: `settings.DATABASE_URL` (asyncpg driver), pool size configurable
 
+**Row-Level Security (RLS):**
+
+All application DB connections use the `app_user` PostgreSQL role (non-superuser). This is required for RLS enforcement — superusers bypass RLS even with `FORCE ROW LEVEL SECURITY`.
+
+At the start of every `get_db()` session, `database.py` sets both RLS session variables in a single round-trip:
+```python
+await session.execute(
+    text("SELECT set_config('app.current_tenant_id', :tenant_id, false), "
+         "set_config('app.current_region', :region, false)"),
+    {"tenant_id": tenant_id, "region": region or ""},
+)
+```
+
+RLS policies active on two tables:
+
+| Table | Policy Name | Isolation |
+|-------|-------------|-----------|
+| `normalized_events` | `tenant_region_isolation_policy` | `tenant_id` matches session var AND (`region` matches session var OR session var is empty = all regions) |
+| `evidence_exports` | `evidence_exports_tenant_region_isolation` | Same COALESCE pattern |
+
+`EvidenceExportWorker` (`services/evidence/export_worker.py`) uses `AsyncSessionLocal()` directly and is not wrapped by `get_db()`. It must manually issue the `set_config` call at the start of `_process_payload` using `tenant_id` and `region` from the Kafka payload. Without this, RLS would block all its `normalized_events` queries.
+
+`app_user` is created by `db/init-app-user.sql` (mounted as a Docker init script) with `SELECT, INSERT, UPDATE, DELETE` on all tables. `DATABASE_URL` in all compose services must reference `app_user`, not the superuser role.
+
 ---
 
 ### COMPONENT 6 — Security Layer
@@ -407,6 +446,16 @@ Uses delivery callback + `poll(0)` (non-blocking batch) instead of per-message `
 - Every admin action logged to `audit_trail` DB table
 - Fields: action_type, actor_id, tenant_id, timestamp, result, metadata
 
+#### 6f. OPA Decision Service (`integration/security_spine/security_spine_client.py`)
+- `SecuritySpineClient.evaluate_policy(user_token, api_uri, api_verb, request_context)` calls `POST /v1/policies/decide` at `SECURITY_SPINE_URL`
+- `require_decision(api_uri, api_verb)` — FastAPI dependency used by all Telemetry and Evidence endpoints:
+  1. Extracts JWT from `Authorization: Bearer` header
+  2. Reads request body as context for `POST`/`PUT`/`PATCH`
+  3. Calls `SecuritySpineClient.evaluate_policy()`
+  4. Returns **HTTP 403** if `decision != "allow"`; fails closed on timeout or Security Spine error
+- **Dev-mode bypass:** all three conditions required — `AUTH_DEV_MODE=true` + non-prod `APP_ENV` + empty `JWT_SECRET_KEY`; returns `allow` without calling Security Spine
+- **Scope:** 15 endpoints protected — 8 telemetry (`/v1/telemetry/*`) + 7 evidence (`/v1/evidence/*`); admin endpoints use local RBAC (`require_permission()`) instead
+
 ---
 
 ### COMPONENT 7 — Object Storage (S3Client)
@@ -433,19 +482,20 @@ Uses delivery callback + `poll(0)` (non-blocking batch) instead of per-message `
 **Location:** `core/metrics.py`  
 **Purpose:** In-process Prometheus metric registration and update. Single instance shared across ingestion and service layers.
 
-**Metric families registered:**
+Full metrics catalogue (70+ metrics across 7 domains) is documented in **LLD Section 10**. Summary of families:
 
 | Family | Type | Domain |
 |--------|------|--------|
-| requests_total | Counter | All products |
-| request_duration_seconds | Histogram | All products |
-| active_connections | Gauge | All products |
-| tokens_total | Counter | LLM (hub, tools) |
-| tools_invocations_total | Counter | Tools |
-| tools_latency_seconds | Histogram | Tools |
-| export_requested_total | Counter | Evidence |
-| export_completed_total | Counter | Evidence |
-| export_denied_total | Counter | Evidence |
+| `requests_total`, `request_duration_seconds`, `active_connections`, `tokens_total`, `errors_total` | Counter / Histogram / Gauge | All products |
+| `events_processed_total`, `module_events_total`, `module_errors_total`, `module_latency_ms` | Counter / Histogram | Ingestion pipeline |
+| `platform_event_region_total`, `platform_correlation_keys_total`, `platform_token_count_total`, `platform_byte_count_total` | Counter | Platform-wide |
+| `hub_runs_total`, `hub_steps_total`, `hub_run_latency_ms`, `hub_step_latency_ms`, `hub_policy_denials_total`, `hub_budget_exceeded_total`, `hub_active_runs` | Counter / Histogram / Gauge | Hub |
+| `connectors_calls_total`, `connectors_latency_ms`, `connectors_residency_denied_total`, `connectors_response_filtered_total`, `connectors_rate_limited_total` | Counter / Histogram | Connectors |
+| `memory_search_total`, `memory_search_latency_ms`, `memory_cache_total`, `memory_model_switch_total`, `memory_index_switch_total`, `memory_access_denied_total` | Counter / Histogram | Memory |
+| `canvas_*` (7 metrics) | Counter / Gauge | Canvas |
+| `marketplace_*` (4 metrics) | Counter | Marketplace |
+| `controltower_*` (4 metrics) | Counter / Histogram | Control Tower / Anomaly |
+| `tool_*`, `artifact_*`, `lineage_*`, `export_*`, `policy_*` (27 metrics) | Counter / Histogram / Gauge | Tools domain |
 
 **Scrape endpoint:** `/metrics` (Prometheus ASGI app mounted in `__main__.py`)  
 **Scrape interval:** 15s (configured in `prometheus.yml`)
@@ -593,6 +643,131 @@ This component is not yet deployed; configuration and rollout assets will be tra
 
 ---
 
+### COMPONENT 14 — LLM-to-SQL Natural Language Query Service
+
+**Location:** `services/llm_sql_service.py`, `api_endpoints/telemetry/telemetry.py`, `db_operations/normalized_events_db.py`  
+**Purpose:** Convert a free-text natural-language prompt into a safe SQL `SELECT` statement using a hosted LLM (Anthropic Claude via LiteLLM proxy), then execute it against `normalized_events` under RLS with API-controlled pagination. Returns paginated results as NDJSON stream or JSON.
+
+**Sub-components:**
+
+#### 14a. LLMSQLService (`services/llm_sql_service.py`)
+Core translation engine with a 4-tier caching pipeline:
+
+| Tier | Mechanism | Token cost | Details |
+|------|-----------|-----------|---------|
+| Fast path | `_build_fast_path_sql()` | 0 | Deterministic SQL for well-known intent patterns |
+| In-memory cache | `_request_cache` dict | 0 | Key: `sha256(prompt:tenant_id)`, process lifetime |
+| Redis cache | `ct:llm_sql:{sha256}` | 0 | TTL 300s (`LLM_SQL_CACHE_TTL_SECONDS`) |
+| LiteLLM API | `POST /v1/chat/completions` (Claude) | prompt + completion tokens | Stores result in tiers 2 & 3 |
+
+**Key methods:**
+- `call_litellm_sql_generator(prompt, tenant_id)` — 4-tier entry point; returns `"sql: …"` or `"error: …"`
+- `build_system_prompt(caller_tenant_id)` — builds tenant-scoped prompt with schema and CRITICAL OUTPUT FORMAT instructions
+- `_extract_sql_from_response(content)` — strips markdown fences, `Note:` / `Explanation:` paragraphs; returns `(sql_string, note_or_None)`
+- `_normalize_llm_output(content)` — wraps extraction; returns normalised `sql:` or `error:` prefixed string
+- `_validate_uuid(value, field_name)` — UUID format validation returning `(is_valid, error_message)`
+- `get_last_llm_usage()` — returns `{prompt_tokens, completion_tokens, source}`
+
+#### 14b. Endpoint Handler (`api_endpoints/telemetry/telemetry.py` — `generate_sql_and_query_events()`)
+Orchestrates the full pipeline:
+1. Validate prompt not empty
+2. Pre-validate UUID references (`_validate_prompt_uuids()`) before LLM call
+3. Call `LLMSQLService.call_litellm_sql_generator()`
+4. Route `error:` → `{"error": …}` response; `sql:` → DB execution
+5. Ensure SQL starts with `SELECT`
+6. Route to streaming (`StreamingResponse`, `application/x-ndjson`) or non-streaming (`JSONResponse`) path
+7. Serialize all rows through `serialize_row_for_json()` (consistent `Z`-suffix UTC datetimes, UUID→str)
+
+#### 14c. DB Execution (`db_operations/normalized_events_db.py` — `execute_llm_sql_query()`)
+Safety transformations applied before execution:
+- Strip trailing semicolons + any `LIMIT`/`OFFSET` from the LLM SQL
+- Run `COUNT(*)` subquery for `total_count`
+- Append API-controlled `LIMIT`/`OFFSET`
+- Execute under the active RLS session context (tenant isolation enforced at DB layer regardless of LLM output)
+
+**Interfaces:**
+
+| Interface | Direction | Protocol |
+|-----------|-----------|----------|
+| HTTP client | IN | FastAPI REST (`POST /v1/telemetry/fetch_event_info`) |
+| LiteLLM proxy | OUT | HTTP POST (`/v1/chat/completions`) |
+| Redis | OUT (cache) | aioredis GET/SET, `ct:llm_sql:{sha256}` |
+| TimescaleDB (`normalized_events`) | OUT (query) | SQLAlchemy async, RLS-enforced |
+
+**Key design decisions:**
+- The LLM generates SQL; the DB layer never executes it verbatim — pagination and semicolons are always controlled by the API layer.
+- RLS provides a defence-in-depth guarantee: even a tenant-unscoped LLM query is filtered at the DB level.
+- SQL is cached (Redis + in-memory); DB results are always queried fresh.
+- Both streaming and non-streaming paths run through the same `serialize_row_for_json()` for consistent output format.
+
+**Environment variables:**
+
+| Variable | Default | Purpose |
+|----------|---------|--------|
+| `LITELLM_API_BASE` | `http://localhost:4000` | LiteLLM proxy base URL |
+| `LITELLM_MODEL` | `us.anthropic.claude-sonnet-4-5-20250929-v1:0` | Claude model identifier |
+| `LITELLM_API_KEY` | — | API key forwarded to proxy |
+| `LLM_SQL_CACHE_TTL_SECONDS` | `300` | Redis TTL for cached SQL strings |
+
+---
+
+### COMPONENT 15 — Token Usage Accounting Service (Future)
+
+**Location:** `services/usage/` (planned), `api_endpoints/telemetry/` (planned), `db_operations/llm_usage_db.py` (planned)
+**Purpose:** Maintain a tenant-scoped ledger of LLM token usage and cost at Control Tower so operators can query spend, detect anomalies, and support chargeback/showback. The design supports two ingestion approaches.
+
+**Approach A — LiteLLM Spend Log Collector**
+
+Control Tower periodically pulls usage records from the LiteLLM admin API (for example `GET /spend/logs/v2?page=1&page_size=50&start_date=YYYY-MM-DD&end_date=YYYY-MM-DD`) and normalizes them into a `llm_usage_events` ledger.
+
+**Planned sub-components:**
+1. `LiteLLMUsageCollector` — scheduled poller with pagination, watermarking, and retry logic.
+2. `LiteLLMUsageNormalizer` — maps provider/model usage payloads to a canonical token-usage event schema.
+3. `UsageLedgerService` — upserts canonical records, deduplicates by request/response identifiers, and computes aggregate spend views.
+
+**Approach B — Producer-emitted Usage Events**
+
+Each product module emits a usage event through the shared Event Library whenever it completes an LLM call. Control Tower consumes those events through Kafka and stores them in the same canonical ledger.
+
+**Planned sub-components:**
+1. `UsageEventProducerContract` — shared schema in `event-library/` for token, cost, model, tenant, trace, run, and module metadata.
+2. `UsageEventIngestionAdapter` — Control Tower consumer path that validates and normalizes usage events.
+3. `UsageLedgerService` — shared persistence and aggregation layer reused by both approaches.
+
+**Canonical usage fields (planned):**
+- `usage_event_id`
+- `tenant_id`
+- `region`
+- `source_module`
+- `provider`
+- `model`
+- `request_id`
+- `trace_id`
+- `run_id`
+- `prompt_tokens`
+- `completion_tokens`
+- `total_tokens`
+- `input_cost`
+- `output_cost`
+- `total_cost`
+- `captured_at`
+
+**Interfaces:**
+
+| Interface | Direction | Protocol |
+|-----------|-----------|----------|
+| LiteLLM admin API (`/spend/logs/v2`) | IN | HTTP GET with pagination + date filters |
+| Product usage events | IN | Kafka via Event Library schema |
+| TimescaleDB / PostgreSQL (`llm_usage_events`) | OUT | SQLAlchemy async |
+| Future usage APIs / dashboards | OUT | FastAPI + Grafana |
+
+**Design trade-offs:**
+- Approach A is faster to adopt for centrally routed LiteLLM traffic and can backfill historical data, but it depends on LiteLLM API access and may miss usage generated outside that gateway.
+- Approach B captures module context more accurately (`tenant_id`, `run_id`, `trace_id`, business operation), but requires all producer teams to emit consistent usage events.
+- Recommended target state: support both, using producer-emitted events as the primary source of truth and LiteLLM polling as reconciliation/backfill.
+
+---
+
 ## 2.1 Future Development Alignment
 
 Detailed product roadmap, gates, and delivery sequencing are maintained in `docs/FUTURE_DEVELOPMENT.md`.
@@ -732,20 +907,21 @@ sequenceDiagram
 ## 3. Component Interaction Matrix
 
 ```
-                         │ Ingestion │ Anomaly │ Evidence │ API  │ DB   │ S3   │ Redis │ Kafka │ Metrics │
-─────────────────────────┼───────────┼─────────┼──────────┼──────┼──────┼──────┼───────┼───────┼─────────┤
-Ingestion Pipeline       │     —     │ writes  │    —     │  —   │ RW   │  W   │   —   │  R    │   W     │
-Anomaly Detection Engine │  reads    │   —     │    —     │  —   │ RW   │  —   │   —   │  —    │   —     │
-Evidence Export Worker   │     —     │   —     │   RW     │  —   │  W   │  W   │   —   │  RW   │   —     │
-Export Event Bridge      │     —     │   —     │    —     │  —   │  —   │  —   │   W   │  R    │   —     │
-API Layer (evidence)     │     —     │   —     │  calls   │  —   │  R   │  R   │  R    │  W    │   —     │
-API Layer (admin)        │     —     │   —     │    —     │  —   │  RW  │  —   │   —   │  —    │   —     │
-API Layer (telemetry)    │  calls    │   R     │    —     │  —   │  R   │  —   │   —   │  —    │   R     │
-MetricsCollector         │  called   │   —     │  called  │ served│  —  │  —   │   —   │  —    │   —     │
-Health Polling System    │     —     │   —     │    —     │  —   │  —   │  —   │   W   │  —    │   —     │
+                         │ Ingestion │ Anomaly │ Evidence │ API  │ DB   │ S3   │ Redis │ Kafka │ Metrics │ Sec.Spine│
+─────────────────────────┼───────────┼─────────┼──────────┼──────┼──────┼──────┼───────┼───────┼─────────┼──────────┤
+Ingestion Pipeline       │     —     │ writes  │    —     │  —   │ RW   │  W   │   —   │  R    │   W     │    —     │
+Anomaly Detection Engine │  reads    │   —     │    —     │  —   │ RW   │  —   │   —   │  —    │   —     │    —     │
+Evidence Export Worker   │     —     │   —     │   RW     │  —   │  W   │  W   │   —   │  RW   │   —     │    —     │
+Export Event Bridge      │     —     │   —     │    —     │  —   │  —   │  —   │   W   │  R    │   —     │    —     │
+API Layer (evidence)     │     —     │   —     │  calls   │  —   │  R   │  R   │  R    │  W    │   —     │  calls   │
+API Layer (admin)        │     —     │   —     │    —     │  —   │  RW  │  —   │   —   │  —    │   —     │    —     │
+API Layer (telemetry)    │  calls    │   R     │    —     │  —   │  R   │  —   │   —   │  —    │   R     │  calls   │
+MetricsCollector         │  called   │   —     │  called  │ served│  —  │  —   │   —   │  —    │   —     │    —     │
+Health Polling System    │     —     │   —     │    —     │  —   │  —   │  —   │   W   │  —    │   —     │    —     │
 ```
 
 > Health Polling System writes to Redis only. The Telemetry API reads those Redis keys via `health_service.py`.
+> Security Spine (Sec.Spine) column: `calls` = `require_decision()` calls `POST /v1/policies/decide` on every request. Evidence and Telemetry API layers call it; Admin API uses local RBAC instead.
 
 ---
 

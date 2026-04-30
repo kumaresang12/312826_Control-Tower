@@ -7,6 +7,7 @@ resources:
   - namespace.yaml
   - configmap.yaml
   - secrets.yaml
+  - kafka-topics-init.yaml
   - deployment.yml
   - service.yml
   - consumers.yaml

@@ -15,9 +15,9 @@ resources:
   - prometheus.yaml
   - ingress.yaml
 
-# KafkaTopic CRDs must live in the kafka namespace (where the Strimzi
-# Topic Operator watches), not control-tower. This patch re-sets their
-# namespace after kustomize's global namespace transformer runs.
+# KafkaTopic CRDs must be in the kafka namespace where the Strimzi
+# Topic Operator watches. This patch overrides the global namespace
+# transformer which would otherwise set them to control-tower.
 patches:
   - target:
       group: kafka.strimzi.io

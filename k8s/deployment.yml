@@ -17,6 +17,57 @@ spec:
         app: control-tower-api
         component: control-tower
     spec:
+      initContainers:
+        - name: kafka-topics-init
+          image: reinvention-ai/control-tower-api:latest
+          imagePullPolicy: Always
+          command:
+            - python3
+            - -c
+            - |
+              from confluent_kafka.admin import AdminClient, NewTopic
+              import os, sys
+
+              bootstrap = os.environ.get('KAFKA_BOOTSTRAP_SERVERS')
+              admin = AdminClient({'bootstrap.servers': bootstrap})
+
+              topics = [
+                  NewTopic('hub',                                    num_partitions=1, replication_factor=1),
+                  NewTopic('tools',                                  num_partitions=1, replication_factor=1),
+                  NewTopic('canvas',                                 num_partitions=1, replication_factor=1),
+                  NewTopic('connectors',                             num_partitions=1, replication_factor=1),
+                  NewTopic('memory',                                 num_partitions=1, replication_factor=1),
+                  NewTopic('marketplace',                            num_partitions=1, replication_factor=1),
+                  NewTopic('controltower.evidence.export.requests',  num_partitions=2, replication_factor=1),
+                  NewTopic('controltower.evidence.export.status',    num_partitions=2, replication_factor=1),
+              ]
+
+              futures = admin.create_topics(topics)
+              failed = False
+              for topic, future in futures.items():
+                  try:
+                      future.result()
+                      print(f'Created topic: {topic}')
+                  except Exception as e:
+                      if 'TOPIC_ALREADY_EXISTS' in str(e):
+                          print(f'Topic already exists (ok): {topic}')
+                      else:
+                          print(f'ERROR creating {topic}: {e}', file=sys.stderr)
+                          failed = True
+              sys.exit(1 if failed else 0)
+          envFrom:
+            - configMapRef:
+                name: control-tower-config
+          env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
       containers:
         - name: control-tower-api
           image: reinvention-ai/control-tower-api:latest

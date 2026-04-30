@@ -31,6 +31,8 @@ spec:
           envFrom:
             - configMapRef: { name: control-tower-config }
           env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
             - name: KAFKA_TOPICS
               value: "hub"
             - name: KAFKA_CONSUMER_GROUP
@@ -93,6 +95,8 @@ spec:
           envFrom:
             - configMapRef: { name: control-tower-config }
           env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
             - name: KAFKA_TOPICS
               value: "tools"
             - name: KAFKA_CONSUMER_GROUP
@@ -155,6 +159,8 @@ spec:
           envFrom:
             - configMapRef: { name: control-tower-config }
           env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
             - name: KAFKA_TOPICS
               value: "canvas"
             - name: KAFKA_CONSUMER_GROUP
@@ -217,6 +223,8 @@ spec:
           envFrom:
             - configMapRef: { name: control-tower-config }
           env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
             - name: KAFKA_TOPICS
               value: "connectors"
             - name: KAFKA_CONSUMER_GROUP
@@ -279,6 +287,8 @@ spec:
           envFrom:
             - configMapRef: { name: control-tower-config }
           env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
             - name: KAFKA_TOPICS
               value: "memory"
             - name: KAFKA_CONSUMER_GROUP
@@ -341,6 +351,8 @@ spec:
           envFrom:
             - configMapRef: { name: control-tower-config }
           env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
             - name: KAFKA_TOPICS
               value: "marketplace"
             - name: KAFKA_CONSUMER_GROUP

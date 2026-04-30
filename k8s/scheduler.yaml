@@ -31,6 +31,8 @@ spec:
             - configMapRef:
                 name: control-tower-config
           env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
             # Talk to in-cluster consumer Services (matches compose behaviour)
             - name: HUB_API_URL
               value: "http://hub-consumer:8005"

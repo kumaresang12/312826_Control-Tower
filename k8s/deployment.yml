@@ -29,6 +29,8 @@ spec:
                 name: control-tower-config
           env:
             # API-only flags (override / supplement configmap)
+            - name: PROMETHEUS_PORT
+              value: "9090"
             - name: DISABLE_CONSUMER
               value: "true"
             - name: AUTH_DEV_MODE

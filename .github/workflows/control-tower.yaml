@@ -95,7 +95,7 @@ jobs:
       ssm-parameters: |
         ENVIRONMENT_URL=/riai/environment/base_url
         KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
-        MINIO_ENDPOINT_URL=/riai/minio/endpoint_url
+        MINIO_ENDPOINT_URL=/riai/minio/endpoint
         REDIS_URL=/riai/redis/url
         ENVIRONMENT=/riai/environment/name
         MINIO_ACCESS_KEY=/riai/minio/access_key

@@ -591,6 +591,42 @@ class MetricsCollector:
             "Observed failure count per tool since process start",
             ["tenant_id", "region", "tool_id"],
         )
+        self.tool_registered_total = self.create_counter(
+            "tool_registered_total",
+            "Total tool registrations",
+            ["tenant_id", "region", "tool_id", "registration_type"],
+        )
+        self.tool_deprecated_total = self.create_counter(
+            "tool_deprecated_total",
+            "Total tool deprecations",
+            ["tenant_id", "region", "tool_id"],
+        )
+        self.tool_retired_total = self.create_counter(
+            "tool_retired_total",
+            "Total tool retirements",
+            ["tenant_id", "region", "tool_id"],
+        )
+        self.tool_cancelled_total = self.create_counter(
+            "tool_cancelled_total",
+            "Total cancelled tool invocations",
+            ["tenant_id", "region", "tool_id"],
+        )
+        self.tool_skipped_total = self.create_counter(
+            "tool_skipped_total",
+            "Total skipped tool invocations",
+            ["tenant_id", "region", "tool_id"],
+        )
+        self.tool_kill_switch_total = self.create_counter(
+            "tool_kill_switch_total",
+            "Total kill switch updates by enabled state",
+            ["tenant_id", "region", "enabled"],
+        )
+        self.export_latency_ms = self.create_histogram(
+            "export_latency_ms",
+            "Export completion latency in milliseconds",
+            ["tenant_id", "region", "export_format"],
+            buckets=(100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000),
+        )
 
     def _tool_key(self, event: Dict[str, Any]) -> tuple:
         payload = event.get("payload") or {}
@@ -712,6 +748,37 @@ class MetricsCollector:
             elif event_type == "tools.tool.retried":
                 self.tool_retried_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
 
+            elif event_type == "tools.tool.cancelled":
+                self.tool_cancelled_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+                self.tool_completed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, status="cancelled").inc()
+                self._t_failure[tool_key] += 1
+                if latency_ms is not None:
+                    self.tool_latency_ms.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).observe(latency_ms)
+                    self._t_latency_sum[tool_key] += latency_ms
+                    self._t_latency_count[tool_key] += 1
+                    self._t_latency_window[tool_key].append(latency_ms)
+                    self._set_tool_latency(tool_key)
+                self._set_tool_rates(tool_key)
+
+            elif event_type == "tools.tool.skipped":
+                self.tool_skipped_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+
+            elif event_type == "tools.tool.registered":
+                registration_type = str(event.get("registration_type") or payload.get("registration_type") or "unknown")
+                self.tool_registered_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, registration_type=registration_type).inc()
+
+            elif event_type == "tools.tool.deprecated":
+                self.tool_deprecated_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+                self.tool_completed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, status="deprecated").inc()
+
+            elif event_type == "tools.tool.retired":
+                self.tool_retired_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+                self.tool_completed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, status="retired").inc()
+
+            elif event_type == "tools.tenant.kill_switch_updated":
+                enabled = str(event.get("kill_switch_enabled") or payload.get("kill_switch_enabled") or "unknown").lower()
+                self.tool_kill_switch_total.labels(tenant_id=tenant_id, region=region, enabled=enabled).inc()
+
             elif event_type == "tools.artifact.created":
                 self.artifact_created_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, artifact_type=artifact_type).inc()
 
@@ -744,6 +811,8 @@ class MetricsCollector:
                 self.export_completed_total.labels(tenant_id=tenant_id, region=region, export_format=export_format).inc()
                 self._t_export_completed[tenant_region_key] += 1
                 self._set_export_rates(tenant_region_key)
+                if latency_ms is not None:
+                    self.export_latency_ms.labels(tenant_id=tenant_id, region=region, export_format=export_format).observe(latency_ms)
 
             elif event_type == "tools.export.denied":
                 self.export_denied_total.labels(tenant_id=tenant_id, region=region, denial_reason=denial_reason).inc()

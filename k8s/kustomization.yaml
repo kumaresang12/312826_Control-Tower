@@ -12,7 +12,10 @@ resources:
   - consumers.yaml
   - scheduler.yaml
   - prometheus.yaml
+  - grafana.yaml
   - ingress.yaml
+# kafka-ui.yaml is applied separately (lives in the kafka namespace):
+#   kubectl apply -f k8s/kafka-ui.yaml
 
 commonLabels:
   app.kubernetes.io/part-of: control-tower

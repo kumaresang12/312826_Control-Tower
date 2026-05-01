@@ -40,10 +40,11 @@ _DEV_USER: dict = {
 
 def _is_dev_mode() -> bool:
     """Return True only for explicitly enabled non-production auth bypass."""
-    non_prod_envs = {"dev", "local", "test"}
+    env = settings.APP_ENV.lower()
+    non_prod = env in {"dev", "local", "test"} or env.startswith("dev")
     return (
         settings.AUTH_DEV_MODE
-        and settings.APP_ENV.lower() in non_prod_envs
+        and non_prod
         and not settings.JWT_SECRET_KEY
     )
 

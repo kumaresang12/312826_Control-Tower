@@ -16,7 +16,7 @@ Test matrix
 """
 
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
 
 # ─────────────────────────────────────────────────────────────
@@ -193,10 +193,7 @@ async def test_get_tenant_db_passes_region_to_get_db():
             auth_service.get_tenant_db, "__wrapped__"
         ) else auth_service.get_tenant_db(user)
 
-        # Call the underlying coroutine directly bypassing FastAPI Depends
-        async for _ in auth_service.get_db(
-            tenant_id=user["tenant_id"], region=user["region"]
-        ):
+        async for _ in gen:
             break
 
     assert captured["tenant_id"] == "tenant-x"

@@ -10,10 +10,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from confluent_kafka import Consumer, Producer
-from sqlalchemy import text
-
 from reinvention_ai_control_tower.config import settings
-from reinvention_ai_control_tower.db_operations.database import AsyncSessionLocal
+from reinvention_ai_control_tower.db_operations.database import AsyncSessionLocal, set_rls_context
 from reinvention_ai_control_tower.db_operations.evidence_exports_db import (
     EvidenceExportsDB,
 )
@@ -251,16 +249,7 @@ class EvidenceExportWorker:
         request = payload["request"]
 
         async with AsyncSessionLocal() as session:
-            # Set RLS context so app_user (non-superuser) queries are scoped
-            # to this tenant+region, matching what get_db() does for API requests.
-            await session.execute(
-                text(
-                    "SELECT "
-                    "set_config('app.current_tenant_id', :tenant_id, false), "
-                    "set_config('app.current_region',    :region,    false)"
-                ),
-                {"tenant_id": tenant_id, "region": region or ""},
-            )
+            await set_rls_context(session, tenant_id, region)
             export_row = await self._exports_db.get_export_by_id(
                 session=session,
                 export_id=export_id,

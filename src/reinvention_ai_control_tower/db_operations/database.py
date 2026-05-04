@@ -2,6 +2,8 @@
 Database connection and session management
 """
 
+from collections.abc import AsyncGenerator
+
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy import text
 from reinvention_ai_control_tower.config import settings
@@ -27,7 +29,19 @@ AsyncSessionLocal = async_sessionmaker(
 from reinvention_ai_control_tower.db_operations.models import Base
 
 
-async def get_db(tenant_id: str = None, region: str = None) -> AsyncSession:
+async def set_rls_context(session: AsyncSession, tenant_id: str, region: str | None = None) -> None:
+    """Apply tenant/region RLS config keys to an existing session."""
+    await session.execute(
+        text(
+            "SELECT "
+            "set_config('app.current_tenant_id', :tenant_id, false), "
+            "set_config('app.current_region',    :region,    false)"
+        ),
+        {"tenant_id": tenant_id, "region": region or ""},
+    )
+
+
+async def get_db(tenant_id: str = None, region: str = None) -> AsyncGenerator[AsyncSession, None]:
     """
     Database session dependency for FastAPI.
 
@@ -44,17 +58,7 @@ async def get_db(tenant_id: str = None, region: str = None) -> AsyncSession:
     """
     async with AsyncSessionLocal() as session:
         if tenant_id:
-            await session.execute(
-                text(
-                    "SELECT "
-                    "set_config('app.current_tenant_id', :tenant_id, false), "
-                    "set_config('app.current_region',    :region,    false)"
-                ),
-                {
-                    "tenant_id": tenant_id,
-                    "region": region or "",
-                },
-            )
+            await set_rls_context(session, tenant_id, region)
         yield session
         await session.commit()
 

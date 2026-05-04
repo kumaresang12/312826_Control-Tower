@@ -1,5 +1,7 @@
 """
-Authentication service. Uses JWKS-based validation — no static key.
+Authentication service. Validates JWTs using JWT_SECRET_KEY (symmetric,
+configured via JWT_ALGORITHM). Issuer and audience are verified against
+KEYCLOAK_ISSUER and KEYCLOAK_AUDIENCE settings.
 Dev mode: when AUTH_DEV_MODE=true + non-prod env + KEYCLOAK_ISSUER not set.
 """
 import logging

@@ -260,7 +260,7 @@ class EvidenceExportService:
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
         limit: int = 50,
-        session: AsyncSession = None,
+        session: Optional[AsyncSession] = None,
     ) -> EvidenceExportListResponse:
         """
         List evidence exports.
@@ -290,7 +290,7 @@ class EvidenceExportService:
         export_id: str,
         tenant_id: str,
         format: Optional[str] = None,
-        session: AsyncSession = None,
+        session: Optional[AsyncSession] = None,
     ) -> EvidenceDownloadResponse:
         """
         Get signed download URL for evidence bundle.

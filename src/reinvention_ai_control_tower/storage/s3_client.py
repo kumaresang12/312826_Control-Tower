@@ -37,13 +37,19 @@ class S3Client:
         
         if hasattr(settings, "S3_ENDPOINT_URL") and settings.S3_ENDPOINT_URL:
             client_config["endpoint_url"] = settings.S3_ENDPOINT_URL
-        
+
         # Only add credentials if provided (otherwise use IAM role/default credentials)
         if settings.AWS_ACCESS_KEY_ID and settings.AWS_SECRET_ACCESS_KEY:
             client_config["aws_access_key_id"] = settings.AWS_ACCESS_KEY_ID
             client_config["aws_secret_access_key"] = settings.AWS_SECRET_ACCESS_KEY
-        
+
         self.s3_client = boto3.client(**client_config)
+
+        # Separate client for presigned URL generation — uses public endpoint so
+        # the signature is computed against the externally accessible host.
+        public_url = getattr(settings, "S3_PUBLIC_URL", "") or settings.S3_ENDPOINT_URL
+        presign_config = {**client_config, "endpoint_url": public_url}
+        self.presign_client = boto3.client(**presign_config)
     
     async def upload_object(
         self,
@@ -190,9 +196,10 @@ class S3Client:
         
         TODO: Implement pre-signed URL generation using asyncio.to_thread
         """
-        # Run synchronous boto3 operation in thread pool
+        # Use presign_client (configured with public endpoint) so the signature
+        # is valid against the externally accessible MinIO host.
         url = await asyncio.to_thread(
-            self.s3_client.generate_presigned_url,
+            self.presign_client.generate_presigned_url,
             "get_object",
             Params={"Bucket": bucket, "Key": key},
             ExpiresIn=expiration,

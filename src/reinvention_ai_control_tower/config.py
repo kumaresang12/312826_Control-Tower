@@ -48,6 +48,7 @@ class Settings(BaseSettings):
 
     # S3 Storage (Raw Events Archive)
     S3_ENDPOINT_URL: str = "http://localhost:9000"
+    S3_PUBLIC_URL: str = "http://localhost:9000"  # Overridden in k8s with public MinIO subdomain
     S3_BUCKET: str = "control-tower-raw-events"
     AWS_REGION: str = "us-east-1"
     AWS_ACCESS_KEY_ID: str = "minioadmin"

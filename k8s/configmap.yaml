@@ -8,6 +8,7 @@ data:
   KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS}
   REDIS_URL: ${REDIS_URL}
   S3_ENDPOINT_URL: "http://minio.minio.svc.cluster.local:9000"
+  S3_PUBLIC_URL: "https://dev01-minio.riai-le.accenture.com"
   # TimescaleDB connection string sourced from SSM
   # (/riai/timescaledb/connection_string). The application converts the
   # `postgresql://` scheme to `postgresql+asyncpg://` at runtime.

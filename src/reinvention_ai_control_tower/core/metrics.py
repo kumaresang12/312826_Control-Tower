@@ -621,6 +621,16 @@ class MetricsCollector:
             "Total kill switch updates by enabled state",
             ["tenant_id", "region", "enabled"],
         )
+        self.tool_settings_updated_total = self.create_counter(
+            "tool_settings_updated_total",
+            "Total tenant tool settings updates (allowlist, budgets, export settings)",
+            ["tenant_id", "region"],
+        )
+        self.artifact_searched_total = self.create_counter(
+            "artifact_searched_total",
+            "Total artifact search operations",
+            ["tenant_id", "region"],
+        )
         self.export_latency_ms = self.create_histogram(
             "export_latency_ms",
             "Export completion latency in milliseconds",
@@ -708,7 +718,7 @@ class MetricsCollector:
                 self._t_invoked[tool_key] += 1
                 self._set_tool_rates(tool_key)
 
-            elif event_type == "tools.tool.completed":
+            elif event_type in ("tools.tool.completed", "tools.invocation.completed"):
                 self.tool_completed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, status="success").inc()
                 self._t_success[tool_key] += 1
                 if latency_ms is not None:
@@ -778,6 +788,12 @@ class MetricsCollector:
             elif event_type == "tools.tenant.kill_switch_updated":
                 enabled = str(event.get("kill_switch_enabled") or payload.get("kill_switch_enabled") or "unknown").lower()
                 self.tool_kill_switch_total.labels(tenant_id=tenant_id, region=region, enabled=enabled).inc()
+
+            elif event_type == "tools.tenant.settings_updated":
+                self.tool_settings_updated_total.labels(tenant_id=tenant_id, region=region).inc()
+
+            elif event_type == "tools.artifact.searched":
+                self.artifact_searched_total.labels(tenant_id=tenant_id, region=region).inc()
 
             elif event_type == "tools.artifact.created":
                 self.artifact_created_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, artifact_type=artifact_type).inc()

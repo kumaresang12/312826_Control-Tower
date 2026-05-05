@@ -91,6 +91,14 @@ class Settings(BaseSettings):
     CONNECTORS_API_URL: str = "http://localhost:8006"
     CANVAS_API_URL: str = "http://localhost:8007"
 
+    # Consumer service health URLs (internal to control-tower namespace)
+    HUB_CONSUMER_URL: str = "http://hub-consumer:8005"
+    TOOLS_CONSUMER_URL: str = "http://tools-consumer:8005"
+    MEMORY_CONSUMER_URL: str = "http://memory-consumer:8005"
+    MARKETPLACE_CONSUMER_URL: str = "http://marketplace-consumer:8005"
+    CONNECTORS_CONSUMER_URL: str = "http://connectors-consumer:8005"
+    CANVAS_CONSUMER_URL: str = "http://canvas-consumer:8005"
+
     # Anomaly Detection
     ANOMALY_DETECTION_ENABLED: bool = True
 

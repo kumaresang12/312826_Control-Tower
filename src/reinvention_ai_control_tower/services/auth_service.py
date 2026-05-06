@@ -1,34 +1,27 @@
 """
-Authentication service
-
-Production path: decodes and validates the Bearer JWT using the local
-secret key (HS256) configured via JWT_SECRET_KEY.
-
-Dev / local path: when AUTH_DEV_MODE=true, APP_ENV is non-production,
-and JWT_SECRET_KEY is not set, any bearer token is accepted and a
-hardcoded dev-user context is returned so that API
-endpoints can be exercised without a real Keycloak instance.
+Authentication service. Validates JWTs using JWT_SECRET_KEY (symmetric,
+configured via JWT_ALGORITHM). Issuer and audience are verified against
+KEYCLOAK_ISSUER and KEYCLOAK_AUDIENCE settings.
+Dev mode: when AUTH_DEV_MODE=true + non-prod env + KEYCLOAK_ISSUER not set.
 """
-
 import logging
+from typing import AsyncGenerator
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from reinvention_ai_control_tower.config import settings
-from reinvention_ai_control_tower.security.auth.jwt_validator import (
-    validate_keycloak_token,
-    TokenData,
-)
+from reinvention_ai_control_tower.security.auth.jwt_validator import _validate_token, TokenData
+from reinvention_ai_control_tower.db_operations.database import get_db
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
 
-# Dev-mode user returned when JWT_SECRET_KEY is not configured.
-# Includes every role so all permission checks pass locally.
 _DEV_USER: dict = {
     "tenant_id": "tenant-dev",
     "user_id": "dev-user",
+    "region": "us-east-1",
     "roles": [
         "control_tower_viewer",
         "control_tower_operator",
@@ -39,65 +32,58 @@ _DEV_USER: dict = {
 
 
 def _is_dev_mode() -> bool:
-    """Return True only for explicitly enabled non-production auth bypass."""
     non_prod_envs = {"dev", "local", "test"}
     return (
         settings.AUTH_DEV_MODE
         and settings.APP_ENV.lower() in non_prod_envs
-        and not settings.JWT_SECRET_KEY
+        and not settings.KEYCLOAK_ISSUER
     )
 
 
 def _token_data_to_user_dict(token: TokenData) -> dict:
-    """Convert TokenData into the dict shape expected by RBAC / service layer."""
-    all_roles = list(set(token.realm_roles + token.client_roles))
     return {
         "tenant_id": token.tenant_id,
         "user_id": token.sub,
-        "roles": all_roles,
+        "region": token.region,
+        "roles": list(set(token.realm_roles + token.client_roles)),
     }
 
 
 async def get_current_tenant(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> str:
-    """
-    Extract and validate JWT token, return tenant_id.
-    This is a FastAPI dependency for authentication.
-    """
     if _is_dev_mode():
-        logger.debug("Dev mode: JWT validation skipped, returning dev tenant_id")
         return _DEV_USER["tenant_id"]
-
-    token: TokenData = validate_keycloak_token(credentials.credentials)
-    tenant_id = token.tenant_id
-    if not tenant_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="tenant_id claim missing from token",
-        )
-    return tenant_id
+    token: TokenData = await _validate_token(credentials.credentials)
+    if not token.tenant_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="tenant_id claim missing")
+    return token.tenant_id
 
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> dict:
-    """
-    Extract and validate JWT token, return full user context dict.
-
-    Returns a dict with:
-      - tenant_id: str
-      - user_id:   str  (JWT ``sub`` claim)
-      - roles:     list[str]  (realm + client roles combined)
-
-    In dev mode (AUTH_DEV_MODE + non-prod APP_ENV + empty JWT_SECRET_KEY)
-    returns a hardcoded admin user
-    so that any bearer token (including "dummy") works for local testing.
-    """
     if _is_dev_mode():
-        logger.debug("Dev mode: JWT validation skipped, returning dev user context")
         return _DEV_USER
-
-    token: TokenData = validate_keycloak_token(credentials.credentials)
+    token: TokenData = await _validate_token(credentials.credentials)
     return _token_data_to_user_dict(token)
 
+
+
+async def get_tenant_db(
+    current_user: dict = Depends(get_current_user),
+) -> AsyncGenerator[AsyncSession, None]:
+    """
+    FastAPI dependency that yields an AsyncSession with RLS enforced for the
+    authenticated user's tenant and region. Chains get_current_user → get_db().
+
+    Security: tenant_id and region both originate from the validated JWT — not
+    from raw request input. get_db() passes them via parameterised queries; no
+    injection risk. If the JWT carries no region claim, region RLS is skipped
+    (all regions for that tenant remain accessible — backward compatible).
+    """
+    async for session in get_db(
+        tenant_id=current_user.get("tenant_id"),
+        region=current_user.get("region"),
+    ):
+        yield session

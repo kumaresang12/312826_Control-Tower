@@ -95,29 +95,29 @@ class NormalizedEvent(Base):
     
     # Composite indexes (defined in __table_args__)
     __table_args__ = (
-        # Primary query patterns: by tenant + time
+        # Primary query pattern: tenant-only sessions (no region in JWT)
         Index("idx_normalized_tenant_time", "tenant_id", "event_time", postgresql_ops={"event_time": "DESC"}),
-        
+
+        # Region-scoped RLS: used when both tenant_id AND region are set in the
+        # session context. Covering index avoids a post-filter on the tenant scan.
+        Index("idx_normalized_tenant_region_time", "tenant_id", "region", "event_time", postgresql_ops={"event_time": "DESC"}),
+
         # Correlation queries: by trace_id or run_id
         Index("idx_normalized_trace", "trace_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("trace_id").isnot(None)),
         Index("idx_normalized_run", "run_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("run_id").isnot(None)),
         Index("idx_normalized_step", "step_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("step_id").isnot(None)),
-        
         # Event type queries
         Index("idx_normalized_type_time", "event_type", "event_time", postgresql_ops={"event_time": "DESC"}),
         Index("idx_normalized_category_time", "event_category", "event_time", postgresql_ops={"event_time": "DESC"}),
-        
         # Status queries (focus on failures/denials)
         Index("idx_normalized_failures", "tenant_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("status").in_(["failure", "denied"])),
-        
         # Entity-specific queries
         Index("idx_normalized_connector", "connector_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("connector_id").isnot(None)),
         Index("idx_normalized_tool", "tool_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("tool_id").isnot(None)),
-        
         # Extended schema queries
         Index("idx_normalized_action", "action_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("action_id").isnot(None)),
         Index("idx_normalized_export", "export_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("export_id").isnot(None)),
-        Index("idx_normalized_anomaly", "anomaly_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("anomaly_id").isnot(None))
+        Index("idx_normalized_anomaly", "anomaly_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("anomaly_id").isnot(None)),
     )
 
 

@@ -15,7 +15,8 @@ class TokenData:
         self.sub: str = payload.get("sub")
         self.scope: str = payload.get("scope", "")
         self.tenant_id: str = payload.get("tenant_id")
-
+        # region claim is optional; None means no region-scoped RLS filtering
+        self.region: str | None = payload.get("region") or None
         self.realm_roles = payload.get("realm_access", {}).get("roles", [])
         self.client_roles = (
             payload.get("resource_access", {})
@@ -134,3 +135,8 @@ def require_tenant(tenant_id: str):
         return token
 
     return checker
+
+
+async def _validate_token(token: str) -> TokenData:
+    """Async wrapper around validate_keycloak_token for use from auth_service."""
+    return validate_keycloak_token(token)

@@ -2,6 +2,8 @@
 Database connection and session management
 """
 
+from collections.abc import AsyncGenerator
+
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy import text
 from reinvention_ai_control_tower.config import settings
@@ -27,19 +29,36 @@ AsyncSessionLocal = async_sessionmaker(
 from reinvention_ai_control_tower.db_operations.models import Base
 
 
-async def get_db(tenant_id: str = None) -> AsyncSession:
+async def set_rls_context(session: AsyncSession, tenant_id: str, region: str | None = None) -> None:
+    """Apply tenant/region RLS config keys to an existing session."""
+    await session.execute(
+        text(
+            "SELECT "
+            "set_config('app.current_tenant_id', :tenant_id, false), "
+            "set_config('app.current_region',    :region,    false)"
+        ),
+        {"tenant_id": tenant_id, "region": region or ""},
+    )
+
+
+async def get_db(tenant_id: str = None, region: str = None) -> AsyncGenerator[AsyncSession, None]:
     """
     Database session dependency for FastAPI.
-    
-    Sets tenant context for Row-Level Security (RLS) if tenant_id is provided.
+
+    Sets tenant and region context for Row-Level Security (RLS) in a single
+    round-trip. Both values originate from validated JWTs — never from raw user
+    input.
+
+    - tenant_id present → RLS restricts rows to that tenant.
+    - region present    → RLS further restricts rows to that region.
+    - region absent     → empty string is stored; the SQL COALESCE guard treats
+                          '' as "not set" and skips the region check, so all
+                          regions for that tenant remain accessible (backward-
+                          compatible with tokens that carry no region claim).
     """
     async with AsyncSessionLocal() as session:
-        # Set tenant context for RLS using parameterized query to prevent SQL injection
         if tenant_id:
-            await session.execute(
-                text("SELECT set_config('app.current_tenant_id', :tenant_id, false)"),
-                {"tenant_id": tenant_id}
-            )
+            await set_rls_context(session, tenant_id, region)
         yield session
         await session.commit()
 

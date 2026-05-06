@@ -53,12 +53,12 @@ MODULE_HEALTH_PATH_BY_MODULE = {
     "memory": "/health/ready",
     "marketplace": "/health/ready",
     "canvas": "/health/ready",
-    "hub-consumer": "/health",
-    "connectors-consumer": "/health",
-    "tools-consumer": "/health",
-    "memory-consumer": "/health",
-    "marketplace-consumer": "/health",
-    "canvas-consumer": "/health",
+    "hub-consumer": "/health/consumer",
+    "connectors-consumer": "/health/consumer",
+    "tools-consumer": "/health/consumer",
+    "memory-consumer": "/health/consumer",
+    "marketplace-consumer": "/health/consumer",
+    "canvas-consumer": "/health/consumer",
 }
 
 class HealthService:

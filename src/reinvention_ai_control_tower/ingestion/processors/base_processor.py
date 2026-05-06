@@ -15,37 +15,48 @@ class BaseProcessor(abc.ABC):
 
 
     def _extract_status(self, event: Dict[str, Any]) -> str:
-        """Extract status from event payload or infer from event type"""
-        payload = event.get("payload", {})
-        status_in_payload = payload.get("status", "").lower() if isinstance(payload.get("status"), str) else ""
-        
-        # Priority 1: Explicit status in payload
-        if status_in_payload:
-            if status_in_payload in ["success", "completed"]:
+        """Extract status from event - checks root level first, then payload, then infers from event type"""
+
+        def _normalise(s: str) -> str:
+            s = s.lower().strip()
+            if s in ("success",):
+                return "success"
+            if s in ("completed",):
                 return "completed"
-            if status_in_payload in ["failure", "failed", "error"]:
+            if s in ("failure", "failed", "error"):
                 return "failure"
-            if status_in_payload == "denied":
+            if s == "denied":
                 return "denied"
-            if status_in_payload == "pending":
+            if s == "pending":
                 return "pending"
-            return status_in_payload # Fallback for unknown statuses
-            
-        # Priority 2: Infer from event type
+            return s
+
+        # Priority 1: root-level status (producers set this directly on the event)
+        root_status = event.get("status")
+        if isinstance(root_status, str) and root_status.strip():
+            return _normalise(root_status)
+
+        # Priority 2: status inside payload
+        payload = event.get("payload", {})
+        payload_status = payload.get("status") if isinstance(payload, dict) else None
+        if isinstance(payload_status, str) and payload_status.strip():
+            return _normalise(payload_status)
+
+        # Priority 3: infer from event type suffix
         event_type = event.get("event_type", "").lower()
         if "failed" in event_type or "error" in event_type:
             return "failure"
         if "completed" in event_type or "success" in event_type:
             return "completed"
-        
+
         return "pending"
 
     def _extract_actor(self, event: Dict[str, Any]) -> Dict[str, Any]:
-        """Extract actor information"""
-        actor = event.get("actor", {})
+        """Extract actor information — checks nested 'actor' block first, then root level"""
+        actor = event.get("actor", {}) or {}
         return {
-            "user_id": actor.get("user_id"),
-            "actor_type": actor.get("actor_type", "system")
+            "user_id": actor.get("user_id") or event.get("user_id"),
+            "actor_type": actor.get("actor_type") or event.get("actor_type") or "system",
         }
 
     def _extract_common_fields(self, event: Dict[str, Any]) -> Dict[str, Any]:

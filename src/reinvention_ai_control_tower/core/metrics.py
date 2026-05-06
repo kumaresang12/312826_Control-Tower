@@ -64,6 +64,8 @@ class MetricsCollector:
         self._active_runs: dict[str, float] = {}
         self._active_collab_sessions: dict[str, float] = {}
         self._pending_hitl: dict[str, float] = {}
+        self._archived_projects: dict[str, float] = {}
+        self._assigned_tasks: dict[str, float] = {}
         self._kpi_call_count: int = 0
 
     def _init_default_metrics(self) -> None:
@@ -232,6 +234,55 @@ class MetricsCollector:
         self.create_gauge(
             "canvas_hitl_pending_active",
             "Approximate pending HITL approvals observed by this consumer instance",
+        )
+
+        # Canvas project lifecycle KPIs.
+        self.create_counter(
+            "canvas_project_archived_total",
+            "Canvas projects archived",
+            ["tenant_id", "region", "project_id", "actor_name"],
+        )
+        self.create_counter(
+            "canvas_project_restored_total",
+            "Canvas projects restored",
+            ["tenant_id", "region", "project_id", "actor_name"],
+        )
+        self.create_counter(
+            "canvas_project_details_updated_total",
+            "Canvas project details updates",
+            ["tenant_id", "region", "project_id", "actor_name"],
+        )
+
+        # Canvas membership KPIs.
+        self.create_counter(
+            "canvas_project_member_added_total",
+            "Canvas project members added",
+            ["tenant_id", "region", "project_id", "added_user_name"],
+        )
+        self.create_counter(
+            "canvas_project_member_removed_total",
+            "Canvas project members removed",
+            ["tenant_id", "region", "project_id", "removed_user_name"],
+        )
+
+        # Canvas task assignment KPIs.
+        self.create_counter(
+            "canvas_task_assigned_total",
+            "Canvas worklist task assignments",
+            ["tenant_id", "region", "project_id", "task_type", "assigned_user_id"],
+        )
+        self.create_counter(
+            "canvas_task_unassigned_total",
+            "Canvas worklist task unassignments",
+            ["tenant_id", "region", "project_id", "task_type", "unassigned_user_id"],
+        )
+        self.create_gauge(
+            "canvas_projects_archived_active",
+            "Approximate archived Canvas projects observed by this consumer instance",
+        )
+        self.create_gauge(
+            "canvas_tasks_assigned_active",
+            "Approximate active Canvas task assignments observed by this consumer instance",
         )
 
         # Marketplace KPIs.
@@ -851,6 +902,8 @@ class MetricsCollector:
             (self._active_runs, "hub_active_runs"),
             (self._active_collab_sessions, "canvas_collaboration_sessions_active"),
             (self._pending_hitl, "canvas_hitl_pending_active"),
+            (self._archived_projects, "canvas_projects_archived_active"),
+            (self._assigned_tasks, "canvas_tasks_assigned_active"),
         ):
             stale = [k for k, ts in tracker.items() if ts < cutoff]
             if stale:
@@ -1030,6 +1083,119 @@ class MetricsCollector:
                 if pending_id and pending_id in self._pending_hitl:
                     del self._pending_hitl[pending_id]
                     self.set_gauge("canvas_hitl_pending_active", float(len(self._pending_hitl)))
+
+            # Canvas project lifecycle KPIs
+            tenant_id_label = self._safe_str(event.get("tenant_id"))
+            region_label = self._safe_str(event.get("region"))
+            project_id_label = self._safe_str(payload.get("project_id"))
+            actor_name_label = self._safe_str(payload.get("actor_name"))
+
+            if event_type == "canvas.project.archived":
+                self.increment(
+                    "canvas_project_archived_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "project_id": project_id_label,
+                        "actor_name": actor_name_label,
+                    },
+                )
+                project_id = self._safe_str(payload.get("project_id"), default="")
+                if project_id:
+                    self._archived_projects[project_id] = time.time()
+                    self.set_gauge(
+                        "canvas_projects_archived_active",
+                        float(len(self._archived_projects)),
+                    )
+            if event_type == "canvas.project.restored":
+                self.increment(
+                    "canvas_project_restored_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "project_id": project_id_label,
+                        "actor_name": actor_name_label,
+                    },
+                )
+                project_id = self._safe_str(payload.get("project_id"), default="")
+                if project_id and project_id in self._archived_projects:
+                    del self._archived_projects[project_id]
+                    self.set_gauge(
+                        "canvas_projects_archived_active",
+                        float(len(self._archived_projects)),
+                    )
+            if event_type == "canvas.project.details_updated":
+                self.increment(
+                    "canvas_project_details_updated_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "project_id": project_id_label,
+                        "actor_name": actor_name_label,
+                    },
+                )
+
+            # Canvas membership KPIs
+            if event_type == "canvas.project.member_added":
+                self.increment(
+                    "canvas_project_member_added_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "project_id": project_id_label,
+                        "added_user_name": self._safe_str(payload.get("added_user_name")),
+                    },
+                )
+            if event_type == "canvas.project.member_removed":
+                self.increment(
+                    "canvas_project_member_removed_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "project_id": project_id_label,
+                        "removed_user_name": self._safe_str(payload.get("removed_user_name")),
+                    },
+                )
+
+            # Canvas task assignment KPIs
+            if event_type == "canvas.task.assigned":
+                task_type = self._safe_str(payload.get("task_type"))
+                self.increment(
+                    "canvas_task_assigned_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "project_id": project_id_label,
+                        "task_type": task_type,
+                        "assigned_user_id": self._safe_str(payload.get("assigned_user_id")),
+                    },
+                )
+                task_id = self._safe_str(payload.get("task_id"), default="")
+                if task_id:
+                    self._assigned_tasks[task_id] = time.time()
+                    self.set_gauge(
+                        "canvas_tasks_assigned_active",
+                        float(len(self._assigned_tasks)),
+                    )
+            if event_type == "canvas.task.unassigned":
+                task_type = self._safe_str(payload.get("task_type"))
+                self.increment(
+                    "canvas_task_unassigned_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "project_id": project_id_label,
+                        "task_type": task_type,
+                        "unassigned_user_id": self._safe_str(payload.get("unassigned_user_id")),
+                    },
+                )
+                task_id = self._safe_str(payload.get("task_id"), default="")
+                if task_id and task_id in self._assigned_tasks:
+                    del self._assigned_tasks[task_id]
+                    self.set_gauge(
+                        "canvas_tasks_assigned_active",
+                        float(len(self._assigned_tasks)),
+                    )
 
             # Marketplace KPIs
             if event_type in ("marketplace.agent.installed", "marketplace.asset.installed"):

@@ -12,10 +12,10 @@ logger = logging.getLogger(__name__)
 
 class ToolsProcessor(BaseProcessor):
     """Processes Tools events"""
-    
+
     def __init__(self):
         self.tools_client = ToolsClient()
-    
+
     async def normalize(
         self,
         event: Dict[str, Any],
@@ -23,49 +23,61 @@ class ToolsProcessor(BaseProcessor):
         """
         Normalize Tools event to Ops Event Model.
         """
-        payload = event.get("payload", {})
-        
-        summary_fields = [
-            "tool_id", "artifact_id", "status", "latency_ms", 
-            "error_code", "error_message", "byte_count", "artifact_size_bytes"
-        ]
-        summary = self._build_payload_summary(event, summary_fields)
-
         normalized = self._extract_common_fields(event)
-        normalized.update({
-            "event_category": "tools",
-            
-            # Correlation/Entity refs
-            "tool_id": event.get("tool_id") or payload.get("tool_id"),
-            "artifact_id": event.get("artifact_id") or payload.get("artifact_id") or normalized.get("artifact_id"),
-            
-            # Outcome
-            "status": event.get("status") or self._extract_status(event),
-            "latency_ms": event.get("latency_ms") or payload.get("latency_ms"),
-            "error_code": event.get("error_code") or payload.get("error_code"),
-            "error_message": event.get("error_message") or payload.get("error_message"),
-            "byte_count": event.get("byte_count") or payload.get("byte_count"),
-            
-            "payload_summary": summary,
-        })
-        
+        normalized["event_category"] = "tools"
+
+        payload = event.get("payload", {}) or {}
+
+        # Root-level entity refs (flattened event shape — see canvas_processor pattern).
+        normalized["tool_id"] = event.get("tool_id") or payload.get("tool_id")
+        normalized["artifact_id"] = event.get("artifact_id") or payload.get("artifact_id")
+        normalized["workflow_id"] = event.get("workflow_id")
+        normalized["asset_id"] = event.get("asset_id")
+
+        # error_code and token_count are at root level — base processor does not extract these
+        normalized["error_code"] = event.get("error_code") or payload.get("error_code")
+        normalized["token_count"] = event.get("token_count") or payload.get("token_count")
+
+        # Metrics
+        normalized["latency_ms"] = event.get("latency_ms") or payload.get("latency_ms")
+        normalized["byte_count"] = event.get("byte_count") or payload.get("byte_count")
+        normalized["error_message"] = event.get("error_message") or payload.get("error_message")
+
+        # Status — base processor already prioritises root → payload → infer.
+        normalized["status"] = self._extract_status(event)
+
+        # Build payload_summary from tools-specific payload fields.
+        normalized["payload_summary"] = {
+            k: v
+            for k, v in {
+                "version":              payload.get("version"),
+                "registration_type":    payload.get("registration_type"),
+                "registered_by":        payload.get("registered_by"),
+                "schema_uri":           payload.get("schema_uri"),
+                "classification":       payload.get("classification"),
+                "artifact_type":        payload.get("artifact_type"),
+                "artifact_size_bytes":  payload.get("artifact_size_bytes"),
+                "deprecation_reason":   payload.get("deprecation_reason"),
+                "retirement_reason":    payload.get("retirement_reason"),
+                "replacement_version":  payload.get("replacement_version"),
+                "kill_switch_enabled":  payload.get("kill_switch_enabled"),
+                "denial_reason":        payload.get("denial_reason"),
+                "policy_id":            payload.get("policy_id"),
+                "deletion_type":        payload.get("deletion_type"),
+                "access_type":          payload.get("access_type"),
+                "export_format":        payload.get("export_format"),
+                "error_message":        payload.get("error_message"),
+            }.items()
+            if v is not None and v != ""
+        }
+
         # --- REACTIVE LOGIC ---
         try:
             event_type = event.get("event_type", "")
             if event_type == "tools.export.denied":
-                 logger.warning(f"Tool export denied for tenant: {normalized['tenant_id']}")
-                 # TODO: Implement deny_export integration later
-                 # Trigger an alert via ToolsClient
-                 # await self.tools_client.deny_export(
-                 #    tenant_id=normalized["tenant_id"],
-                 #    reason="Compliance Check Failed",
-                 #    requested_by="control-tower",
-                 #    action_id=normalized["event_id"]
-                 # )
+                logger.warning(f"Tool export denied for tenant: {normalized['tenant_id']}")
+                # TODO: Implement deny_export integration later
         except Exception as e:
             logger.error(f"Failed to execute reactive logic for event {normalized['event_id']}: {e}")
 
         return normalized
-
-    # Removed _extract_status override as base logic handles success/failure extraction correctly
-

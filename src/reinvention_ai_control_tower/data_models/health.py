@@ -21,6 +21,7 @@ class ModuleApiHealth(BaseModel):
     sub_services: Optional[Dict[str, SubServiceHealth]] = Field(default_factory=dict)
     critical_all_healthy: Optional[bool] = None
     non_critical_failures: Optional[List[str]] = Field(default_factory=list)
+    api_response: Optional[Dict] = None
 
     @field_validator('sub_services', mode='before')
     @classmethod

@@ -86,19 +86,20 @@ spec:
               value: "true"
             - name: AUTH_DEV_MODE
               value: "true"
+            # Module API URLs come from ConfigMap (envFrom) — do not override here.
             # Point inter-service calls at in-cluster consumer Services
-            - name: HUB_API_URL
-              value: "http://hub-consumer:8005"
-            - name: TOOLS_API_URL
-              value: "http://tools-consumer:8005"
-            - name: CANVAS_API_URL
-              value: "http://canvas-consumer:8005"
-            - name: CONNECTORS_API_URL
-              value: "http://connectors-consumer:8005"
-            - name: MEMORY_API_URL
-              value: "http://memory-consumer:8005"
-            - name: MARKETPLACE_API_URL
-              value: "http://marketplace-consumer:8005"
+            # - name: HUB_API_URL
+            #   value: "http://hub-consumer:8005"
+            # - name: TOOLS_API_URL
+            #   value: "http://tools-consumer:8005"
+            # - name: CANVAS_API_URL
+            #   value: "http://canvas-consumer:8005"
+            # - name: CONNECTORS_API_URL
+            #   value: "http://connectors-consumer:8005"
+            # - name: MEMORY_API_URL
+            #   value: "http://memory-consumer:8005"
+            # - name: MARKETPLACE_API_URL
+            #   value: "http://marketplace-consumer:8005"
             - name: AWS_ACCESS_KEY_ID
               valueFrom:
                 secretKeyRef:

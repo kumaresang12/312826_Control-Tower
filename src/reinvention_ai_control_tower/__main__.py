@@ -157,7 +157,6 @@ async def root() -> dict:
         "service": "control-tower",
         "version": __version__,
         "status": "running",
-        "consumer_running": consumer.running,
     }
 
 
@@ -166,7 +165,7 @@ async def health() -> dict:
     """Health check endpoint."""
     return {
         "status": "healthy",
-        "consumer_running": consumer.running,
+        "service": "control-tower",
     }
 
 

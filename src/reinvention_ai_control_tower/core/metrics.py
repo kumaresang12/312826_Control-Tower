@@ -55,15 +55,17 @@ class MetricsCollector:
         self._t_latency_sum: dict = defaultdict(int)
         self._t_latency_count: dict = defaultdict(int)
         self._t_latency_window: dict = defaultdict(lambda: deque(maxlen=500))
-        self._t_export_requested: dict = defaultdict(int)
-        self._t_export_completed: dict = defaultdict(int)
-        self._t_export_denied: dict = defaultdict(int)
+        # DISABLED — backing tools.export.* events not produced.
+        # self._t_export_requested: dict = defaultdict(int)
+        # self._t_export_completed: dict = defaultdict(int)
+        # self._t_export_denied: dict = defaultdict(int)
 
         # In-memory activity trackers for real-time gauges (hub / canvas).
         # Stored as id→insertion_timestamp so stale entries can be expired.
         self._active_runs: dict[str, float] = {}
-        self._active_collab_sessions: dict[str, float] = {}
-        self._pending_hitl: dict[str, float] = {}
+        # DISABLED — canvas.collaboration.* / canvas.hitl.* events not produced.
+        # self._active_collab_sessions: dict[str, float] = {}
+        # self._pending_hitl: dict[str, float] = {}
         self._archived_projects: dict[str, float] = {}
         self._assigned_tasks: dict[str, float] = {}
         self._kpi_call_count: int = 0
@@ -222,19 +224,22 @@ class MetricsCollector:
         self.create_counter("memory_access_denied_total", "Memory access denied count")
 
         # Canvas KPIs.
-        self.create_counter("canvas_document_created_total", "Canvas documents created")
-        self.create_counter("canvas_document_updated_total", "Canvas documents updated")
-        self.create_counter("canvas_export_requested_total", "Canvas export requests")
-        self.create_counter("canvas_hitl_requested_total", "Canvas HITL approvals requested")
-        self.create_counter("canvas_hitl_completed_total", "Canvas HITL approvals completed")
-        self.create_gauge(
-            "canvas_collaboration_sessions_active",
-            "Approximate active collaboration sessions observed by this consumer instance",
-        )
-        self.create_gauge(
-            "canvas_hitl_pending_active",
-            "Approximate pending HITL approvals observed by this consumer instance",
-        )
+        # NOTE: The following canvas metrics are disabled because the corresponding
+        # events (canvas.document.*, canvas.export.*, canvas.hitl.*, canvas.collaboration.*)
+        # are not currently produced. Re-enable when those event types start flowing.
+        # self.create_counter("canvas_document_created_total", "Canvas documents created")
+        # self.create_counter("canvas_document_updated_total", "Canvas documents updated")
+        # self.create_counter("canvas_export_requested_total", "Canvas export requests")
+        # self.create_counter("canvas_hitl_requested_total", "Canvas HITL approvals requested")
+        # self.create_counter("canvas_hitl_completed_total", "Canvas HITL approvals completed")
+        # self.create_gauge(
+        #     "canvas_collaboration_sessions_active",
+        #     "Approximate active collaboration sessions observed by this consumer instance",
+        # )
+        # self.create_gauge(
+        #     "canvas_hitl_pending_active",
+        #     "Approximate pending HITL approvals observed by this consumer instance",
+        # )
 
         # Canvas project lifecycle KPIs.
         self.create_counter(
@@ -521,21 +526,22 @@ class MetricsCollector:
             "Total failed tool invocations",
             ["tenant_id", "region", "tool_id", "error_code"],
         )
-        self.tool_timeout_total = self.create_counter(
-            "tool_timed_out_total",
-            "Total timed out tool invocations",
-            ["tenant_id", "region", "tool_id"],
-        )
-        self.tool_rate_limited_total = self.create_counter(
-            "tool_rate_limited_total",
-            "Total rate-limited tool invocations",
-            ["tenant_id", "region", "tool_id"],
-        )
-        self.tool_retried_total = self.create_counter(
-            "tool_retried_total",
-            "Total retried tool invocations",
-            ["tenant_id", "region", "tool_id"],
-        )
+        # DISABLED — events tools.tool.timed_out / .rate_limited / .retried not produced.
+        # self.tool_timeout_total = self.create_counter(
+        #     "tool_timed_out_total",
+        #     "Total timed out tool invocations",
+        #     ["tenant_id", "region", "tool_id"],
+        # )
+        # self.tool_rate_limited_total = self.create_counter(
+        #     "tool_rate_limited_total",
+        #     "Total rate-limited tool invocations",
+        #     ["tenant_id", "region", "tool_id"],
+        # )
+        # self.tool_retried_total = self.create_counter(
+        #     "tool_retried_total",
+        #     "Total retried tool invocations",
+        #     ["tenant_id", "region", "tool_id"],
+        # )
         self.tool_latency_ms = self.create_histogram(
             "tool_latency_ms",
             "Tool execution latency in milliseconds",
@@ -557,51 +563,54 @@ class MetricsCollector:
             "Total artifacts deleted",
             ["tenant_id", "region", "deletion_type"],
         )
-        self.artifact_accessed_total = self.create_counter(
-            "artifact_accessed_total",
-            "Total artifact accesses",
-            ["tenant_id", "region", "access_type"],
-        )
-        self.artifact_corrupted_total = self.create_counter(
-            "artifact_corrupted_total",
-            "Total artifact corruption incidents",
-            ["tenant_id", "region", "artifact_id", "error_code"],
-        )
-        self.lineage_recorded_total = self.create_counter(
-            "lineage_recorded_total",
-            "Total lineage records created",
-            ["tenant_id", "region", "tool_id"],
-        )
-        self.lineage_failed_total = self.create_counter(
-            "lineage_failed_total",
-            "Total lineage failures",
-            ["tenant_id", "region", "tool_id", "error_code"],
-        )
-        self.export_requested_total = self.create_counter(
-            "export_requested_total",
-            "Total export requests",
-            ["tenant_id", "region", "export_format"],
-        )
-        self.export_completed_total = self.create_counter(
-            "export_completed_total",
-            "Total successful exports",
-            ["tenant_id", "region", "export_format"],
-        )
-        self.export_denied_total = self.create_counter(
-            "export_denied_total",
-            "Total export denials",
-            ["tenant_id", "region", "denial_reason"],
-        )
-        self.export_failed_total = self.create_counter(
-            "export_failed_total",
-            "Total failed exports",
-            ["tenant_id", "region", "error_code"],
-        )
-        self.policy_denied_total = self.create_counter(
-            "policy_denied_total",
-            "Total policy denials",
-            ["tenant_id", "region", "tool_id", "policy_id"],
-        )
+        # DISABLED — events tools.artifact.accessed / .corrupted, tools.lineage.*,
+        # tools.export.*, and tools.policy.denied not produced. Re-enable when these
+        # event types start flowing.
+        # self.artifact_accessed_total = self.create_counter(
+        #     "artifact_accessed_total",
+        #     "Total artifact accesses",
+        #     ["tenant_id", "region", "access_type"],
+        # )
+        # self.artifact_corrupted_total = self.create_counter(
+        #     "artifact_corrupted_total",
+        #     "Total artifact corruption incidents",
+        #     ["tenant_id", "region", "artifact_id", "error_code"],
+        # )
+        # self.lineage_recorded_total = self.create_counter(
+        #     "lineage_recorded_total",
+        #     "Total lineage records created",
+        #     ["tenant_id", "region", "tool_id"],
+        # )
+        # self.lineage_failed_total = self.create_counter(
+        #     "lineage_failed_total",
+        #     "Total lineage failures",
+        #     ["tenant_id", "region", "tool_id", "error_code"],
+        # )
+        # self.export_requested_total = self.create_counter(
+        #     "export_requested_total",
+        #     "Total export requests",
+        #     ["tenant_id", "region", "export_format"],
+        # )
+        # self.export_completed_total = self.create_counter(
+        #     "export_completed_total",
+        #     "Total successful exports",
+        #     ["tenant_id", "region", "export_format"],
+        # )
+        # self.export_denied_total = self.create_counter(
+        #     "export_denied_total",
+        #     "Total export denials",
+        #     ["tenant_id", "region", "denial_reason"],
+        # )
+        # self.export_failed_total = self.create_counter(
+        #     "export_failed_total",
+        #     "Total failed exports",
+        #     ["tenant_id", "region", "error_code"],
+        # )
+        # self.policy_denied_total = self.create_counter(
+        #     "policy_denied_total",
+        #     "Total policy denials",
+        #     ["tenant_id", "region", "tool_id", "policy_id"],
+        # )
         self.tool_success_rate = self.create_gauge(
             "tool_success_rate",
             "Process-local tool success rate",
@@ -622,16 +631,17 @@ class MetricsCollector:
             "Approximate process-local p99 tool latency in ms",
             ["tenant_id", "region", "tool_id"],
         )
-        self.export_success_rate = self.create_gauge(
-            "export_success_rate",
-            "Process-local export success rate",
-            ["tenant_id", "region"],
-        )
-        self.export_denial_rate = self.create_gauge(
-            "export_denial_rate",
-            "Process-local export denial rate",
-            ["tenant_id", "region"],
-        )
+        # DISABLED — depend on tools.export.* events which are not produced.
+        # self.export_success_rate = self.create_gauge(
+        #     "export_success_rate",
+        #     "Process-local export success rate",
+        #     ["tenant_id", "region"],
+        # )
+        # self.export_denial_rate = self.create_gauge(
+        #     "export_denial_rate",
+        #     "Process-local export denial rate",
+        #     ["tenant_id", "region"],
+        # )
         self.artifact_version_count = self.create_gauge(
             "artifact_version_count",
             "Latest observed version per artifact",
@@ -647,47 +657,50 @@ class MetricsCollector:
             "Total tool registrations",
             ["tenant_id", "region", "tool_id", "registration_type"],
         )
-        self.tool_deprecated_total = self.create_counter(
-            "tool_deprecated_total",
-            "Total tool deprecations",
-            ["tenant_id", "region", "tool_id"],
-        )
-        self.tool_retired_total = self.create_counter(
-            "tool_retired_total",
-            "Total tool retirements",
-            ["tenant_id", "region", "tool_id"],
-        )
-        self.tool_cancelled_total = self.create_counter(
-            "tool_cancelled_total",
-            "Total cancelled tool invocations",
-            ["tenant_id", "region", "tool_id"],
-        )
-        self.tool_skipped_total = self.create_counter(
-            "tool_skipped_total",
-            "Total skipped tool invocations",
-            ["tenant_id", "region", "tool_id"],
-        )
-        self.tool_kill_switch_total = self.create_counter(
-            "tool_kill_switch_total",
-            "Total kill switch updates by enabled state",
-            ["tenant_id", "region", "enabled"],
-        )
-        self.tool_settings_updated_total = self.create_counter(
-            "tool_settings_updated_total",
-            "Total tenant tool settings updates (allowlist, budgets, export settings)",
-            ["tenant_id", "region"],
-        )
-        self.artifact_searched_total = self.create_counter(
-            "artifact_searched_total",
-            "Total artifact search operations",
-            ["tenant_id", "region"],
-        )
-        self.export_latency_ms = self.create_histogram(
-            "export_latency_ms",
-            "Export completion latency in milliseconds",
-            ["tenant_id", "region", "export_format"],
-            buckets=(100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000),
-        )
+        # DISABLED — events tools.tool.deprecated/.retired/.cancelled/.skipped,
+        # tools.tenant.kill_switch_updated/.settings_updated, tools.artifact.searched,
+        # and tools.export.completed (latency) are not currently produced.
+        # self.tool_deprecated_total = self.create_counter(
+        #     "tool_deprecated_total",
+        #     "Total tool deprecations",
+        #     ["tenant_id", "region", "tool_id"],
+        # )
+        # self.tool_retired_total = self.create_counter(
+        #     "tool_retired_total",
+        #     "Total tool retirements",
+        #     ["tenant_id", "region", "tool_id"],
+        # )
+        # self.tool_cancelled_total = self.create_counter(
+        #     "tool_cancelled_total",
+        #     "Total cancelled tool invocations",
+        #     ["tenant_id", "region", "tool_id"],
+        # )
+        # self.tool_skipped_total = self.create_counter(
+        #     "tool_skipped_total",
+        #     "Total skipped tool invocations",
+        #     ["tenant_id", "region", "tool_id"],
+        # )
+        # self.tool_kill_switch_total = self.create_counter(
+        #     "tool_kill_switch_total",
+        #     "Total kill switch updates by enabled state",
+        #     ["tenant_id", "region", "enabled"],
+        # )
+        # self.tool_settings_updated_total = self.create_counter(
+        #     "tool_settings_updated_total",
+        #     "Total tenant tool settings updates (allowlist, budgets, export settings)",
+        #     ["tenant_id", "region"],
+        # )
+        # self.artifact_searched_total = self.create_counter(
+        #     "artifact_searched_total",
+        #     "Total artifact search operations",
+        #     ["tenant_id", "region"],
+        # )
+        # self.export_latency_ms = self.create_histogram(
+        #     "export_latency_ms",
+        #     "Export completion latency in milliseconds",
+        #     ["tenant_id", "region", "export_format"],
+        #     buckets=(100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000),
+        # )
 
     def _tool_key(self, event: Dict[str, Any]) -> tuple:
         payload = event.get("payload") or {}
@@ -727,16 +740,19 @@ class MetricsCollector:
             self.tool_p99_latency_ms.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).set(values[index])
 
     def _set_export_rates(self, key: tuple) -> None:
-        tenant_id, region = key
-        requested = self._t_export_requested[key]
-        completed = self._t_export_completed[key]
-        denied = self._t_export_denied[key]
-        self.export_success_rate.labels(tenant_id=tenant_id, region=region).set(
-            (completed / requested) if requested else 0.0
-        )
-        self.export_denial_rate.labels(tenant_id=tenant_id, region=region).set(
-            (denied / requested) if requested else 0.0
-        )
+        # DISABLED — relies on tools.export.* tracking dicts and gauges that
+        # are commented out. Re-enable alongside those when export events flow.
+        return
+        # tenant_id, region = key
+        # requested = self._t_export_requested[key]
+        # completed = self._t_export_completed[key]
+        # denied = self._t_export_denied[key]
+        # self.export_success_rate.labels(tenant_id=tenant_id, region=region).set(
+        #     (completed / requested) if requested else 0.0
+        # )
+        # self.export_denial_rate.labels(tenant_id=tenant_id, region=region).set(
+        #     (denied / requested) if requested else 0.0
+        # )
 
     def process_event(self, event: Dict[str, Any]) -> None:
         """
@@ -792,59 +808,61 @@ class MetricsCollector:
                     self._set_tool_latency(tool_key)
                 self._set_tool_rates(tool_key)
 
-            elif event_type == "tools.tool.timed_out":
-                self.tool_timeout_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
-                self._t_failure[tool_key] += 1
-                if timeout_ms is not None:
-                    self.tool_latency_ms.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).observe(timeout_ms)
-                    self._t_latency_sum[tool_key] += timeout_ms
-                    self._t_latency_count[tool_key] += 1
-                    self._t_latency_window[tool_key].append(timeout_ms)
-                    self._set_tool_latency(tool_key)
-                self._set_tool_rates(tool_key)
-
-            elif event_type == "tools.tool.rate_limited":
-                self.tool_rate_limited_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
-
-            elif event_type == "tools.tool.retried":
-                self.tool_retried_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
-
-            elif event_type == "tools.tool.cancelled":
-                self.tool_cancelled_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
-                self.tool_completed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, status="cancelled").inc()
-                self._t_failure[tool_key] += 1
-                if latency_ms is not None:
-                    self.tool_latency_ms.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).observe(latency_ms)
-                    self._t_latency_sum[tool_key] += latency_ms
-                    self._t_latency_count[tool_key] += 1
-                    self._t_latency_window[tool_key].append(latency_ms)
-                    self._set_tool_latency(tool_key)
-                self._set_tool_rates(tool_key)
-
-            elif event_type == "tools.tool.skipped":
-                self.tool_skipped_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+            # DISABLED — events not produced. Re-enable handler + metric registration together.
+            # elif event_type == "tools.tool.timed_out":
+            #     self.tool_timeout_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+            #     self._t_failure[tool_key] += 1
+            #     if timeout_ms is not None:
+            #         self.tool_latency_ms.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).observe(timeout_ms)
+            #         self._t_latency_sum[tool_key] += timeout_ms
+            #         self._t_latency_count[tool_key] += 1
+            #         self._t_latency_window[tool_key].append(timeout_ms)
+            #         self._set_tool_latency(tool_key)
+            #     self._set_tool_rates(tool_key)
+            #
+            # elif event_type == "tools.tool.rate_limited":
+            #     self.tool_rate_limited_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+            #
+            # elif event_type == "tools.tool.retried":
+            #     self.tool_retried_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+            #
+            # elif event_type == "tools.tool.cancelled":
+            #     self.tool_cancelled_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+            #     self.tool_completed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, status="cancelled").inc()
+            #     self._t_failure[tool_key] += 1
+            #     if latency_ms is not None:
+            #         self.tool_latency_ms.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).observe(latency_ms)
+            #         self._t_latency_sum[tool_key] += latency_ms
+            #         self._t_latency_count[tool_key] += 1
+            #         self._t_latency_window[tool_key].append(latency_ms)
+            #         self._set_tool_latency(tool_key)
+            #     self._set_tool_rates(tool_key)
+            #
+            # elif event_type == "tools.tool.skipped":
+            #     self.tool_skipped_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
 
             elif event_type == "tools.tool.registered":
                 registration_type = str(event.get("registration_type") or payload.get("registration_type") or "unknown")
                 self.tool_registered_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, registration_type=registration_type).inc()
 
-            elif event_type == "tools.tool.deprecated":
-                self.tool_deprecated_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
-                self.tool_completed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, status="deprecated").inc()
-
-            elif event_type == "tools.tool.retired":
-                self.tool_retired_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
-                self.tool_completed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, status="retired").inc()
-
-            elif event_type == "tools.tenant.kill_switch_updated":
-                enabled = str(event.get("kill_switch_enabled") or payload.get("kill_switch_enabled") or "unknown").lower()
-                self.tool_kill_switch_total.labels(tenant_id=tenant_id, region=region, enabled=enabled).inc()
-
-            elif event_type == "tools.tenant.settings_updated":
-                self.tool_settings_updated_total.labels(tenant_id=tenant_id, region=region).inc()
-
-            elif event_type == "tools.artifact.searched":
-                self.artifact_searched_total.labels(tenant_id=tenant_id, region=region).inc()
+            # DISABLED — events not produced.
+            # elif event_type == "tools.tool.deprecated":
+            #     self.tool_deprecated_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+            #     self.tool_completed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, status="deprecated").inc()
+            #
+            # elif event_type == "tools.tool.retired":
+            #     self.tool_retired_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+            #     self.tool_completed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, status="retired").inc()
+            #
+            # elif event_type == "tools.tenant.kill_switch_updated":
+            #     enabled = str(event.get("kill_switch_enabled") or payload.get("kill_switch_enabled") or "unknown").lower()
+            #     self.tool_kill_switch_total.labels(tenant_id=tenant_id, region=region, enabled=enabled).inc()
+            #
+            # elif event_type == "tools.tenant.settings_updated":
+            #     self.tool_settings_updated_total.labels(tenant_id=tenant_id, region=region).inc()
+            #
+            # elif event_type == "tools.artifact.searched":
+            #     self.artifact_searched_total.labels(tenant_id=tenant_id, region=region).inc()
 
             elif event_type == "tools.artifact.created":
                 self.artifact_created_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, artifact_type=artifact_type).inc()
@@ -857,40 +875,41 @@ class MetricsCollector:
             elif event_type == "tools.artifact.deleted":
                 self.artifact_deleted_total.labels(tenant_id=tenant_id, region=region, deletion_type=deletion_type).inc()
 
-            elif event_type == "tools.artifact.accessed":
-                self.artifact_accessed_total.labels(tenant_id=tenant_id, region=region, access_type=access_type).inc()
-
-            elif event_type == "tools.artifact.corrupted":
-                self.artifact_corrupted_total.labels(tenant_id=tenant_id, region=region, artifact_id=artifact_id, error_code=error_code).inc()
-
-            elif event_type == "tools.lineage.recorded":
-                self.lineage_recorded_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
-
-            elif event_type == "tools.lineage.failed":
-                self.lineage_failed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, error_code=error_code).inc()
-
-            elif event_type == "tools.export.requested":
-                self.export_requested_total.labels(tenant_id=tenant_id, region=region, export_format=export_format).inc()
-                self._t_export_requested[tenant_region_key] += 1
-                self._set_export_rates(tenant_region_key)
-
-            elif event_type == "tools.export.completed":
-                self.export_completed_total.labels(tenant_id=tenant_id, region=region, export_format=export_format).inc()
-                self._t_export_completed[tenant_region_key] += 1
-                self._set_export_rates(tenant_region_key)
-                if latency_ms is not None:
-                    self.export_latency_ms.labels(tenant_id=tenant_id, region=region, export_format=export_format).observe(latency_ms)
-
-            elif event_type == "tools.export.denied":
-                self.export_denied_total.labels(tenant_id=tenant_id, region=region, denial_reason=denial_reason).inc()
-                self._t_export_denied[tenant_region_key] += 1
-                self._set_export_rates(tenant_region_key)
-
-            elif event_type == "tools.export.failed":
-                self.export_failed_total.labels(tenant_id=tenant_id, region=region, error_code=error_code).inc()
-
-            elif event_type == "tools.policy.denied":
-                self.policy_denied_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, policy_id=policy_id).inc()
+            # DISABLED — events not produced.
+            # elif event_type == "tools.artifact.accessed":
+            #     self.artifact_accessed_total.labels(tenant_id=tenant_id, region=region, access_type=access_type).inc()
+            #
+            # elif event_type == "tools.artifact.corrupted":
+            #     self.artifact_corrupted_total.labels(tenant_id=tenant_id, region=region, artifact_id=artifact_id, error_code=error_code).inc()
+            #
+            # elif event_type == "tools.lineage.recorded":
+            #     self.lineage_recorded_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id).inc()
+            #
+            # elif event_type == "tools.lineage.failed":
+            #     self.lineage_failed_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, error_code=error_code).inc()
+            #
+            # elif event_type == "tools.export.requested":
+            #     self.export_requested_total.labels(tenant_id=tenant_id, region=region, export_format=export_format).inc()
+            #     self._t_export_requested[tenant_region_key] += 1
+            #     self._set_export_rates(tenant_region_key)
+            #
+            # elif event_type == "tools.export.completed":
+            #     self.export_completed_total.labels(tenant_id=tenant_id, region=region, export_format=export_format).inc()
+            #     self._t_export_completed[tenant_region_key] += 1
+            #     self._set_export_rates(tenant_region_key)
+            #     if latency_ms is not None:
+            #         self.export_latency_ms.labels(tenant_id=tenant_id, region=region, export_format=export_format).observe(latency_ms)
+            #
+            # elif event_type == "tools.export.denied":
+            #     self.export_denied_total.labels(tenant_id=tenant_id, region=region, denial_reason=denial_reason).inc()
+            #     self._t_export_denied[tenant_region_key] += 1
+            #     self._set_export_rates(tenant_region_key)
+            #
+            # elif event_type == "tools.export.failed":
+            #     self.export_failed_total.labels(tenant_id=tenant_id, region=region, error_code=error_code).inc()
+            #
+            # elif event_type == "tools.policy.denied":
+            #     self.policy_denied_total.labels(tenant_id=tenant_id, region=region, tool_id=tool_id, policy_id=policy_id).inc()
 
         except Exception:
             logger.warning("tools_metrics_process_event_failed", event_type=event.get("event_type"))
@@ -900,8 +919,9 @@ class MetricsCollector:
         cutoff = time.time() - self._ACTIVITY_TTL_S
         for tracker, gauge_name in (
             (self._active_runs, "hub_active_runs"),
-            (self._active_collab_sessions, "canvas_collaboration_sessions_active"),
-            (self._pending_hitl, "canvas_hitl_pending_active"),
+            # DISABLED — backing canvas.collaboration.* / canvas.hitl.* events not produced.
+            # (self._active_collab_sessions, "canvas_collaboration_sessions_active"),
+            # (self._pending_hitl, "canvas_hitl_pending_active"),
             (self._archived_projects, "canvas_projects_archived_active"),
             (self._assigned_tasks, "canvas_tasks_assigned_active"),
         ):
@@ -1047,42 +1067,45 @@ class MetricsCollector:
                 self.increment("memory_access_denied_total")
 
             # Canvas KPIs
-            if event_type == "canvas.document.created":
-                self.increment("canvas_document_created_total")
-            if event_type == "canvas.document.updated":
-                self.increment("canvas_document_updated_total")
-            if event_type == "canvas.export.requested":
-                self.increment("canvas_export_requested_total")
-
-            if event_type == "canvas.collaboration.started":
-                session_id = payload.get("session_id") or event.get("invocation_id")
-                if session_id:
-                    self._active_collab_sessions[str(session_id)] = time.time()
-                    self.set_gauge(
-                        "canvas_collaboration_sessions_active",
-                        float(len(self._active_collab_sessions)),
-                    )
-            if event_type == "canvas.collaboration.ended":
-                session_id = payload.get("session_id") or event.get("invocation_id")
-                if session_id and str(session_id) in self._active_collab_sessions:
-                    del self._active_collab_sessions[str(session_id)]
-                    self.set_gauge(
-                        "canvas_collaboration_sessions_active",
-                        float(len(self._active_collab_sessions)),
-                    )
-
-            if event_type == "canvas.hitl.approval.requested":
-                self.increment("canvas_hitl_requested_total")
-                pending_id = self._safe_str(event.get("step_id"), default="")
-                if pending_id:
-                    self._pending_hitl[pending_id] = time.time()
-                    self.set_gauge("canvas_hitl_pending_active", float(len(self._pending_hitl)))
-            if event_type == "canvas.hitl.approval.completed":
-                self.increment("canvas_hitl_completed_total")
-                pending_id = self._safe_str(event.get("step_id"), default="")
-                if pending_id and pending_id in self._pending_hitl:
-                    del self._pending_hitl[pending_id]
-                    self.set_gauge("canvas_hitl_pending_active", float(len(self._pending_hitl)))
+            # DISABLED — canvas.document.* / canvas.export.* / canvas.collaboration.* /
+            # canvas.hitl.* events are not currently produced. Re-enable handlers and
+            # the matching metric registrations + tracker dicts together.
+            # if event_type == "canvas.document.created":
+            #     self.increment("canvas_document_created_total")
+            # if event_type == "canvas.document.updated":
+            #     self.increment("canvas_document_updated_total")
+            # if event_type == "canvas.export.requested":
+            #     self.increment("canvas_export_requested_total")
+            #
+            # if event_type == "canvas.collaboration.started":
+            #     session_id = payload.get("session_id") or event.get("invocation_id")
+            #     if session_id:
+            #         self._active_collab_sessions[str(session_id)] = time.time()
+            #         self.set_gauge(
+            #             "canvas_collaboration_sessions_active",
+            #             float(len(self._active_collab_sessions)),
+            #         )
+            # if event_type == "canvas.collaboration.ended":
+            #     session_id = payload.get("session_id") or event.get("invocation_id")
+            #     if session_id and str(session_id) in self._active_collab_sessions:
+            #         del self._active_collab_sessions[str(session_id)]
+            #         self.set_gauge(
+            #             "canvas_collaboration_sessions_active",
+            #             float(len(self._active_collab_sessions)),
+            #         )
+            #
+            # if event_type == "canvas.hitl.approval.requested":
+            #     self.increment("canvas_hitl_requested_total")
+            #     pending_id = self._safe_str(event.get("step_id"), default="")
+            #     if pending_id:
+            #         self._pending_hitl[pending_id] = time.time()
+            #         self.set_gauge("canvas_hitl_pending_active", float(len(self._pending_hitl)))
+            # if event_type == "canvas.hitl.approval.completed":
+            #     self.increment("canvas_hitl_completed_total")
+            #     pending_id = self._safe_str(event.get("step_id"), default="")
+            #     if pending_id and pending_id in self._pending_hitl:
+            #         del self._pending_hitl[pending_id]
+            #         self.set_gauge("canvas_hitl_pending_active", float(len(self._pending_hitl)))
 
             # Canvas project lifecycle KPIs
             tenant_id_label = self._safe_str(event.get("tenant_id"))

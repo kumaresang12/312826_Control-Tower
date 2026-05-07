@@ -132,6 +132,37 @@ class MetricsCollector:
             buckets=(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000),
         )
 
+        # Kafka consumer health — end-to-end lag from producer event_time to
+        # consumer processing time. One metric per module so each consumer
+        # pod gets its own dedicated histogram (no shared labels).
+        # Recorded per message after Kafka offset commit.
+        _LAG_BUCKETS = (10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000, 300000)
+        for _module in ("hub", "canvas", "tools", "connectors", "memory", "marketplace", "controltower"):
+            self.create_histogram(
+                f"{_module}_event_end_to_end_lag_ms",
+                f"End-to-end lag from event.event_time to consumer processing for {_module} (ms)",
+                buckets=_LAG_BUCKETS,
+            )
+        # DISABLED — offset-based lag gauges and broker-timestamp histogram.
+        # Re-enable alongside the lag-poll loop and broker-timestamp block in
+        # consumer.py if you need them.
+        # self.create_gauge(
+        #     "kafka_consumer_lag",
+        #     "Kafka consumer lag (high watermark - committed offset) per topic-partition",
+        #     ["topic", "partition"],
+        # )
+        # self.create_gauge(
+        #     "kafka_consumer_lag_total",
+        #     "Kafka consumer lag summed across partitions, per topic",
+        #     ["topic"],
+        # )
+        # self.create_histogram(
+        #     "kafka_message_age_ms",
+        #     "Time between Kafka message timestamp and consumer processing it (ms)",
+        #     ["topic"],
+        #     buckets=(10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000, 300000),
+        # )
+
         # Platform-wide KPI metrics.
         self.create_counter(
             "platform_event_region_total",

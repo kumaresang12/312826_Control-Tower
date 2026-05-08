@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     KEYCLOAK_ISSUER: str = ""
     KEYCLOAK_AUDIENCE: str = ""
     ALLOWED_ORIGINS: list[str] = ["*"]
+    # Environment names that qualify as non-production for the dev-mode auth bypass.
+    # Each entry matches its exact name and any "<name>-..." variant (e.g. "dev-eu").
+    NON_PROD_ENVS: list[str] = ["dev", "local", "test"]
 
     # Evidence Export
     EVIDENCE_EXPORT_RETENTION_DAYS: int = 90

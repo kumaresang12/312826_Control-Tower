@@ -40,9 +40,9 @@ from reinvention_ai_control_tower.ingestion.event_validator import (
 from reinvention_ai_control_tower.ingestion.normalizers.event_normalizer import (
     EventNormalizer,
 )
-from reinvention_ai_control_tower.security.rbac.rbac_service import (
-    require_decision,
-)
+# from reinvention_ai_control_tower.security.rbac.rbac_service import (
+#     require_decision,
+# )
 from reinvention_ai_control_tower.services.auth_service import (
     get_current_user,
     get_tenant_db,
@@ -113,9 +113,9 @@ router = APIRouter()
 async def ingest_events(
     request: dict,
     current_user: dict = Depends(get_current_user),
-    _: object = Depends(
-        require_decision("/v1/telemetry/events:ingest", "POST")
-    ),
+    # _: object = Depends(
+    #     require_decision("/v1/telemetry/events:ingest", "POST")
+    # ),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -196,7 +196,7 @@ async def get_run_timeline(
         False, description="Include references to raw events in S3"
     ),
     current_user: dict = Depends(get_current_user),
-    _: object = Depends(require_decision("/v1/telemetry/runs/*", "GET")),
+    # _: object = Depends(require_decision("/v1/telemetry/runs/*", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -268,9 +268,9 @@ async def get_connector_health(
     connector_id: str,
     window: str = Query("24h", enum=["1h", "6h", "24h", "7d"]),
     current_user: dict = Depends(get_current_user),
-    _: object = Depends(
-        require_decision("/v1/telemetry/connectors/*", "GET")
-    ),
+    # _: object = Depends(
+    #     require_decision("/v1/telemetry/connectors/*", "GET")
+    # ),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -338,9 +338,9 @@ async def get_tool_health(
 async def get_memory_health(
     window: str = Query("24h", enum=["1h", "6h", "24h", "7d"]),
     current_user: dict = Depends(get_current_user),
-    _: object = Depends(
-        require_decision("/v1/telemetry/memory/health", "GET")
-    ),
+    # _: object = Depends(
+    #     require_decision("/v1/telemetry/memory/health", "GET")
+    # ),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -445,9 +445,9 @@ def apply_select_fields(sql: str) -> str:
 async def generate_sql_and_query_events(
     request: SQLPromptRequest,
     current_user: dict = Depends(get_current_user),
-    _: object = Depends(
-        require_decision("/v1/telemetry/fetch_event_info", "POST")
-    ),
+    # _: object = Depends(
+    #     require_decision("/v1/telemetry/fetch_event_info", "POST")
+    # ),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -461,7 +461,7 @@ async def generate_sql_and_query_events(
             detail="tenant_id missing from token",
         )
     logging.info(
-        "[fetch_event_info] OPA authorized | tenant=%s user=%s",
+        "[fetch_event_info] request received | tenant=%s user=%s",
         tenant_id,
         current_user.get("user_id"),
     )

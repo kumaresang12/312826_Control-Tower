@@ -12,6 +12,8 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from datetime import datetime, timezone
+
 from confluent_kafka import Consumer, KafkaError
 
 from reinvention_ai_control_tower.anomaly import get_engine
@@ -81,6 +83,8 @@ class EventConsumer:
             asyncio.Queue()
         )
         self._committer_task: asyncio.Task[None] | None = None
+        # DISABLED — offset-lag poller. Re-enable alongside _lag_poll_loop().
+        # self._lag_poll_task: asyncio.Task[None] | None = None
         # self._resubscribe_task: asyncio.Task[None] | None = None  # Not needed for simple topic names
 
         # Performance tracking
@@ -115,6 +119,8 @@ class EventConsumer:
         )
 
         self._committer_task = asyncio.create_task(self._committer_loop())
+        # DISABLED — offset-lag poller.
+        # self._lag_poll_task = asyncio.create_task(self._lag_poll_loop())
         # self._resubscribe_task = asyncio.create_task(self._resubscribe_loop())  # Not needed for simple topic names
 
         try:
@@ -151,6 +157,13 @@ class EventConsumer:
             #     self._resubscribe_task.cancel()
             #     try:
             #         await self._resubscribe_task
+            #     except asyncio.CancelledError:
+            #         pass
+            # DISABLED — offset-lag poller cleanup.
+            # if self._lag_poll_task:
+            #     self._lag_poll_task.cancel()
+            #     try:
+            #         await self._lag_poll_task
             #     except asyncio.CancelledError:
             #         pass
             if self._committer_task:
@@ -296,6 +309,106 @@ class EventConsumer:
                     labels={"type": event_type, "status": business_status},
                 )
 
+    # DISABLED — offset-lag poller. Re-enable together with the gauges in
+    # metrics.py (kafka_consumer_lag, kafka_consumer_lag_total) plus the
+    # _lag_poll_task wiring in __init__/start/finally.
+    # async def _lag_poll_loop(self) -> None:
+    #     """
+    #     Periodically compute Kafka consumer lag (high watermark - committed
+    #     offset) per assigned topic-partition and publish it as a Prometheus
+    #     gauge. Runs alongside the committer; never raises.
+    #     """
+    #     LAG_POLL_INTERVAL_S = 10
+    #     try:
+    #         while self.running:
+    #             await asyncio.sleep(LAG_POLL_INTERVAL_S)
+    #             try:
+    #                 await self._update_lag_metrics()
+    #             except Exception as e:
+    #                 logger.warning(f"Failed to update Kafka lag metrics: {e}")
+    #     except asyncio.CancelledError:
+    #         logger.debug("Lag poll loop cancelled")
+    #         raise
+    #
+    # async def _update_lag_metrics(self) -> None:
+    #     """One pass: read assignment, committed offsets, and watermarks."""
+    #     if not self.consumer:
+    #         return
+    #
+    #     assigned = await asyncio.to_thread(self.consumer.assignment)
+    #     if not assigned:
+    #         return
+    #
+    #     # Batched committed() call for all assigned partitions.
+    #     committed = await asyncio.to_thread(self.consumer.committed, assigned, 5)
+    #
+    #     topic_totals: dict[str, int] = {}
+    #     for tp in committed:
+    #         try:
+    #             _low, high = await asyncio.to_thread(
+    #                 self.consumer.get_watermark_offsets, tp, 5, True
+    #             )
+    #         except Exception:
+    #             continue
+    #
+    #         # OFFSET_INVALID (-1001) means no commit yet — treat as 0.
+    #         committed_offset = tp.offset if tp.offset is not None and tp.offset >= 0 else 0
+    #         lag = max(int(high) - int(committed_offset), 0)
+    #
+    #         self.metrics.set_gauge(
+    #             "kafka_consumer_lag",
+    #             float(lag),
+    #             labels={"topic": tp.topic, "partition": str(tp.partition)},
+    #         )
+    #         topic_totals[tp.topic] = topic_totals.get(tp.topic, 0) + lag
+    #
+    #     for topic, total in topic_totals.items():
+    #         self.metrics.set_gauge(
+    #             "kafka_consumer_lag_total",
+    #             float(total),
+    #             labels={"topic": topic},
+    #         )
+
+    # event_category → per-module Prometheus metric name.
+    _MODULE_LAG_METRIC = {
+        "hub":          "hub_event_end_to_end_lag_ms",
+        "canvas":       "canvas_event_end_to_end_lag_ms",
+        "tools":        "tools_event_end_to_end_lag_ms",
+        "connectors":   "connectors_event_end_to_end_lag_ms",
+        "memory":       "memory_event_end_to_end_lag_ms",
+        "marketplace":  "marketplace_event_end_to_end_lag_ms",
+        "controltower": "controltower_event_end_to_end_lag_ms",
+    }
+
+    def _record_message_lag(self, pending: PendingBatchItem, now_ms: float) -> None:
+        """
+        End-to-end lag in milliseconds: now - event.event_time, observed into
+        the per-module histogram (e.g. canvas_event_end_to_end_lag_ms).
+        Errors are swallowed — lag instrumentation must never break ingestion.
+        """
+        try:
+            event_time = pending.normalized_event.get("event_time")
+            if not event_time:
+                return
+            # event_time is ISO-8601 with trailing Z (UTC); make it parseable.
+            if isinstance(event_time, str):
+                iso = event_time.replace("Z", "+00:00")
+                event_dt = datetime.fromisoformat(iso)
+            else:
+                event_dt = event_time
+            if event_dt.tzinfo is None:
+                event_dt = event_dt.replace(tzinfo=timezone.utc)
+            e2e_ms = max(now_ms - event_dt.timestamp() * 1000.0, 0.0)
+
+            event_category = pending.normalized_event.get("event_category", "unknown")
+            metric_name = self._MODULE_LAG_METRIC.get(event_category)
+            if metric_name is None:
+                logger.debug(f"e2e lag skipped: unknown event_category={event_category!r}")
+                return
+            self.metrics.observe(metric_name, e2e_ms)
+        except Exception as e:
+            logger.debug(f"event_end_to_end_lag_ms skipped: {e}")
+
     async def _committer_loop(self) -> None:
         """
         Single committer: drain pending queue, flush when batch
@@ -382,9 +495,11 @@ class EventConsumer:
                     # committed. Emitting before would double-count metrics if
                     # the offset commit fails or the process crashes and Kafka
                     # replays the same batch on restart.
+                    now_ms = time.time() * 1000.0
                     for pending in batch:
                         self.metrics.process_event(pending.normalized_event)
                         self.metrics.record_event_kpis(pending.normalized_event)
+                        self._record_message_lag(pending, now_ms)
 
                     logger.debug(
                         f"Committer flushed batch of {len(batch)} items"

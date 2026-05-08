@@ -184,15 +184,37 @@ class EventLevelDetector:
             return event_types_match and field_ok
         return event_types_match
 
+    def _get_field_value(self, event: dict, field: str) -> Any:
+        """Support dot-notation for nested fields: 'payload.retry_count'"""
+        if "." in field:
+            parts = field.split(".", 1)
+            parent = event.get(parts[0])
+            if isinstance(parent, dict):
+                return parent.get(parts[1])
+            return None
+        return event.get(field)
+
     def _check_field_conditions(
         self, event: dict[str, Any], conditions: dict[str, str]
     ) -> bool:
         """
         Return True if all field conditions match.
-        Supports >, <, >=, <=, ==, equality.
+        Supports >, <, >=, <=, ==, equality, exists, not_exists, in:, contains:.
+        Dot-notation accesses nested fields: 'payload.retry_count'.
         """
         for field, condition in conditions.items():
-            event_value = event.get(field)
+            event_value = self._get_field_value(event, field)
+
+            # Handle exists/not_exists before the None guard
+            if condition == "not_exists":
+                if event_value is not None:
+                    return False
+                continue
+            if condition == "exists":
+                if event_value is None:
+                    return False
+                continue
+
             if event_value is None:
                 return False
             if condition.startswith(">="):
@@ -209,6 +231,13 @@ class EventLevelDetector:
                     return False
             elif condition.startswith("=="):
                 if str(event_value) != condition[2:].strip():
+                    return False
+            elif condition.startswith("in:"):
+                allowed = [v.strip() for v in condition[3:].split(",")]
+                if str(event_value) not in allowed:
+                    return False
+            elif condition.startswith("contains:"):
+                if condition[9:].strip() not in str(event_value):
                     return False
             else:
                 # Plain equality - try numeric first, then string

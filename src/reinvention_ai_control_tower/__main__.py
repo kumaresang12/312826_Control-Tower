@@ -169,7 +169,15 @@ async def health() -> dict:
     """Health check endpoint."""
     return {
         "status": "healthy",
-        "consumer_running": consumer.running,
+        "service": "control-tower",
+    }
+
+@app.get("/health/consumer")
+async def health_consumer() -> dict:
+    """Health check endpoint."""
+    return {
+        "status": "healthy" if consumer.running else "unhealthy",
+        "consumer_status": consumer.running,
     }
 
 

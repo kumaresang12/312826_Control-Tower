@@ -1,0 +1,66 @@
+# Unified Scheduler Service (Health Check + Pattern Detector).
+# Mirrors the `scheduler-service` definition in docker-compose.yml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: control-tower-scheduler
+  namespace: control-tower
+  labels:
+    app: control-tower-scheduler
+    component: control-tower
+    role: scheduler
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: control-tower-scheduler
+  template:
+    metadata:
+      labels:
+        app: control-tower-scheduler
+        component: control-tower
+        role: scheduler
+    spec:
+      containers:
+        - name: scheduler
+          image: reinvention-ai/control-tower-api:latest
+          imagePullPolicy: Always
+          command:
+            ["python", "-m", "reinvention_ai_control_tower.scheduler_main"]
+          envFrom:
+            - configMapRef:
+                name: control-tower-config
+          env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
+            # Module API URLs come from ConfigMap (envFrom above) — do not override here.
+            # Talk to in-cluster consumer Services (matches compose behaviour)
+            # - name: HUB_API_URL
+            #   value: "http://hub-consumer:8005"
+            # - name: TOOLS_API_URL
+            #   value: "http://tools-consumer:8005"
+            # - name: CANVAS_API_URL
+            #   value: "http://canvas-consumer:8005"
+            # - name: CONNECTORS_API_URL
+            #   value: "http://connectors-consumer:8005"
+            # - name: MEMORY_API_URL
+            #   value: "http://memory-consumer:8005"
+            # - name: MARKETPLACE_API_URL
+            #   value: "http://marketplace-consumer:8005"
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: control-tower-secrets
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: control-tower-secrets
+                  key: AWS_SECRET_ACCESS_KEY
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "300m"

@@ -77,6 +77,7 @@ class ApiHealth(BaseModel):
     sub_services: Optional[dict[str, SubServiceHealth]] = None
     critical_all_healthy: Optional[bool] = None
     non_critical_failures: Optional[list[str]] = None
+    api_response: Optional[dict] = None
 
 
 class ModuleHealthData(BaseModel):
@@ -144,6 +145,43 @@ def get_module_configs() -> list[ModuleConfig]:
             base_url=settings.CANVAS_API_URL,
             health_endpoint="/health",
             ready_endpoint="/health/ready",
+        ),
+        # Control-tower consumer services
+        ModuleConfig(
+            name="hub-consumer",
+            base_url=settings.HUB_CONSUMER_URL,
+            health_endpoint="/health/consumer",
+            ready_endpoint="/health/consumer",
+        ),
+        ModuleConfig(
+            name="tools-consumer",
+            base_url=settings.TOOLS_CONSUMER_URL,
+            health_endpoint="/health/consumer",
+            ready_endpoint="/health/consumer",
+        ),
+        ModuleConfig(
+            name="connectors-consumer",
+            base_url=settings.CONNECTORS_CONSUMER_URL,
+            health_endpoint="/health/consumer",
+            ready_endpoint="/health/consumer",
+        ),
+        ModuleConfig(
+            name="memory-consumer",
+            base_url=settings.MEMORY_CONSUMER_URL,
+            health_endpoint="/health/consumer",
+            ready_endpoint="/health/consumer",
+        ),
+        ModuleConfig(
+            name="marketplace-consumer",
+            base_url=settings.MARKETPLACE_CONSUMER_URL,
+            health_endpoint="/health/consumer",
+            ready_endpoint="/health/consumer",
+        ),
+        ModuleConfig(
+            name="canvas-consumer",
+            base_url=settings.CANVAS_CONSUMER_URL,
+            health_endpoint="/health/consumer",
+            ready_endpoint="/health/consumer",
         ),
     ]
 
@@ -278,9 +316,11 @@ class HealthChecker:
         sub_services: dict[str, SubServiceHealth] = {}
         critical_all_healthy = True
         non_critical_failures: list[str] = []
+        api_response: Optional[dict] = None
 
         try:
             data = response.json()
+            api_response = data
 
             # Parse sub_services with healthy and critical flags
             if "sub_services" in data:
@@ -319,6 +359,7 @@ class HealthChecker:
             sub_services=sub_services if sub_services else None,
             critical_all_healthy=critical_all_healthy,
             non_critical_failures=non_critical_failures if non_critical_failures else None,
+            api_response=api_response,
         )
 
 

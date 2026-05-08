@@ -36,6 +36,12 @@ MODULE_HEALTH_ORDER = (
     "memory",
     "marketplace",
     "canvas",
+    "hub-consumer",
+    "connectors-consumer",
+    "tools-consumer",
+    "memory-consumer",
+    "marketplace-consumer",
+    "canvas-consumer",
 )
 
 # All modules use readiness endpoint now.
@@ -46,6 +52,12 @@ MODULE_HEALTH_PATH_BY_MODULE = {
     "memory": "/health/ready",
     "marketplace": "/health/ready",
     "canvas": "/health/ready",
+    "hub-consumer": "/health/consumer",
+    "connectors-consumer": "/health/consumer",
+    "tools-consumer": "/health/consumer",
+    "memory-consumer": "/health/consumer",
+    "marketplace-consumer": "/health/consumer",
+    "canvas-consumer": "/health/consumer",
 }
 
 class HealthService:

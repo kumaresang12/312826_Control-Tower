@@ -48,6 +48,7 @@ class Settings(BaseSettings):
 
     # S3 Storage (Raw Events Archive)
     S3_ENDPOINT_URL: str = "http://localhost:9000"
+    S3_PUBLIC_URL: str = "http://localhost:9000"  # Overridden in k8s with public MinIO subdomain
     S3_BUCKET: str = "control-tower-raw-events"
     AWS_REGION: str = "us-east-1"
     AWS_ACCESS_KEY_ID: str = "minioadmin"
@@ -70,6 +71,9 @@ class Settings(BaseSettings):
     KEYCLOAK_ISSUER: str = ""
     KEYCLOAK_AUDIENCE: str = ""
     ALLOWED_ORIGINS: list[str] = ["*"]
+    # Environment names that qualify as non-production for the dev-mode auth bypass.
+    # Each entry matches its exact name and any "<name>-..." variant (e.g. "dev-eu").
+    NON_PROD_ENVS: list[str] = ["dev", "local", "test"]
 
     # Evidence Export
     EVIDENCE_EXPORT_RETENTION_DAYS: int = 90
@@ -89,6 +93,14 @@ class Settings(BaseSettings):
     MARKETPLACE_API_URL: str = "http://localhost:8004"
     CONNECTORS_API_URL: str = "http://localhost:8006"
     CANVAS_API_URL: str = "http://localhost:8007"
+
+    # Consumer service health URLs (internal to control-tower namespace)
+    HUB_CONSUMER_URL: str = "http://hub-consumer:8005"
+    TOOLS_CONSUMER_URL: str = "http://tools-consumer:8005"
+    MEMORY_CONSUMER_URL: str = "http://memory-consumer:8005"
+    MARKETPLACE_CONSUMER_URL: str = "http://marketplace-consumer:8005"
+    CONNECTORS_CONSUMER_URL: str = "http://connectors-consumer:8005"
+    CANVAS_CONSUMER_URL: str = "http://canvas-consumer:8005"
 
     # Anomaly Detection
     ANOMALY_DETECTION_ENABLED: bool = True

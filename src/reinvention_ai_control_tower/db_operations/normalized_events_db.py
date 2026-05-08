@@ -4,8 +4,9 @@ Normalized Events Database Operations
 
 from datetime import datetime
 from typing import Any
+import re
 
-from sqlalchemy import and_, case, desc, func, select
+from sqlalchemy import and_, case, desc, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from reinvention_ai_control_tower.db_operations.models import (
@@ -626,3 +627,62 @@ class NormalizedEventsDB:
             }
             for row in rows
         ]
+
+    async def execute_llm_sql_query(
+        self,
+        session: AsyncSession,
+        tenant_id: str,
+        sql_query: str,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """
+        Execute a raw SQL query with tenant isolation and pagination metadata.
+        """
+        base_sql = sql_query.strip().rstrip(";")
+
+        # Remove any pre-existing LIMIT/OFFSET from model output so API controls pagination.
+        base_sql = re.sub(
+            r"\s+LIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$",
+            "",
+            base_sql,
+            flags=re.IGNORECASE,
+        )
+        base_sql = re.sub(
+            r"\s+OFFSET\s+\d+\s*$", "", base_sql, flags=re.IGNORECASE
+        )
+
+        params = {"caller_tenant_id": tenant_id}
+
+        count_sql = f"SELECT COUNT(*) AS total_count FROM ({base_sql}) AS paged_base"
+        count_result = await session.execute(
+            text(count_sql), {"caller_tenant_id": tenant_id}
+        )
+        total_count = int(count_result.scalar() or 0)
+
+        if limit is None:
+            if offset > 0:
+                params["offset"] = offset
+                query_sql = f"{base_sql} OFFSET :offset"
+            else:
+                query_sql = base_sql
+        else:
+            params["limit"] = limit
+            params["offset"] = offset
+            query_sql = f"{base_sql} LIMIT :limit OFFSET :offset"
+
+        result = await session.execute(text(query_sql), params)
+        rows = result.mappings().all()
+        records = [dict(row) for row in rows]
+
+        return {
+            "results": records,
+            "pagination": {
+                "limit": limit,
+                "offset": offset,
+                "returned": len(records),
+                "total": total_count,
+                "has_more": (limit is not None)
+                and ((offset + len(records)) < total_count),
+            },
+        }

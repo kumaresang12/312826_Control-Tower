@@ -4,12 +4,11 @@ Correlation Service - Cross-product event correlation
 
 from datetime import datetime
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from reinvention_ai_control_tower.data_models.telemetry import (
     RunTimelineResponse,
     TraceTimelineResponse,
-)
-from reinvention_ai_control_tower.db_operations.database import (
-    AsyncSessionLocal,
 )
 from reinvention_ai_control_tower.db_operations.normalized_events_db import (
     NormalizedEventsDB,
@@ -26,6 +25,7 @@ class CorrelationService:
         self,
         run_id: str,
         tenant_id: str,
+        session: AsyncSession,
         include_raw_refs: bool = False,
     ) -> RunTimelineResponse | None:
         """
@@ -38,12 +38,11 @@ class CorrelationService:
         4. Determine run status based on event statuses
         5. Build and return RunTimelineResponse
         """
-        async with AsyncSessionLocal() as session:
-            events_data = await self.events_db.get_events_by_run_id(
-                session=session,
-                run_id=run_id,
-                tenant_id=tenant_id,
-            )
+        events_data = await self.events_db.get_events_by_run_id(
+            session=session,
+            run_id=run_id,
+            tenant_id=tenant_id,
+        )
 
         if not events_data:
             return None
@@ -110,6 +109,7 @@ class CorrelationService:
         self,
         trace_id: str,
         tenant_id: str,
+        session: AsyncSession,
     ) -> TraceTimelineResponse | None:
         """
         Get timeline for a trace (W3C TraceContext).
@@ -119,12 +119,11 @@ class CorrelationService:
         2. Calculate span count and timeline metadata
         3. Build and return TraceTimelineResponse
         """
-        async with AsyncSessionLocal() as session:
-            events = await self.events_db.get_events_by_trace_id(
-                session=session,
-                trace_id=trace_id,
-                tenant_id=tenant_id,
-            )
+        events = await self.events_db.get_events_by_trace_id(
+            session=session,
+            trace_id=trace_id,
+            tenant_id=tenant_id,
+        )
 
         if not events:
             return None

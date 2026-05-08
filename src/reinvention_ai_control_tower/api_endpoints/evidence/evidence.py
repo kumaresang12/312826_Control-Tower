@@ -11,7 +11,7 @@ from uuid import UUID
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from fastapi.responses import StreamingResponse
-from fastapi.security import HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from reinvention_ai_control_tower.data_models.evidence import (
     EvidenceExportRequest,
@@ -29,17 +29,17 @@ from reinvention_ai_control_tower.services.evidence.export_event_bridge import (
     channel_for,
     history_key_for,
 )
-from reinvention_ai_control_tower.services.auth_service import get_current_tenant, get_current_user
+from reinvention_ai_control_tower.services.auth_service import get_current_user, get_tenant_db
 from reinvention_ai_control_tower.security.rbac.rbac_service import require_permission
 
 router = APIRouter()
-security = HTTPBearer()
 
 
 @router.post(":export", response_model=EvidenceExportStatusResponse, status_code=status.HTTP_202_ACCEPTED)
 async def create_evidence_export(
     request: EvidenceExportRequest,
     current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
 ):
     """
     Request evidence export.
@@ -58,6 +58,7 @@ async def create_evidence_export(
         result = await export_service.create_export(
             request=request,
             requester=current_user,
+            session=db,
         )
         return result
     except ValueError as e:
@@ -76,6 +77,7 @@ async def create_evidence_export(
 async def get_export_status(
     export_id: UUID,
     current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
 ):
     """
     Get export status and result.
@@ -90,6 +92,7 @@ async def get_export_status(
         export = await export_service.get_export_status(
             export_id=str(export_id),
             tenant_id=current_user.get("tenant_id"),
+            session=db,
         )
         if not export:
             raise HTTPException(
@@ -114,6 +117,7 @@ async def list_exports(
     end_time: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=200),
     current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
 ):
     """
     List evidence exports for the tenant.
@@ -131,6 +135,7 @@ async def list_exports(
             start_time=start_time,
             end_time=end_time,
             limit=limit,
+            session=db,
         )
         return exports
     except Exception as e:
@@ -149,6 +154,7 @@ async def list_exports(
 async def stream_export_status(
     export_id: UUID,
     current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
 ) -> StreamingResponse:
     """
     Server-Sent Events (SSE) stream for a single evidence export.
@@ -183,11 +189,11 @@ async def stream_export_status(
     require_permission(current_user, "control_tower:viewer")
     tenant_id: str = current_user.get("tenant_id") or ""
 
-    # ── Security: verify the export belongs to this tenant before opening
-    # the stream.  This prevents unauthenticated enumeration of export IDs.
+    # Security: verify the export belongs to this tenant before opening
+    # the stream. Prevents unauthenticated enumeration of export IDs.
     export_service = EvidenceExportService()
     export = await export_service.get_export_status(
-        export_id=str(export_id), tenant_id=tenant_id
+        export_id=str(export_id), tenant_id=tenant_id, session=db
     )
     if not export:
         raise HTTPException(
@@ -300,6 +306,7 @@ async def download_export(
     export_id: UUID,
     format: ExportFormat = Query(ExportFormat.JSON),
     current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
 ):
     """
     Get signed download URL for evidence bundle in requested format.
@@ -319,6 +326,7 @@ async def download_export(
         export = await export_service.get_export_status(
             export_id=str(export_id),
             tenant_id=current_user.get("tenant_id"),
+            session=db,
         )
         if not export or export.status != "completed":
             raise HTTPException(
@@ -339,6 +347,7 @@ async def download_export(
             export_id=str(export_id),
             tenant_id=current_user.get("tenant_id"),
             format=format.value,
+            session=db,
         )
         if not download:
             raise HTTPException(

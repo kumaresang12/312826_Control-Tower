@@ -5,14 +5,13 @@ Telemetry Query Service
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from reinvention_ai_control_tower.data_models.telemetry import (
     NormalizedEvent,
     TelemetryQueryRequest,
     TelemetryQueryResponse,
     TelemetrySummaryResponse,
-)
-from reinvention_ai_control_tower.db_operations.database import (
-    AsyncSessionLocal,
 )
 from reinvention_ai_control_tower.db_operations.normalized_events_db import (
     NormalizedEventsDB,
@@ -29,6 +28,7 @@ class TelemetryQueryService:
         self,
         request: TelemetryQueryRequest,
         tenant_id: str,
+        session: AsyncSession,
     ) -> TelemetryQueryResponse:
         """
         Query normalized events with filters, aggregations, and pagination.
@@ -49,20 +49,19 @@ class TelemetryQueryService:
         offset = pagination.get("offset", 0)
 
         # Call repository to fetch data
-        async with AsyncSessionLocal() as session:
-            events_data, total_count = (
-                await self.events_db.query_events_with_filters(
-                    session=session,
-                    tenant_id=tenant_id,
-                    time_window=(
-                        request.time_window.start,
-                        request.time_window.end,
-                    ),
-                    filters=filters,
-                    limit=limit,
-                    offset=offset,
-                )
+        events_data, total_count = (
+            await self.events_db.query_events_with_filters(
+                session=session,
+                tenant_id=tenant_id,
+                time_window=(
+                    request.time_window.start,
+                    request.time_window.end,
+                ),
+                filters=filters,
+                limit=limit,
+                offset=offset,
             )
+        )
 
         # Transform to response format
         events = []
@@ -99,6 +98,7 @@ class TelemetryQueryService:
         self,
         tenant_id: str,
         window: str,
+        session: AsyncSession,
     ) -> TelemetrySummaryResponse:
         """
         Get aggregated telemetry summary metrics.
@@ -120,73 +120,72 @@ class TelemetryQueryService:
         hours = window_hours.get(window, 24)
         start_time = now - timedelta(hours=hours)
 
-        async with AsyncSessionLocal() as session:
-            # Get category summary from repository
-            category_data = await self.events_db.get_category_summary(
-                session=session,
-                tenant_id=tenant_id,
-                start_time=start_time,
-                end_time=now,
-            )
+        # Get category summary from repository
+        category_data = await self.events_db.get_category_summary(
+            session=session,
+            tenant_id=tenant_id,
+            start_time=start_time,
+            end_time=now,
+        )
 
-            # Build by_category summary
-            by_category = {}
-            for row in category_data:
-                category = row["event_category"]
-                status_val = row["status"]
-                count = row["count"]
+        # Build by_category summary
+        by_category = {}
+        for row in category_data:
+            category = row["event_category"]
+            status_val = row["status"]
+            count = row["count"]
 
-                if category not in by_category:
-                    by_category[category] = {
-                        "total": 0,
-                        "success": 0,
-                        "failure": 0,
-                        "denied": 0,
-                    }
+            if category not in by_category:
+                by_category[category] = {
+                    "total": 0,
+                    "success": 0,
+                    "failure": 0,
+                    "denied": 0,
+                }
 
-                by_category[category]["total"] += count
-                if status_val in by_category[category]:
-                    by_category[category][status_val] += count
+            by_category[category]["total"] += count
+            if status_val in by_category[category]:
+                by_category[category][status_val] += count
 
-            # Get run metrics from repository
-            run_data = await self.events_db.get_run_metrics(
-                session=session,
-                tenant_id=tenant_id,
-                start_time=start_time,
-                end_time=now,
-            )
+        # Get run metrics from repository
+        run_data = await self.events_db.get_run_metrics(
+            session=session,
+            tenant_id=tenant_id,
+            start_time=start_time,
+            end_time=now,
+        )
 
-            total_runs = len(
-                set(row["run_id"] for row in run_data if row["run_id"])
-            )
-            completed_runs = len(
-                [r for r in run_data if r["status"] == "completed"]
-            )
-            failed_runs = len(
-                [r for r in run_data if r["status"] == "failure"]
-            )
+        total_runs = len(
+            set(row["run_id"] for row in run_data if row["run_id"])
+        )
+        completed_runs = len(
+            [r for r in run_data if r["status"] == "completed"]
+        )
+        failed_runs = len(
+            [r for r in run_data if r["status"] == "failure"]
+        )
 
-            run_metrics = {
-                "total_runs": total_runs,
-                "completed": completed_runs,
-                "failed": failed_runs,
-                "success_rate": (
-                    round(completed_runs / total_runs, 2)
-                    if total_runs > 0
-                    else 0.0
-                ),
-            }
+        run_metrics = {
+            "total_runs": total_runs,
+            "completed": completed_runs,
+            "failed": failed_runs,
+            "success_rate": (
+                round(completed_runs / total_runs, 2)
+                if total_runs > 0
+                else 0.0
+            ),
+        }
 
-            # Anomalies (placeholder)
-            # TODO: Integrate with anomaly detection service
-            anomalies = {
-                "open": 0,
-                "resolved_24h": 0,
-            }
+        # Anomalies (placeholder)
+        # TODO: Integrate with anomaly detection service
+        anomalies = {
+            "open": 0,
+            "resolved_24h": 0,
+        }
 
-            return TelemetrySummaryResponse(
-                window=window,
-                by_category=by_category,
-                run_metrics=run_metrics,
-                anomalies=anomalies,
-            )
+        return TelemetrySummaryResponse(
+            window=window,
+            by_category=by_category,
+            run_metrics=run_metrics,
+            anomalies=anomalies,
+        )

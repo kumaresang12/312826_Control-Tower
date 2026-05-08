@@ -11,8 +11,9 @@ from reinvention_ai_control_tower.data_models.evidence import (
     EvidenceExportListResponse,
     EvidenceDownloadResponse,
 )
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from reinvention_ai_control_tower.config import settings
-from reinvention_ai_control_tower.db_operations.database import AsyncSessionLocal
 from reinvention_ai_control_tower.db_operations.evidence_exports_db import EvidenceExportsDB
 from reinvention_ai_control_tower.evidence.generators.audit_timeline_generator import AuditTimelineGenerator
 from reinvention_ai_control_tower.evidence.generators.residency_report_generator import ResidencyReportGenerator
@@ -98,6 +99,7 @@ class EvidenceExportService:
         self,
         request: EvidenceExportRequest,
         requester: dict,
+        session: AsyncSession,
     ) -> EvidenceExportStatusResponse:
         """
         Create evidence export request and queue async processing.
@@ -157,15 +159,16 @@ class EvidenceExportService:
             "current_step": "queued",
         }
 
-        async with AsyncSessionLocal() as session:
-            export_id = await self.exports_db.create_export(session, export_data)
-            await session.commit()
+        export_id = await self.exports_db.create_export(session, export_data)
+        # flush makes the INSERT visible within this transaction without committing;
+        # get_db() commits at the end of the request lifecycle.
+        await session.flush()
 
-            created = await self.exports_db.get_export(
-                session=session,
-                export_id=export_id,
-                tenant_id=tenant_id,
-            )
+        created = await self.exports_db.get_export(
+            session=session,
+            export_id=export_id,
+            tenant_id=tenant_id,
+        )
 
         assert created is not None
 
@@ -216,16 +219,16 @@ class EvidenceExportService:
         self,
         export_id: str,
         tenant_id: str,
+        session: AsyncSession,
     ) -> EvidenceExportStatusResponse:
         """
         Get export status.
         """
-        async with AsyncSessionLocal() as session:
-            row = await self.exports_db.get_export(
-                session=session,
-                export_id=export_id,
-                tenant_id=tenant_id,
-            )
+        row = await self.exports_db.get_export(
+            session=session,
+            export_id=export_id,
+            tenant_id=tenant_id,
+        )
 
         if row is None:
             return None  # type: ignore[return-value]
@@ -257,6 +260,7 @@ class EvidenceExportService:
         start_time: Optional[str] = None,
         end_time: Optional[str] = None,
         limit: int = 50,
+        session: Optional[AsyncSession] = None,
     ) -> EvidenceExportListResponse:
         """
         List evidence exports.
@@ -266,16 +270,15 @@ class EvidenceExportService:
         )
         parsed_end = datetime.fromisoformat(end_time) if end_time else None
 
-        async with AsyncSessionLocal() as session:
-            rows, total = await self.exports_db.list_exports(
-                session=session,
-                tenant_id=tenant_id,
-                status_filter=status_filter,
-                export_type=export_type,
-                start_time=parsed_start,
-                end_time=parsed_end,
-                limit=limit,
-            )
+        rows, total = await self.exports_db.list_exports(
+            session=session,
+            tenant_id=tenant_id,
+            status_filter=status_filter,
+            export_type=export_type,
+            start_time=parsed_start,
+            end_time=parsed_end,
+            limit=limit,
+        )
 
         return EvidenceExportListResponse(
             exports=rows,
@@ -287,16 +290,16 @@ class EvidenceExportService:
         export_id: str,
         tenant_id: str,
         format: Optional[str] = None,
+        session: Optional[AsyncSession] = None,
     ) -> EvidenceDownloadResponse:
         """
         Get signed download URL for evidence bundle.
         """
-        async with AsyncSessionLocal() as session:
-            row = await self.exports_db.get_export(
-                session=session,
-                export_id=export_id,
-                tenant_id=tenant_id,
-            )
+        row = await self.exports_db.get_export(
+            session=session,
+            export_id=export_id,
+            tenant_id=tenant_id,
+        )
 
         if row is None or row.get("status") != "completed":
             return None  # type: ignore[return-value]

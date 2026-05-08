@@ -75,8 +75,8 @@ spec:
     spec:
       containers:
         - name: prometheus
-          image: prom/prometheus:latest
-          imagePullPolicy: Always
+          image: prom/prometheus:v2.54.1
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 9090
               protocol: TCP

@@ -33,8 +33,6 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 RUN uv pip install ".[dev]"
 
-RUN opentelemetry-bootstrap -a requirements | uv pip install -r /dev/stdin
-
 # ═══════════════════════════════════════════════════════════════════════════
 # Production stage
 # ═══════════════════════════════════════════════════════════════════════════

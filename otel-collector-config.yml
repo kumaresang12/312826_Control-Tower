@@ -24,9 +24,9 @@ processors:
       - key: service.namespace
         value: reinvention-ai
         action: upsert
-      - key: deployment.environment
-        value: production
-        action: upsert
+      # - key: deployment.environment
+      #   value: production
+      #   action: upsert
       - key: collector.type
         value: central
         action: upsert
@@ -38,12 +38,6 @@ processors:
     spike_limit_mib: 256
 
 exporters:
-  # Debug console output (for POC visibility)
-  debug:
-    verbosity: detailed
-    sampling_initial: 10
-    sampling_thereafter: 500
-
   # Export traces to Jaeger
   otlp_grpc/jaeger:
     endpoint: jaeger:4317
@@ -88,17 +82,17 @@ service:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, batch, resource]
-      exporters: [debug, otlp_grpc/jaeger]
+      exporters: [otlp_grpc/jaeger]
 
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch, resource]
-      exporters: [debug, prometheusremotewrite]
+      exporters: [prometheusremotewrite]
 
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch, resource]
-      exporters: [debug, otlp_http/loki]
+      exporters: [otlp_http/loki]
 
   telemetry:
     logs:

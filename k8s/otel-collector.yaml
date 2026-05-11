@@ -1,10 +1,16 @@
 # ═══════════════════════════════════════════════════════════════════════════
 # OpenTelemetry Collector Configuration - Control Tower Central Collector
-# Receives traces and logs from Control Tower services via OTLP and fans
-# them out to Jaeger and Loki. Metrics are NOT routed through this
-# collector — services expose /metrics directly and Prometheus scrapes
-# them (see k8s/prometheus.yaml). The traces pipeline expects a `jaeger`
-# Service on :4317; logs expects `loki:3100`.
+# Receives traces, logs, and metrics from Control Tower services via OTLP
+# and fans them out:
+#   - traces  → Jaeger (otlp:4317)
+#   - logs    → Loki   (otlp http :3100)
+#   - metrics → Prometheus (scraped from the collector's :8889 endpoint
+#               via the `prometheus` exporter — see k8s/prometheus.yaml
+#               job `otel-collector-app-metrics`).
+# Note: services ALSO expose their own /metrics on :8005 with app-code
+# prometheus_client counters; that is a separate scrape job
+# (`control-tower`). Auto-instrumentation metrics flow through this
+# collector; hand-written counters do not.
 # ═══════════════════════════════════════════════════════════════════════════
 apiVersion: v1
 kind: ConfigMap
@@ -61,6 +67,19 @@ data:
         tls:
           insecure: true
 
+      # Expose auto-instrumentation metrics in Prometheus format on :8889.
+      # Prometheus scrapes this endpoint (see prometheus.yaml job
+      # `otel-collector-app-metrics`). resource_to_telemetry_conversion
+      # promotes resource attrs (service.name, deployment.environment,
+      # service.namespace) to metric labels — without it, you can't
+      # tell which service a metric came from in Grafana.
+      prometheus:
+        endpoint: 0.0.0.0:8889
+        send_timestamps: true
+        metric_expiration: 5m
+        resource_to_telemetry_conversion:
+          enabled: true
+
     extensions:
       health_check:
         endpoint: 0.0.0.0:13133
@@ -82,6 +101,11 @@ data:
           receivers: [otlp]
           processors: [memory_limiter, batch, resource]
           exporters: [otlphttp/loki]
+
+        metrics:
+          receivers: [otlp]
+          processors: [memory_limiter, batch, resource]
+          exporters: [prometheus]
 
       telemetry:
         logs:
@@ -132,6 +156,9 @@ spec:
               protocol: TCP
             - name: metrics
               containerPort: 8888
+              protocol: TCP
+            - name: prom-exporter
+              containerPort: 8889
               protocol: TCP
           volumeMounts:
             - name: otel-config
@@ -186,6 +213,10 @@ spec:
     - name: metrics
       port: 8888
       targetPort: 8888
+      protocol: TCP
+    - name: prom-exporter
+      port: 8889
+      targetPort: 8889
       protocol: TCP
     - name: zpages
       port: 55679

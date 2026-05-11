@@ -33,6 +33,8 @@ spec:
           env:
             - name: PROMETHEUS_PORT
               value: "9090"
+            - name: OTEL_SERVICE_NAME
+              value: "control-tower-scheduler"
             # Module API URLs come from ConfigMap (envFrom above) — do not override here.
             # Talk to in-cluster consumer Services (matches compose behaviour)
             # - name: HUB_API_URL

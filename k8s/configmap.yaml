@@ -20,18 +20,25 @@ data:
   TENANT_ID: "all"
 
   # ─── OpenTelemetry ─────────────────────────────────────────────────
-  # Traces/logs are pushed via OTLP gRPC to the central in-cluster
-  # collector. Metrics stay on /metrics and are scraped by Prometheus
-  # directly — the app code's prometheus_client counters only get
-  # incremented when OTEL_METRICS_EXPORTER is "none".
+  # All three signals are pushed via OTLP gRPC to the in-cluster collector:
+  #   - traces  → Jaeger
+  #   - logs    → Loki
+  #   - metrics → Prometheus (via the collector's `prometheus` exporter
+  #               on :8889; Prometheus scrapes that endpoint — see
+  #               k8s/prometheus.yaml job `otel-collector-app-metrics`).
+  # Services ALSO expose hand-written prometheus_client counters at
+  # /metrics:8005, scraped under job `control-tower`. The two metric
+  # families coexist — auto-instrumentation flows through the collector,
+  # hand-written counters do not.
   OTEL_SERVICE_NAME: "control-tower"
   OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.control-tower.svc.cluster.local:4317"
   OTEL_TRACES_EXPORTER: "otlp"
   OTEL_LOGS_EXPORTER: "otlp"
-  OTEL_METRICS_EXPORTER: "none"
+  OTEL_METRICS_EXPORTER: "otlp"
   OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "true"
   OTEL_PYTHON_LOG_LEVEL: "info"
+  OTEL_PYTHON_INSTRUMENTATIONS: "fastapi,httpx,sqlalchemy,redis"
   OTEL_RESOURCE_ATTRIBUTES: "service.namespace=reinvention-ai,deployment.environment=${ENVIRONMENT}"
 
   # ─── Upstream platform URLs (used by individual domain consumers) ──

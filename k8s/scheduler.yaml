@@ -25,8 +25,12 @@ spec:
         - name: scheduler
           image: reinvention-ai/control-tower-api:latest
           imagePullPolicy: Always
+          # opentelemetry-instrument wraps the process so auto-instrumentation
+          # for fastapi/httpx/sqlalchemy/redis is enabled. Without it, the
+          # scheduler emits no auto-instrumentation metrics and shows up as
+          # missing in the otel-collector-app-metrics scrape.
           command:
-            ["python", "-m", "reinvention_ai_control_tower.scheduler_main"]
+            ["opentelemetry-instrument", "python", "-m", "reinvention_ai_control_tower.scheduler_main"]
           envFrom:
             - configMapRef:
                 name: control-tower-config

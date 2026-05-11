@@ -235,24 +235,322 @@ class MetricsCollector:
         self.create_counter("connectors_rate_limited_total", "Connector rate limited count")
 
         # Memory KPIs.
+        # DISABLED — backing events (memory.search.*, memory.cache.*,
+        # memory.model_version.changed, memory.index_version.changed,
+        # memory.access.denied) are not in the current Memory event
+        # contract. Re-enable alongside the matching handlers in
+        # record_event_kpis() if these event types start flowing.
+        # self.create_counter(
+        #     "memory_search_total",
+        #     "Memory search events grouped by status",
+        #     ["status"],
+        # )
+        # self.create_histogram(
+        #     "memory_search_latency_ms",
+        #     "Memory search latency in milliseconds",
+        #     buckets=(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000),
+        # )
+        # self.create_counter(
+        #     "memory_cache_total",
+        #     "Memory cache hit/miss counts",
+        #     ["result"],
+        # )
+        # self.create_counter("memory_model_switch_total", "Memory model version switch count")
+        # self.create_counter("memory_index_switch_total", "Memory index version switch count")
+        # self.create_counter("memory_access_denied_total", "Memory access denied count")
+
+        # ── Memory API surface ─────────────────────────────────────────
         self.create_counter(
-            "memory_search_total",
-            "Memory search events grouped by status",
-            ["status"],
+            "memory_api_requests_total",
+            "Memory API requests received",
+            ["tenant_id", "region", "http_method", "path", "status"],
+        )
+        self.create_counter(
+            "memory_api_responses_total",
+            "Memory API responses sent",
+            ["tenant_id", "region", "http_method", "path", "status_code"],
         )
         self.create_histogram(
-            "memory_search_latency_ms",
-            "Memory search latency in milliseconds",
+            "memory_api_request_duration_ms",
+            "Memory API request handler duration",
+            ["tenant_id", "region", "http_method", "path"],
             buckets=(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000),
         )
         self.create_counter(
-            "memory_cache_total",
-            "Memory cache hit/miss counts",
-            ["result"],
+            "memory_api_health_checks_total",
+            "Memory API health check calls",
         )
-        self.create_counter("memory_model_switch_total", "Memory model version switch count")
-        self.create_counter("memory_index_switch_total", "Memory index version switch count")
-        self.create_counter("memory_access_denied_total", "Memory access denied count")
+
+        # ── Memory Auth ────────────────────────────────────────────────
+        self.create_counter(
+            "memory_auth_validations_total",
+            "Memory JWT/OAuth token validations",
+            ["tenant_id", "region", "status", "error_reason"],
+        )
+
+        # ── Memory Tenant config ───────────────────────────────────────
+        self.create_counter(
+            "memory_tenant_config_lookups_total",
+            "Memory tenant configuration lookups",
+            ["tenant_id", "region", "classification_context", "language", "status"],
+        )
+
+        # ── Memory Ingestion pipeline ──────────────────────────────────
+        self.create_counter(
+            "memory_ingestion_requests_total",
+            "Memory document ingestion requests received",
+            ["tenant_id", "region", "classification_context", "language"],
+        )
+        self.create_counter(
+            "memory_ingestion_files_rejected_total",
+            "Memory ingestion files rejected (format, size, zip)",
+            ["tenant_id", "region", "rejection_reason"],
+        )
+        self.create_counter(
+            "memory_ingestion_duplicates_total",
+            "Memory ingestion duplicate documents detected",
+            ["tenant_id", "region"],
+        )
+        self.create_counter(
+            "memory_ingestion_pending_total",
+            "Memory ingestion documents queued for async processing",
+            ["tenant_id", "region", "classification_context"],
+        )
+        self.create_counter(
+            "memory_ingestion_completed_total",
+            "Memory ingestion documents successfully stored in vector store",
+            ["tenant_id", "region", "classification_context"],
+        )
+        self.create_counter(
+            "memory_ingestion_failed_total",
+            "Memory ingestion pipeline failures grouped by failed step",
+            ["tenant_id", "region", "failed_step"],
+        )
+        self.create_histogram(
+            "memory_ingestion_pipeline_duration_ms",
+            "Memory ingestion end-to-end pipeline duration",
+            ["tenant_id", "region", "classification_context"],
+            buckets=(100, 500, 1000, 2500, 5000, 10000, 30000, 60000, 120000, 300000),
+        )
+        self.create_histogram(
+            "memory_ingestion_chunks_per_doc",
+            "Chunk count produced per ingested document",
+            ["tenant_id", "region"],
+            buckets=(1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500),
+        )
+        self.create_counter(
+            "memory_ingestion_dlq_routed_total",
+            "Memory ingestion events routed to Dead Letter Queue",
+            ["tenant_id", "region"],
+        )
+        self.create_counter(
+            "memory_ingestion_amendments_total",
+            "Memory ingestion amendments detected, grouped by mapping type",
+            ["tenant_id", "region", "mapping_type"],
+        )
+
+        # Ingestion sub-step metrics.
+        self.create_counter(
+            "memory_ingestion_parsing_total",
+            "Memory ingestion document parsing events",
+            ["tenant_id", "region", "file_format", "status"],
+        )
+        self.create_counter(
+            "memory_ingestion_embedding_total",
+            "Memory ingestion embedding generation events",
+            ["tenant_id", "region", "embedding_model", "status"],
+        )
+        self.create_histogram(
+            "memory_ingestion_embedding_duration_ms",
+            "Memory ingestion embedding generation duration",
+            ["tenant_id", "region", "embedding_model"],
+            buckets=(50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000),
+        )
+        self.create_counter(
+            "memory_ingestion_kafka_publish_total",
+            "Memory ingestion Kafka publish events",
+            ["tenant_id", "region", "status"],
+        )
+        self.create_counter(
+            "memory_ingestion_minio_uploads_total",
+            "Memory ingestion MinIO uploads completed",
+            ["tenant_id", "region"],
+        )
+        self.create_histogram(
+            "memory_ingestion_minio_upload_bytes",
+            "Memory ingestion uploaded file size in bytes",
+            ["tenant_id", "region"],
+            buckets=(1024, 10240, 102400, 1048576, 10485760, 104857600, 1073741824),
+        )
+
+        # ── Memory Retrieval pipeline ──────────────────────────────────
+        self.create_counter(
+            "memory_retrieval_requests_total",
+            "Memory retrieval requests received",
+            ["tenant_id", "region", "retrieval_method"],
+        )
+        self.create_counter(
+            "memory_retrieval_completed_total",
+            "Memory retrieval requests completed",
+            ["tenant_id", "region", "retrieval_method", "cache_used"],
+        )
+        self.create_counter(
+            "memory_retrieval_failed_total",
+            "Memory retrieval failures grouped by failed step",
+            ["tenant_id", "region", "failed_step"],
+        )
+        self.create_histogram(
+            "memory_retrieval_pipeline_duration_ms",
+            "Memory retrieval end-to-end pipeline duration",
+            ["tenant_id", "region", "retrieval_method"],
+            buckets=(50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000),
+        )
+        self.create_counter(
+            "memory_retrieval_cache_total",
+            "Memory retrieval cache outcomes (hit/miss/stored)",
+            ["tenant_id", "region", "result"],
+        )
+        self.create_histogram(
+            "memory_retrieval_vector_search_duration_ms",
+            "Memory retrieval Milvus vector search duration",
+            ["tenant_id", "region", "retrieval_method"],
+            buckets=(10, 25, 50, 100, 250, 500, 1000, 2500, 5000),
+        )
+        self.create_histogram(
+            "memory_retrieval_reranking_duration_ms",
+            "Memory retrieval LLM reranking duration",
+            ["tenant_id", "region"],
+            buckets=(50, 100, 250, 500, 1000, 2500, 5000, 10000),
+        )
+        self.create_histogram(
+            "memory_retrieval_llm_summary_duration_ms",
+            "Memory retrieval LLM answer synthesis duration",
+            ["tenant_id", "region"],
+            buckets=(100, 250, 500, 1000, 2500, 5000, 10000, 30000),
+        )
+        self.create_counter(
+            "memory_retrieval_dedup_removed_total",
+            "Memory retrieval near-duplicate chunks removed",
+            ["tenant_id", "region"],
+        )
+
+        # ── Memory Project lifecycle ───────────────────────────────────
+        self.create_counter(
+            "memory_project_init_total",
+            "Memory project initialization events",
+            ["tenant_id", "region", "classification_context", "status"],
+        )
+        self.create_counter(
+            "memory_project_duplicates_total",
+            "Memory project name duplicates detected",
+            ["tenant_id", "region", "classification_context"],
+        )
+        self.create_counter(
+            "memory_project_milvus_rollbacks_total",
+            "Memory project Milvus collection rollbacks",
+            ["tenant_id", "region", "rollback_reason"],
+        )
+
+        # ── Memory Method One (Standard Approach) ──────────────────────
+        self.create_counter(
+            "memory_method_one_retrievals_total",
+            "Method One retrieval pipeline completions",
+            ["tenant_id", "region", "status"],
+        )
+        self.create_histogram(
+            "memory_method_one_pipeline_duration_ms",
+            "Method One end-to-end pipeline duration",
+            ["tenant_id", "region"],
+            buckets=(100, 250, 500, 1000, 2500, 5000, 10000, 30000),
+        )
+        self.create_histogram(
+            "memory_method_one_sa_selection_duration_ms",
+            "Method One Standard Approach selection duration",
+            ["tenant_id", "region"],
+            buckets=(50, 100, 250, 500, 1000, 2500, 5000, 10000),
+        )
+
+        # ── Memory ARC retrieval pipeline ──────────────────────────────
+        self.create_histogram(
+            "memory_arc_step_duration_ms",
+            "ARC retrieval pipeline per-step duration",
+            ["tenant_id", "region", "step"],
+            buckets=(50, 100, 250, 500, 1000, 2500, 5000, 10000),
+        )
+        self.create_histogram(
+            "memory_arc_pipeline_duration_ms",
+            "ARC retrieval end-to-end pipeline duration",
+            ["tenant_id", "region"],
+            buckets=(500, 1000, 2500, 5000, 10000, 30000, 60000),
+        )
+        self.create_counter(
+            "memory_arc_completions_total",
+            "ARC retrieval pipeline completions",
+            ["tenant_id", "region"],
+        )
+
+        # ── Memory LLM token usage (shared across ingestion/retrieval) ─
+        self.create_counter(
+            "memory_llm_tokens_total",
+            "Memory LLM token consumption by purpose, model, and token type",
+            ["tenant_id", "region", "purpose", "llm_model", "token_type"],
+        )
+        self.create_histogram(
+            "memory_llm_call_duration_ms",
+            "Memory LLM call duration by purpose and model",
+            ["tenant_id", "region", "purpose", "llm_model"],
+            buckets=(50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000),
+        )
+
+        # ── Memory pipeline checkpoint counters ───────────────────────
+        # Generic step counters capture intermediate funnel events that
+        # don't warrant a dedicated metric on their own but are useful
+        # for stage-by-stage drop-off analysis. Steps:
+        #   ingestion: zip_extracted, kafka_published, kafka_consumed,
+        #              chunking_completed, topic_assigned, version_marked
+        #   retrieval: query_normalized, source_id_resolved,
+        #              collection_resolved
+        self.create_counter(
+            "memory_ingestion_step_total",
+            "Memory ingestion pipeline step completions",
+            ["tenant_id", "region", "step"],
+        )
+        self.create_counter(
+            "memory_retrieval_step_total",
+            "Memory retrieval pipeline step completions",
+            ["tenant_id", "region", "step"],
+        )
+        self.create_histogram(
+            "memory_ingestion_zip_files_extracted",
+            "Files extracted per ingestion ZIP",
+            ["tenant_id", "region"],
+            buckets=(1, 5, 10, 25, 50, 100, 250, 500),
+        )
+        self.create_counter(
+            "memory_ingestion_chunking_total",
+            "Memory ingestion chunking completions by strategy",
+            ["tenant_id", "region", "chunking_strategy"],
+        )
+        self.create_counter(
+            "memory_ingestion_topic_assignments_total",
+            "Memory ingestion topic assignments by model",
+            ["tenant_id", "region", "topic_model"],
+        )
+        self.create_counter(
+            "memory_ingestion_versions_marked_total",
+            "Memory ingestion document version marks (deprecations)",
+            ["tenant_id", "region"],
+        )
+        self.create_counter(
+            "memory_project_milvus_collections_created_total",
+            "Memory project Milvus collections created",
+            ["tenant_id", "region"],
+        )
+        self.create_counter(
+            "memory_method_one_started_total",
+            "Method One retrieval pipeline starts",
+            ["tenant_id", "region"],
+        )
 
         # Canvas KPIs.
         # NOTE: The following canvas metrics are disabled because the corresponding
@@ -1081,21 +1379,560 @@ class MetricsCollector:
                 self.increment("connectors_rate_limited_total")
 
             # Memory KPIs
-            if event_type in ("memory.search.executed", "memory.search.failed", "memory.search.truncated"):
-                self.increment("memory_search_total", labels={"status": status})
-                if event_type == "memory.search.executed" and isinstance(latency_ms, (int, float)):
-                    self.observe("memory_search_latency_ms", float(latency_ms))
+            # DISABLED — backing events (memory.search.*, memory.cache.*,
+            # memory.model_version.changed, memory.index_version.changed,
+            # memory.access.denied) are not in the current Memory event
+            # contract. Re-enable alongside the matching metric registrations
+            # in _init_default_metrics() if these event types start flowing.
+            # if event_type in ("memory.search.executed", "memory.search.failed", "memory.search.truncated"):
+            #     self.increment("memory_search_total", labels={"status": status})
+            #     if event_type == "memory.search.executed" and isinstance(latency_ms, (int, float)):
+            #         self.observe("memory_search_latency_ms", float(latency_ms))
+            #
+            # if event_type == "memory.cache.hit":
+            #     self.increment("memory_cache_total", labels={"result": "hit"})
+            # if event_type == "memory.cache.miss":
+            #     self.increment("memory_cache_total", labels={"result": "miss"})
+            # if event_type == "memory.model_version.changed":
+            #     self.increment("memory_model_switch_total")
+            # if event_type == "memory.index_version.changed":
+            #     self.increment("memory_index_switch_total")
+            # if event_type == "memory.access.denied":
+            #     self.increment("memory_access_denied_total")
 
-            if event_type == "memory.cache.hit":
-                self.increment("memory_cache_total", labels={"result": "hit"})
-            if event_type == "memory.cache.miss":
-                self.increment("memory_cache_total", labels={"result": "miss"})
-            if event_type == "memory.model_version.changed":
-                self.increment("memory_model_switch_total")
-            if event_type == "memory.index_version.changed":
-                self.increment("memory_index_switch_total")
-            if event_type == "memory.access.denied":
-                self.increment("memory_access_denied_total")
+            # Memory KPIs — driven by the current memory.* event contract.
+            if event_type.startswith("memory."):
+                mem_tenant = self._safe_str(event.get("tenant_id"))
+                mem_region = self._safe_str(event.get("region"))
+                mem_payload = event.get("payload_summary") or event.get("payload") or {}
+
+                # ── API surface ─────────────────────────────────────────
+                if event_type == "memory.api.request.received":
+                    self.increment(
+                        "memory_api_requests_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "http_method": self._safe_str(mem_payload.get("http_method")),
+                            "path": self._safe_str(mem_payload.get("path")),
+                            "status": status,
+                        },
+                    )
+                elif event_type == "memory.api.response.sent":
+                    method_label = self._safe_str(mem_payload.get("http_method"))
+                    path_label = self._safe_str(mem_payload.get("path"))
+                    self.increment(
+                        "memory_api_responses_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "http_method": method_label,
+                            "path": path_label,
+                            "status_code": self._safe_str(mem_payload.get("status_code")),
+                        },
+                    )
+                    duration_ms = mem_payload.get("duration_ms")
+                    if isinstance(duration_ms, (int, float)) and duration_ms >= 0:
+                        self.observe(
+                            "memory_api_request_duration_ms",
+                            float(duration_ms),
+                            labels={
+                                "tenant_id": mem_tenant,
+                                "region": mem_region,
+                                "http_method": method_label,
+                                "path": path_label,
+                            },
+                        )
+                elif event_type == "memory.api.health.check":
+                    self.increment("memory_api_health_checks_total")
+
+                # ── Auth ────────────────────────────────────────────────
+                elif event_type in ("memory.auth.token.validated", "memory.auth.token.failed"):
+                    self.increment(
+                        "memory_auth_validations_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "status": status,
+                            "error_reason": self._safe_str(mem_payload.get("error_reason"), default="none"),
+                        },
+                    )
+
+                # ── Tenant config ──────────────────────────────────────
+                elif event_type in ("memory.tenant.config.validated", "memory.tenant.config.not_found"):
+                    self.increment(
+                        "memory_tenant_config_lookups_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "classification_context": self._safe_str(mem_payload.get("classification_context")),
+                            "language": self._safe_str(mem_payload.get("language")),
+                            "status": status,
+                        },
+                    )
+
+                # ── Ingestion: high-level lifecycle ────────────────────
+                elif event_type == "memory.ingestion.request.received":
+                    self.increment(
+                        "memory_ingestion_requests_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "classification_context": self._safe_str(mem_payload.get("classification_context")),
+                            "language": self._safe_str(mem_payload.get("language")),
+                        },
+                    )
+                elif event_type == "memory.ingestion.file.rejected":
+                    self.increment(
+                        "memory_ingestion_files_rejected_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "rejection_reason": self._safe_str(mem_payload.get("rejection_reason")),
+                        },
+                    )
+                elif event_type == "memory.ingestion.duplicate.detected":
+                    self.increment(
+                        "memory_ingestion_duplicates_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region},
+                    )
+                elif event_type == "memory.ingestion.status.pending":
+                    self.increment(
+                        "memory_ingestion_pending_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "classification_context": self._safe_str(mem_payload.get("classification_context")),
+                        },
+                    )
+                elif event_type == "memory.ingestion.completed":
+                    classification = self._safe_str(mem_payload.get("classification_context"))
+                    self.increment(
+                        "memory_ingestion_completed_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "classification_context": classification},
+                    )
+                    total_lat = mem_payload.get("total_latency_ms")
+                    if isinstance(total_lat, (int, float)) and total_lat >= 0:
+                        self.observe(
+                            "memory_ingestion_pipeline_duration_ms",
+                            float(total_lat),
+                            labels={"tenant_id": mem_tenant, "region": mem_region, "classification_context": classification},
+                        )
+                    chunk_count = mem_payload.get("chunk_count")
+                    if isinstance(chunk_count, (int, float)) and chunk_count >= 0:
+                        self.observe(
+                            "memory_ingestion_chunks_per_doc",
+                            float(chunk_count),
+                            labels={"tenant_id": mem_tenant, "region": mem_region},
+                        )
+                elif event_type == "memory.ingestion.failed":
+                    self.increment(
+                        "memory_ingestion_failed_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "failed_step": self._safe_str(mem_payload.get("failed_step")),
+                        },
+                    )
+                elif event_type == "memory.ingestion.dlq.routed":
+                    self.increment(
+                        "memory_ingestion_dlq_routed_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region},
+                    )
+
+                # ── Ingestion: amendments ──────────────────────────────
+                elif event_type == "memory.ingestion.amendment.detected":
+                    self.increment(
+                        "memory_ingestion_amendments_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "mapping_type": "auto"},
+                    )
+                elif event_type == "memory.ingestion.mapping.json":
+                    self.increment(
+                        "memory_ingestion_amendments_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "mapping_type": "json"},
+                    )
+                elif event_type == "memory.ingestion.mapping.legacy":
+                    self.increment(
+                        "memory_ingestion_amendments_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "mapping_type": "legacy"},
+                    )
+
+                # ── Ingestion: sub-step events ─────────────────────────
+                elif event_type in (
+                    "memory.ingestion.document.parsing.started",
+                    "memory.ingestion.document.parsing.completed",
+                    "memory.ingestion.document.parsing.failed",
+                ):
+                    parsing_status = (
+                        "started" if event_type.endswith(".started")
+                        else "success" if event_type.endswith(".completed")
+                        else "failure"
+                    )
+                    self.increment(
+                        "memory_ingestion_parsing_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "file_format": self._safe_str(mem_payload.get("file_format")),
+                            "status": parsing_status,
+                        },
+                    )
+                elif event_type in ("memory.ingestion.embedding.completed", "memory.ingestion.embedding.failed"):
+                    embedding_status = "success" if event_type.endswith(".completed") else "failure"
+                    embedding_model = self._safe_str(mem_payload.get("embedding_model"))
+                    self.increment(
+                        "memory_ingestion_embedding_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "embedding_model": embedding_model,
+                            "status": embedding_status,
+                        },
+                    )
+                    if embedding_status == "success":
+                        emb_lat = mem_payload.get("latency_ms")
+                        if isinstance(emb_lat, (int, float)) and emb_lat >= 0:
+                            self.observe(
+                                "memory_ingestion_embedding_duration_ms",
+                                float(emb_lat),
+                                labels={"tenant_id": mem_tenant, "region": mem_region, "embedding_model": embedding_model},
+                            )
+                elif event_type in ("memory.ingestion.kafka.event.published", "memory.ingestion.kafka.publish.failed"):
+                    publish_status = "success" if event_type.endswith(".published") else "failure"
+                    self.increment(
+                        "memory_ingestion_kafka_publish_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "status": publish_status},
+                    )
+                    if publish_status == "success":
+                        self.increment(
+                            "memory_ingestion_step_total",
+                            labels={"tenant_id": mem_tenant, "region": mem_region, "step": "kafka_published"},
+                        )
+                elif event_type == "memory.ingestion.kafka.event.consumed":
+                    self.increment(
+                        "memory_ingestion_step_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "step": "kafka_consumed"},
+                    )
+                elif event_type == "memory.ingestion.minio.upload.completed":
+                    self.increment(
+                        "memory_ingestion_minio_uploads_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region},
+                    )
+                    file_size = mem_payload.get("file_size_bytes")
+                    if isinstance(file_size, (int, float)) and file_size >= 0:
+                        self.observe(
+                            "memory_ingestion_minio_upload_bytes",
+                            float(file_size),
+                            labels={"tenant_id": mem_tenant, "region": mem_region},
+                        )
+                elif event_type == "memory.ingestion.zip.extracted":
+                    self.increment(
+                        "memory_ingestion_step_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "step": "zip_extracted"},
+                    )
+                    extracted = mem_payload.get("extracted_file_count")
+                    if isinstance(extracted, (int, float)) and extracted >= 0:
+                        self.observe(
+                            "memory_ingestion_zip_files_extracted",
+                            float(extracted),
+                            labels={"tenant_id": mem_tenant, "region": mem_region},
+                        )
+                elif event_type == "memory.ingestion.chunking.completed":
+                    self.increment(
+                        "memory_ingestion_chunking_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "chunking_strategy": self._safe_str(mem_payload.get("chunking_strategy")),
+                        },
+                    )
+                    self.increment(
+                        "memory_ingestion_step_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "step": "chunking_completed"},
+                    )
+                elif event_type == "memory.ingestion.topic.assigned":
+                    self.increment(
+                        "memory_ingestion_topic_assignments_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "topic_model": self._safe_str(mem_payload.get("topic_model")),
+                        },
+                    )
+                    self.increment(
+                        "memory_ingestion_step_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "step": "topic_assigned"},
+                    )
+                elif event_type == "memory.ingestion.version.marked":
+                    self.increment(
+                        "memory_ingestion_versions_marked_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region},
+                    )
+                    self.increment(
+                        "memory_ingestion_step_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "step": "version_marked"},
+                    )
+
+                # ── Retrieval: high-level ─────────────────────────────
+                elif event_type == "memory.retrieval.request.received":
+                    self.increment(
+                        "memory_retrieval_requests_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "retrieval_method": self._safe_str(mem_payload.get("retrieval_method")),
+                        },
+                    )
+                elif event_type == "memory.retrieval.completed":
+                    method = self._safe_str(mem_payload.get("retrieval_method"))
+                    cache_used = "true" if mem_payload.get("cache_used") else "false"
+                    self.increment(
+                        "memory_retrieval_completed_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "retrieval_method": method, "cache_used": cache_used},
+                    )
+                    total_lat = mem_payload.get("total_latency_ms")
+                    if isinstance(total_lat, (int, float)) and total_lat >= 0:
+                        self.observe(
+                            "memory_retrieval_pipeline_duration_ms",
+                            float(total_lat),
+                            labels={"tenant_id": mem_tenant, "region": mem_region, "retrieval_method": method},
+                        )
+                elif event_type == "memory.retrieval.failed":
+                    self.increment(
+                        "memory_retrieval_failed_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "failed_step": self._safe_str(mem_payload.get("failed_step")),
+                        },
+                    )
+
+                # ── Retrieval: cache outcomes ─────────────────────────
+                elif event_type == "memory.retrieval.cache.hit":
+                    self.increment(
+                        "memory_retrieval_cache_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "result": "hit"},
+                    )
+                elif event_type == "memory.retrieval.cache.miss":
+                    self.increment(
+                        "memory_retrieval_cache_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "result": "miss"},
+                    )
+                elif event_type == "memory.retrieval.result.cached":
+                    self.increment(
+                        "memory_retrieval_cache_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "result": "stored"},
+                    )
+
+                # ── Retrieval: sub-step events ────────────────────────
+                elif event_type == "memory.retrieval.vector_search.executed":
+                    vs_lat = mem_payload.get("latency_ms")
+                    if isinstance(vs_lat, (int, float)) and vs_lat >= 0:
+                        self.observe(
+                            "memory_retrieval_vector_search_duration_ms",
+                            float(vs_lat),
+                            labels={
+                                "tenant_id": mem_tenant,
+                                "region": mem_region,
+                                "retrieval_method": self._safe_str(mem_payload.get("retrieval_method")),
+                            },
+                        )
+                elif event_type == "memory.retrieval.reranking.executed":
+                    rr_lat = mem_payload.get("latency_ms")
+                    if isinstance(rr_lat, (int, float)) and rr_lat >= 0:
+                        self.observe(
+                            "memory_retrieval_reranking_duration_ms",
+                            float(rr_lat),
+                            labels={"tenant_id": mem_tenant, "region": mem_region},
+                        )
+                elif event_type == "memory.retrieval.llm_summary.generated":
+                    ls_lat = mem_payload.get("latency_ms")
+                    if isinstance(ls_lat, (int, float)) and ls_lat >= 0:
+                        self.observe(
+                            "memory_retrieval_llm_summary_duration_ms",
+                            float(ls_lat),
+                            labels={"tenant_id": mem_tenant, "region": mem_region},
+                        )
+                elif event_type == "memory.retrieval.deduplication.completed":
+                    removed = mem_payload.get("removed_count")
+                    if isinstance(removed, (int, float)) and removed >= 0:
+                        self.increment(
+                            "memory_retrieval_dedup_removed_total",
+                            value=float(removed),
+                            labels={"tenant_id": mem_tenant, "region": mem_region},
+                        )
+                elif event_type == "memory.retrieval.query.normalized":
+                    self.increment(
+                        "memory_retrieval_step_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "step": "query_normalized"},
+                    )
+                elif event_type == "memory.retrieval.source_id.resolved":
+                    self.increment(
+                        "memory_retrieval_step_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "step": "source_id_resolved"},
+                    )
+                elif event_type == "memory.retrieval.collection.resolved":
+                    self.increment(
+                        "memory_retrieval_step_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "step": "collection_resolved"},
+                    )
+
+                # ── Project lifecycle ─────────────────────────────────
+                elif event_type == "memory.project.init.requested":
+                    self.increment(
+                        "memory_project_init_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "classification_context": self._safe_str(mem_payload.get("classification_context")),
+                            "status": "requested",
+                        },
+                    )
+                elif event_type == "memory.project.metadata.persisted":
+                    self.increment(
+                        "memory_project_init_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "classification_context": self._safe_str(mem_payload.get("classification_context")),
+                            "status": "success",
+                        },
+                    )
+                elif event_type == "memory.project.init.failed":
+                    self.increment(
+                        "memory_project_init_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "classification_context": self._safe_str(mem_payload.get("classification_context")),
+                            "status": "failure",
+                        },
+                    )
+                elif event_type == "memory.project.duplicate.detected":
+                    self.increment(
+                        "memory_project_duplicates_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "classification_context": self._safe_str(mem_payload.get("classification_context")),
+                        },
+                    )
+                elif event_type == "memory.project.milvus_collection.created":
+                    self.increment(
+                        "memory_project_milvus_collections_created_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region},
+                    )
+                elif event_type == "memory.project.milvus_collection.dropped":
+                    self.increment(
+                        "memory_project_milvus_rollbacks_total",
+                        labels={
+                            "tenant_id": mem_tenant,
+                            "region": mem_region,
+                            "rollback_reason": self._safe_str(mem_payload.get("rollback_reason")),
+                        },
+                    )
+
+                # ── Method One ────────────────────────────────────────
+                elif event_type == "memory.method_one.retrieval.started":
+                    self.increment(
+                        "memory_method_one_started_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region},
+                    )
+                elif event_type == "memory.method_one.sa.selected":
+                    sel_lat = mem_payload.get("selection_latency_ms")
+                    if isinstance(sel_lat, (int, float)) and sel_lat >= 0:
+                        self.observe(
+                            "memory_method_one_sa_selection_duration_ms",
+                            float(sel_lat),
+                            labels={"tenant_id": mem_tenant, "region": mem_region},
+                        )
+                elif event_type == "memory.method_one.retrieval.completed":
+                    self.increment(
+                        "memory_method_one_retrievals_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region, "status": "success"},
+                    )
+                    total_lat = mem_payload.get("total_latency_ms")
+                    if isinstance(total_lat, (int, float)) and total_lat >= 0:
+                        self.observe(
+                            "memory_method_one_pipeline_duration_ms",
+                            float(total_lat),
+                            labels={"tenant_id": mem_tenant, "region": mem_region},
+                        )
+
+                # ── ARC pipeline ──────────────────────────────────────
+                elif event_type in (
+                    "memory.arc.query.optimized",
+                    "memory.arc.vector.retrieved",
+                    "memory.arc.entity.identified",
+                    "memory.arc.entity.selected",
+                    "memory.arc.companion.loaded",
+                    "memory.arc.companion.summarized",
+                ):
+                    arc_step = event_type.split(".", 2)[2].replace(".", "_")
+                    step_lat = mem_payload.get("latency_ms")
+                    if isinstance(step_lat, (int, float)) and step_lat >= 0:
+                        self.observe(
+                            "memory_arc_step_duration_ms",
+                            float(step_lat),
+                            labels={"tenant_id": mem_tenant, "region": mem_region, "step": arc_step},
+                        )
+                elif event_type == "memory.arc.result.packaged":
+                    self.increment(
+                        "memory_arc_completions_total",
+                        labels={"tenant_id": mem_tenant, "region": mem_region},
+                    )
+                    pipeline_lat = mem_payload.get("total_pipeline_latency_ms")
+                    if isinstance(pipeline_lat, (int, float)) and pipeline_lat >= 0:
+                        self.observe(
+                            "memory_arc_pipeline_duration_ms",
+                            float(pipeline_lat),
+                            labels={"tenant_id": mem_tenant, "region": mem_region},
+                        )
+
+                # ── LLM token usage (answer / rerank / embedding /
+                #    arc_query_optimizer / arc_entity_selector / method_one_sa)
+                elif event_type in (
+                    "memory.llm.answer.token_usage",
+                    "memory.llm.rerank.token_usage",
+                    "memory.llm.embedding.token_usage",
+                    "memory.arc.query_optimizer.token_usage",
+                    "memory.arc.entity_selector.token_usage",
+                    "memory.method_one.sa.token_usage",
+                ):
+                    purpose = self._safe_str(mem_payload.get("purpose"))
+                    llm_model = self._safe_str(
+                        mem_payload.get("llm_model") or mem_payload.get("embedding_model")
+                    )
+                    for token_field, token_type in (
+                        ("prompt_tokens", "prompt"),
+                        ("completion_tokens", "completion"),
+                        ("total_tokens", "total"),
+                    ):
+                        token_value = mem_payload.get(token_field)
+                        if isinstance(token_value, (int, float)) and token_value >= 0:
+                            self.increment(
+                                "memory_llm_tokens_total",
+                                value=float(token_value),
+                                labels={
+                                    "tenant_id": mem_tenant,
+                                    "region": mem_region,
+                                    "purpose": purpose,
+                                    "llm_model": llm_model,
+                                    "token_type": token_type,
+                                },
+                            )
+                    llm_lat = mem_payload.get("latency_ms")
+                    if isinstance(llm_lat, (int, float)) and llm_lat >= 0:
+                        self.observe(
+                            "memory_llm_call_duration_ms",
+                            float(llm_lat),
+                            labels={
+                                "tenant_id": mem_tenant,
+                                "region": mem_region,
+                                "purpose": purpose,
+                                "llm_model": llm_model,
+                            },
+                        )
 
             # Canvas KPIs
             # DISABLED — canvas.document.* / canvas.export.* / canvas.collaboration.* /

@@ -1,8 +1,8 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-
+ 
 namespace: control-tower
-
+ 
 resources:
   - namespace.yaml
   - configmap.yaml
@@ -13,17 +13,21 @@ resources:
   - consumers.yaml
   - scheduler.yaml
   - prometheus.yaml
+  - loki.yaml
+  - jaeger.yaml
   - grafana.yaml
   - ingress.yaml
 # kafka-ui.yaml is applied separately (lives in the kafka namespace):
 #   kubectl apply -f k8s/kafka-ui.yaml
-
+ 
 commonLabels:
   app.kubernetes.io/part-of: control-tower
   app.kubernetes.io/managed-by: kustomize
-
+ 
 # All control-tower workloads share the same image; the CI workflow
 # substitutes the `:latest` tag with the built commit SHA.
 images:
   - name: reinvention-ai/control-tower-api
     newTag: latest
+ 
+ 

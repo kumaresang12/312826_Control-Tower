@@ -20,15 +20,16 @@ data:
   TENANT_ID: "all"
 
   # ─── OpenTelemetry ─────────────────────────────────────────────────
-  # All telemetry (traces/logs/metrics) is pushed via OTLP gRPC to the
-  # central in-cluster collector, which then fans out to jaeger, loki,
-  # and prometheusremotewrite (http://prometheus:9090/api/v1/write).
+  # Traces/logs are pushed via OTLP gRPC to the central in-cluster
+  # collector. Metrics stay on /metrics and are scraped by Prometheus
+  # directly — the app code's prometheus_client counters only get
+  # incremented when OTEL_METRICS_EXPORTER is "none".
   OTEL_SERVICE_NAME: "control-tower"
   OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.control-tower.svc.cluster.local:4317"
   OTEL_TRACES_EXPORTER: "otlp"
   OTEL_LOGS_EXPORTER: "otlp"
-  OTEL_METRICS_EXPORTER: "otlp"
+  OTEL_METRICS_EXPORTER: "none"
   OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "true"
   OTEL_PYTHON_LOG_LEVEL: "info"
   OTEL_RESOURCE_ATTRIBUTES: "service.namespace=reinvention-ai,deployment.environment=${ENVIRONMENT}"

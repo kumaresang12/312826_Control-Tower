@@ -25,10 +25,6 @@ data:
       scrape_interval: 5s
 
     scrape_configs:
-      # Defense-in-depth: direct /metrics scrape of each service. Note that
-      # in k8s mode metrics actually flow via the OTel collector's
-      # prometheusremotewrite exporter (push), so this scrape is redundant
-      # unless OTEL_METRICS_EXPORTER is set back to "none".
       - job_name: 'control-tower'
         metrics_path: '/metrics'
         static_configs:
@@ -73,6 +69,11 @@ metadata:
     component: monitoring
 spec:
   replicas: 1
+  # RWO PVC: must kill the old pod before starting the new one,
+  # otherwise the new pod gets stuck in ContainerCreating with
+  # Multi-Attach errors.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: prometheus
@@ -95,10 +96,6 @@ spec:
             - "--storage.tsdb.retention.time=30d"
             - "--storage.tsdb.retention.size=8GB"
             - "--web.enable-lifecycle"
-            # Required so the OTel collector's prometheusremotewrite
-            # exporter can push metrics into Prometheus via
-            # http://prometheus:9090/api/v1/write.
-            - "--web.enable-remote-write-receiver"
           volumeMounts:
             - name: prometheus-config
               mountPath: /etc/prometheus

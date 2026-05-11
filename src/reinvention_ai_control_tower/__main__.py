@@ -138,8 +138,11 @@ app.include_router(
 )
 app.include_router(events.router, prefix="/v1/events", tags=["Events"])
 
-# Mount Prometheus metrics
-metrics_app = make_asgi_app()
+# Mount Prometheus metrics. Disable prometheus_client's built-in gzip so
+# GZipMiddleware below is the sole compressor — otherwise responses past
+# the GZipMiddleware threshold get double-encoded, producing two
+# Content-Encoding: gzip headers and a payload Prometheus can't parse.
+metrics_app = make_asgi_app(disable_compression=True)
 app.mount("/metrics", metrics_app)
 
 app.add_middleware(

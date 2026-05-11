@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections import defaultdict, deque
 from typing import Any, Dict, Optional, cast
@@ -619,6 +620,76 @@ class MetricsCollector:
             "Approximate active Canvas task assignments observed by this consumer instance",
         )
 
+        # ── Canvas project lifecycle (extended) ────────────────────────
+        self.create_counter(
+            "canvas_project_created_total",
+            "Canvas projects created",
+            ["tenant_id", "region"],
+        )
+        self.create_counter(
+            "canvas_project_failed_total",
+            "Canvas project operation failures (creation, update, etc.)",
+            ["tenant_id", "region"],
+        )
+
+        # ── Canvas journey lifecycle ───────────────────────────────────
+        self.create_counter(
+            "canvas_journey_created_total",
+            "Canvas journeys created",
+            ["tenant_id", "region"],
+        )
+        self.create_histogram(
+            "canvas_journey_phase_count",
+            "Phases declared per created journey",
+            ["tenant_id", "region"],
+            buckets=(1, 2, 3, 5, 10, 20, 50),
+        )
+        self.create_histogram(
+            "canvas_journey_step_count",
+            "Steps declared per created journey",
+            ["tenant_id", "region"],
+            buckets=(1, 5, 10, 25, 50, 100, 250),
+        )
+        self.create_counter(
+            "canvas_journey_phase_total",
+            "Canvas journey phase lifecycle events grouped by action",
+            ["tenant_id", "region", "action"],
+        )
+        self.create_counter(
+            "canvas_journey_step_total",
+            "Canvas journey step lifecycle events grouped by action",
+            ["tenant_id", "region", "action"],
+        )
+        self.create_counter(
+            "canvas_journey_step_members_total",
+            "Canvas journey step team membership changes",
+            ["tenant_id", "region", "action"],
+        )
+        self.create_counter(
+            "canvas_journey_step_failures_total",
+            "Canvas journey step creation failures",
+            ["tenant_id", "region"],
+        )
+
+        # ── Canvas task failures ───────────────────────────────────────
+        self.create_counter(
+            "canvas_task_assign_failed_total",
+            "Canvas task assignment failures",
+            ["tenant_id", "region", "task_type"],
+        )
+
+        # ── Canvas chat sessions ───────────────────────────────────────
+        self.create_counter(
+            "canvas_sessions_total",
+            "Canvas chat session lifecycle events grouped by action",
+            ["tenant_id", "region", "session_type", "action"],
+        )
+        self.create_counter(
+            "canvas_session_failures_total",
+            "Canvas chat session creation failures",
+            ["tenant_id", "region", "session_type"],
+        )
+
         # Marketplace KPIs.
         self.create_counter("marketplace_asset_installed_total", "Marketplace asset installs")
         self.create_counter("marketplace_asset_rollback_total", "Marketplace rollbacks")
@@ -779,6 +850,42 @@ class MetricsCollector:
             return default
         text = str(value).strip()
         return text if text else default
+
+    # Pre-compiled regexes — module-level constants would be slightly faster but
+    # keeping them adjacent to the function that uses them aids readability.
+    _PATH_UUID_RE = re.compile(
+        r"/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+    )
+    _PATH_PREFIXED_ID_RE = re.compile(r"/[a-zA-Z]{2,}[-_][0-9a-zA-Z][0-9a-zA-Z\-_]{3,}")
+    _PATH_NUMERIC_RE = re.compile(r"/\d+")
+    _PATH_HEX_RE = re.compile(r"/[0-9a-fA-F]{16,}")
+
+    @staticmethod
+    def _normalize_path(value: Any, default: str = "unknown") -> str:
+        """Collapse dynamic path segments to route templates.
+
+        Why: raw URL paths embed entity IDs (ingestion_id, project_id, UUIDs)
+        which would create one Prometheus series per request — unbounded
+        cardinality that wrecks the TSDB. We collapse those segments to
+        :uuid / :id / :hex tokens so all variants of the same route share
+        a single series.
+
+        Examples:
+            /v1/ingestions/ing-001-abc       -> /v1/ingestions/:id
+            /v1/projects/550e8400-e29b-...   -> /v1/projects/:uuid
+            /v1/runs/12345                   -> /v1/runs/:id
+            /v1/files/deadbeef0123456789ab   -> /v1/files/:hex
+        """
+        if value is None:
+            return default
+        path = str(value).strip()
+        if not path:
+            return default
+        path = MetricsCollector._PATH_UUID_RE.sub("/:uuid", path)
+        path = MetricsCollector._PATH_HEX_RE.sub("/:hex", path)
+        path = MetricsCollector._PATH_PREFIXED_ID_RE.sub("/:id", path)
+        path = MetricsCollector._PATH_NUMERIC_RE.sub("/:id", path)
+        return path
 
     @staticmethod
     def _severity_from_event_type(event_type: str) -> str:
@@ -1414,13 +1521,13 @@ class MetricsCollector:
                             "tenant_id": mem_tenant,
                             "region": mem_region,
                             "http_method": self._safe_str(mem_payload.get("http_method")),
-                            "path": self._safe_str(mem_payload.get("path")),
+                            "path": self._normalize_path(mem_payload.get("path")),
                             "status": status,
                         },
                     )
                 elif event_type == "memory.api.response.sent":
                     method_label = self._safe_str(mem_payload.get("http_method"))
-                    path_label = self._safe_str(mem_payload.get("path"))
+                    path_label = self._normalize_path(mem_payload.get("path"))
                     self.increment(
                         "memory_api_responses_total",
                         labels={
@@ -1448,18 +1555,20 @@ class MetricsCollector:
 
                 # ── Auth ────────────────────────────────────────────────
                 elif event_type in ("memory.auth.token.validated", "memory.auth.token.failed"):
+                    auth_status = "success" if event_type.endswith(".validated") else "failure"
                     self.increment(
                         "memory_auth_validations_total",
                         labels={
                             "tenant_id": mem_tenant,
                             "region": mem_region,
-                            "status": status,
+                            "status": auth_status,
                             "error_reason": self._safe_str(mem_payload.get("error_reason"), default="none"),
                         },
                     )
 
                 # ── Tenant config ──────────────────────────────────────
                 elif event_type in ("memory.tenant.config.validated", "memory.tenant.config.not_found"):
+                    tenant_status = "success" if event_type.endswith(".validated") else "failure"
                     self.increment(
                         "memory_tenant_config_lookups_total",
                         labels={
@@ -1467,7 +1576,7 @@ class MetricsCollector:
                             "region": mem_region,
                             "classification_context": self._safe_str(mem_payload.get("classification_context")),
                             "language": self._safe_str(mem_payload.get("language")),
-                            "status": status,
+                            "status": tenant_status,
                         },
                     )
 
@@ -2087,6 +2196,119 @@ class MetricsCollector:
                         "canvas_tasks_assigned_active",
                         float(len(self._assigned_tasks)),
                     )
+
+            # ── Canvas extended events (project.created/.failed, journeys,
+            #    sessions, task assign_failed). Producer emits the bare
+            #    event_type names (project.*, journey.*, journey_step.*,
+            #    session.*); they may arrive on the canvas topic with or
+            #    without the "canvas." prefix, so handle both shapes.
+            _canvas_event = (
+                event_type[len("canvas."):] if event_type.startswith("canvas.") else event_type
+            )
+
+            if _canvas_event == "project.created":
+                self.increment(
+                    "canvas_project_created_total",
+                    labels={"tenant_id": tenant_id_label, "region": region_label},
+                )
+            if _canvas_event == "project.failed":
+                self.increment(
+                    "canvas_project_failed_total",
+                    labels={"tenant_id": tenant_id_label, "region": region_label},
+                )
+
+            if _canvas_event == "journey.created":
+                self.increment(
+                    "canvas_journey_created_total",
+                    labels={"tenant_id": tenant_id_label, "region": region_label},
+                )
+                phase_count = payload.get("phase_count")
+                if isinstance(phase_count, (int, float)) and phase_count >= 0:
+                    self.observe(
+                        "canvas_journey_phase_count",
+                        float(phase_count),
+                        labels={"tenant_id": tenant_id_label, "region": region_label},
+                    )
+                step_count = payload.get("step_count")
+                if isinstance(step_count, (int, float)) and step_count >= 0:
+                    self.observe(
+                        "canvas_journey_step_count",
+                        float(step_count),
+                        labels={"tenant_id": tenant_id_label, "region": region_label},
+                    )
+
+            if _canvas_event in ("journey_phase.added", "journey_phase.updated"):
+                self.increment(
+                    "canvas_journey_phase_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "action": _canvas_event.split(".", 1)[1],
+                    },
+                )
+
+            if _canvas_event in (
+                "journey_step.added",
+                "journey_step.updated",
+                "journey_step.removed",
+            ):
+                self.increment(
+                    "canvas_journey_step_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "action": _canvas_event.split(".", 1)[1],
+                    },
+                )
+
+            if _canvas_event in (
+                "journey_step.team_member.added",
+                "journey_step.team_member.removed",
+            ):
+                self.increment(
+                    "canvas_journey_step_members_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "action": _canvas_event.rsplit(".", 1)[1],
+                    },
+                )
+
+            if _canvas_event == "journey_step.creation_failed":
+                self.increment(
+                    "canvas_journey_step_failures_total",
+                    labels={"tenant_id": tenant_id_label, "region": region_label},
+                )
+
+            if _canvas_event == "task.assign_failed":
+                self.increment(
+                    "canvas_task_assign_failed_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "task_type": self._safe_str(payload.get("task_type")),
+                    },
+                )
+
+            if _canvas_event in ("session.created", "session.updated"):
+                self.increment(
+                    "canvas_sessions_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "session_type": self._safe_str(payload.get("session_type")),
+                        "action": _canvas_event.split(".", 1)[1],
+                    },
+                )
+            if _canvas_event == "session.create_failed":
+                self.increment(
+                    "canvas_session_failures_total",
+                    labels={
+                        "tenant_id": tenant_id_label,
+                        "region": region_label,
+                        "session_type": self._safe_str(payload.get("session_type")),
+                    },
+                )
 
             # Marketplace KPIs
             if event_type in ("marketplace.agent.installed", "marketplace.asset.installed"):

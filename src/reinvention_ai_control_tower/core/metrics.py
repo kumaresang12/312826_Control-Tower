@@ -180,6 +180,18 @@ class MetricsCollector:
             "Token count extracted from ingested events",
             ["module"],
         )
+
+        # Per-model token usage and cost (driven by *.token_usage / llm.usage.recorded events).
+        self.create_counter(
+            "platform_token_amount_total",
+            "Total tokens consumed from token-usage events",
+            ["model", "tenant_id", "region"],
+        )
+        self.create_counter(
+            "platform_token_cost_usd_total",
+            "Total LLM/embedding token cost in USD (total_tokens * per-token rate)",
+            ["model", "tenant_id", "region"],
+        )
         self.create_counter(
             "platform_byte_count_total",
             "Byte count extracted from ingested events",
@@ -1411,6 +1423,38 @@ class MetricsCollector:
             token_count = event.get("token_count")
             if isinstance(token_count, int) and token_count >= 0:
                 self.increment("platform_token_count_total", value=float(token_count), labels={"module": module})
+
+            # Per-model token amount + cost for *.token_usage / llm.usage.recorded events.
+            # Pricing is computed during ingestion (processors). Here we just fan out to
+            # Prometheus with [model, tenant_id, region] for cost dashboards.
+            lowered_type = event_type.lower()
+            if (
+                "token_usage" in lowered_type
+                or "usage.recorded" in lowered_type
+                or lowered_type.endswith(".token.usage")
+            ):
+                tenant_id = self._safe_str(event.get("tenant_id"))
+                model = self._safe_str(
+                    payload.get("model_name")
+                    or payload.get("llm_model")
+                    or payload.get("embedding_model"),
+                )
+                total_tokens = payload.get("total_tokens")
+                if total_tokens is None and isinstance(token_count, int):
+                    total_tokens = token_count
+                if isinstance(total_tokens, (int, float)) and total_tokens >= 0:
+                    self.increment(
+                        "platform_token_amount_total",
+                        value=float(total_tokens),
+                        labels={"model": model, "tenant_id": tenant_id, "region": region},
+                    )
+                cost_usd = payload.get("cost_usd")
+                if isinstance(cost_usd, (int, float)) and cost_usd >= 0:
+                    self.increment(
+                        "platform_token_cost_usd_total",
+                        value=float(cost_usd),
+                        labels={"model": model, "tenant_id": tenant_id, "region": region},
+                    )
 
             byte_count = event.get("byte_count")
             if isinstance(byte_count, int) and byte_count >= 0:

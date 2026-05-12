@@ -77,6 +77,9 @@ class HubProcessor(BaseProcessor):
 
         normalized["payload_summary"] = summary
 
+        # Attach cost_usd to payload_summary for token-usage / llm.usage.recorded events.
+        self._enrich_with_token_cost(event, normalized)
+
         # --- REACTIVE LOGIC ---
         try:
             event_type = event.get("event_type", "")

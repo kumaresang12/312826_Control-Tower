@@ -46,6 +46,9 @@ class ToolsProcessor(BaseProcessor):
         # Status — base processor already prioritises root → payload → infer.
         normalized["status"] = self._extract_status(event)
 
+        # Token-usage attribution (LLM call costs surfacing through tools module).
+        # _enrich_with_token_cost no-ops for non-token events.
+
         # Build payload_summary from tools-specific payload fields.
         normalized["payload_summary"] = {
             k: v
@@ -67,9 +70,25 @@ class ToolsProcessor(BaseProcessor):
                 "access_type":          payload.get("access_type"),
                 "export_format":        payload.get("export_format"),
                 "error_message":        payload.get("error_message"),
+                "model_name":           payload.get("model_name"),
+                "total_tokens":         payload.get("total_tokens"),
+                "input_tokens":         payload.get("input_tokens"),
+                "output_tokens":        payload.get("output_tokens"),
             }.items()
             if v is not None and v != ""
         }
+
+        # Compute cost_usd for llm.usage.recorded events emitted via tools module.
+        if normalized.get("token_count") is None:
+            normalized["token_count"] = (
+                payload.get("total_tokens")
+                or (
+                    (payload.get("input_tokens") or 0) + (payload.get("output_tokens") or 0)
+                    if (payload.get("input_tokens") or payload.get("output_tokens"))
+                    else None
+                )
+            )
+        self._enrich_with_token_cost(event, normalized)
 
         # --- REACTIVE LOGIC ---
         try:

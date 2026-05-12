@@ -5,6 +5,11 @@ Base Event Processor
 from typing import Dict, Any, List, Optional
 import abc
 
+from reinvention_ai_control_tower.ingestion.processors.token_pricing import (
+    calculate_token_cost_usd,
+    is_token_usage_event,
+)
+
 class BaseProcessor(abc.ABC):
     """Base class for all event processors"""
 
@@ -93,3 +98,40 @@ class BaseProcessor(abc.ABC):
             if field in payload:
                 summary[field] = payload[field]
         return summary
+
+    def _enrich_with_token_cost(self, event: Dict[str, Any], normalized: Dict[str, Any]) -> None:
+        """
+        For token-usage events, compute `cost_usd = total_tokens * rate_per_token`
+        and merge model_name / total_tokens / cost_usd into normalized['payload_summary'].
+        No-op for non-token events.
+        """
+        event_type = event.get("event_type", "")
+        if not is_token_usage_event(event_type):
+            return
+
+        payload = event.get("payload", {}) or {}
+        model_name = (
+            payload.get("model_name")
+            or payload.get("llm_model")
+            or payload.get("embedding_model")
+        )
+        total_tokens = (
+            normalized.get("token_count")
+            or payload.get("total_tokens")
+            or (
+                (payload.get("input_tokens") or 0) + (payload.get("output_tokens") or 0)
+                if (payload.get("input_tokens") or payload.get("output_tokens"))
+                else None
+            )
+        )
+
+        cost_usd = calculate_token_cost_usd(total_tokens, model_name)
+        if cost_usd is None:
+            return
+
+        summary = normalized.setdefault("payload_summary", {})
+        if model_name and "model_name" not in summary:
+            summary["model_name"] = model_name
+        if total_tokens is not None and "total_tokens" not in summary:
+            summary["total_tokens"] = int(total_tokens)
+        summary["cost_usd"] = cost_usd

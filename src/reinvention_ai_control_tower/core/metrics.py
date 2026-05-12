@@ -192,6 +192,18 @@ class MetricsCollector:
             "Total LLM/embedding token cost in USD (total_tokens * per-token rate)",
             ["model", "tenant_id", "region"],
         )
+        # Per-user token usage and cost — splits the above by user_id for
+        # per-user dashboards and chargeback.
+        self.create_counter(
+            "platform_token_amount_by_user_total",
+            "Total tokens consumed per user from token-usage events",
+            ["user_id", "model", "tenant_id", "region"],
+        )
+        self.create_counter(
+            "platform_token_cost_usd_by_user_total",
+            "Total LLM/embedding token cost in USD per user",
+            ["user_id", "model", "tenant_id", "region"],
+        )
         self.create_counter(
             "platform_byte_count_total",
             "Byte count extracted from ingested events",
@@ -199,53 +211,61 @@ class MetricsCollector:
         )
 
         # Hub KPIs.
-        self.create_counter(
-            "hub_runs_total",
-            "Hub run events grouped by terminal status",
-            ["status"],
-        )
-        self.create_counter(
-            "hub_steps_total",
-            "Hub step events grouped by status",
-            ["status"],
-        )
-        self.create_histogram(
-            "hub_run_latency_ms",
-            "Hub run latency in milliseconds",
-            buckets=(10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000),
-        )
-        self.create_histogram(
-            "hub_step_latency_ms",
-            "Hub step latency in milliseconds",
-            buckets=(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000),
-        )
-        self.create_counter(
-            "hub_policy_denials_total",
-            "Hub policy denials count",
-        )
-        self.create_counter(
-            "hub_budget_exceeded_total",
-            "Hub budget exceeded event count",
-        )
-        self.create_gauge(
-            "hub_active_runs",
-            "Approximate active Hub runs observed by this consumer instance",
-        )
+        # DISABLED — backing hub.run.* / hub.step.* / hub.policy.* / hub.budget.*
+        # events are not flowing yet. Only the per-module end-to-end lag histogram
+        # (registered in the lag-histogram loop above) is kept. Re-enable these
+        # registrations together with the matching handlers in record_event_kpis()
+        # when the Hub event contract goes live.
+        # self.create_counter(
+        #     "hub_runs_total",
+        #     "Hub run events grouped by terminal status",
+        #     ["status"],
+        # )
+        # self.create_counter(
+        #     "hub_steps_total",
+        #     "Hub step events grouped by status",
+        #     ["status"],
+        # )
+        # self.create_histogram(
+        #     "hub_run_latency_ms",
+        #     "Hub run latency in milliseconds",
+        #     buckets=(10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000),
+        # )
+        # self.create_histogram(
+        #     "hub_step_latency_ms",
+        #     "Hub step latency in milliseconds",
+        #     buckets=(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000),
+        # )
+        # self.create_counter(
+        #     "hub_policy_denials_total",
+        #     "Hub policy denials count",
+        # )
+        # self.create_counter(
+        #     "hub_budget_exceeded_total",
+        #     "Hub budget exceeded event count",
+        # )
+        # self.create_gauge(
+        #     "hub_active_runs",
+        #     "Approximate active Hub runs observed by this consumer instance",
+        # )
 
         # Connectors KPIs.
-        self.create_counter(
-            "connectors_calls_total",
-            "Connector calls grouped by status",
-            ["status"],
-        )
-        self.create_histogram(
-            "connectors_latency_ms",
-            "Connector call latency in milliseconds",
-            buckets=(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000),
-        )
-        self.create_counter("connectors_residency_denied_total", "Connector residency denials")
-        self.create_counter("connectors_response_filtered_total", "Connector response filtered count")
-        self.create_counter("connectors_rate_limited_total", "Connector rate limited count")
+        # DISABLED — backing connectors.call.* / connectors.residency.* /
+        # connectors.response.* / connectors.rate_limited events are not flowing yet.
+        # Only the per-module end-to-end lag histogram is kept.
+        # self.create_counter(
+        #     "connectors_calls_total",
+        #     "Connector calls grouped by status",
+        #     ["status"],
+        # )
+        # self.create_histogram(
+        #     "connectors_latency_ms",
+        #     "Connector call latency in milliseconds",
+        #     buckets=(5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000),
+        # )
+        # self.create_counter("connectors_residency_denied_total", "Connector residency denials")
+        # self.create_counter("connectors_response_filtered_total", "Connector response filtered count")
+        # self.create_counter("connectors_rate_limited_total", "Connector rate limited count")
 
         # Memory KPIs.
         # DISABLED — backing events (memory.search.*, memory.cache.*,
@@ -703,10 +723,12 @@ class MetricsCollector:
         )
 
         # Marketplace KPIs.
-        self.create_counter("marketplace_asset_installed_total", "Marketplace asset installs")
-        self.create_counter("marketplace_asset_rollback_total", "Marketplace rollbacks")
-        self.create_counter("marketplace_asset_approved_total", "Marketplace asset approvals")
-        self.create_counter("marketplace_asset_deprecated_total", "Marketplace asset deprecations")
+        # DISABLED — backing marketplace.asset.* / marketplace.agent.* events are
+        # not flowing yet. Only the per-module end-to-end lag histogram is kept.
+        # self.create_counter("marketplace_asset_installed_total", "Marketplace asset installs")
+        # self.create_counter("marketplace_asset_rollback_total", "Marketplace rollbacks")
+        # self.create_counter("marketplace_asset_approved_total", "Marketplace asset approvals")
+        # self.create_counter("marketplace_asset_deprecated_total", "Marketplace asset deprecations")
 
         # Control Tower and anomaly KPIs.
         self.create_counter(
@@ -1426,7 +1448,8 @@ class MetricsCollector:
 
             # Per-model token amount + cost for *.token_usage / llm.usage.recorded events.
             # Pricing is computed during ingestion (processors). Here we just fan out to
-            # Prometheus with [model, tenant_id, region] for cost dashboards.
+            # Prometheus with [model, tenant_id, region] for cost dashboards, plus a
+            # parallel [user_id, model, tenant_id, region] series for per-user chargeback.
             lowered_type = event_type.lower()
             if (
                 "token_usage" in lowered_type
@@ -1434,6 +1457,10 @@ class MetricsCollector:
                 or lowered_type.endswith(".token.usage")
             ):
                 tenant_id = self._safe_str(event.get("tenant_id"))
+                user_id = self._safe_str(
+                    event.get("user_id_hash") or event.get("user_id"),
+                    default="unknown",
+                )
                 model = self._safe_str(
                     payload.get("model_name")
                     or payload.get("llm_model")
@@ -1448,12 +1475,22 @@ class MetricsCollector:
                         value=float(total_tokens),
                         labels={"model": model, "tenant_id": tenant_id, "region": region},
                     )
+                    self.increment(
+                        "platform_token_amount_by_user_total",
+                        value=float(total_tokens),
+                        labels={"user_id": user_id, "model": model, "tenant_id": tenant_id, "region": region},
+                    )
                 cost_usd = payload.get("cost_usd")
                 if isinstance(cost_usd, (int, float)) and cost_usd >= 0:
                     self.increment(
                         "platform_token_cost_usd_total",
                         value=float(cost_usd),
                         labels={"model": model, "tenant_id": tenant_id, "region": region},
+                    )
+                    self.increment(
+                        "platform_token_cost_usd_by_user_total",
+                        value=float(cost_usd),
+                        labels={"user_id": user_id, "model": model, "tenant_id": tenant_id, "region": region},
                     )
 
             byte_count = event.get("byte_count")
@@ -1470,64 +1507,72 @@ class MetricsCollector:
                 )
 
             # Hub KPIs
-            if event_type.startswith("hub.run."):
-                if event_type in (
-                    "hub.run.completed",
-                    "hub.run.failed",
-                    "hub.run.cancelled",
-                    "hub.run.timed_out",
-                ):
-                    self.increment("hub_runs_total", labels={"status": status})
-
-                if event_type == "hub.run.created":
-                    run_id = event.get("run_id")
-                    if run_id:
-                        self._active_runs[str(run_id)] = time.time()
-                        self.set_gauge("hub_active_runs", float(len(self._active_runs)))
-
-                if event_type in (
-                    "hub.run.completed",
-                    "hub.run.failed",
-                    "hub.run.cancelled",
-                    "hub.run.timed_out",
-                ):
-                    run_id = event.get("run_id")
-                    if run_id and str(run_id) in self._active_runs:
-                        del self._active_runs[str(run_id)]
-                        self.set_gauge("hub_active_runs", float(len(self._active_runs)))
-
-                if event_type == "hub.run.completed" and isinstance(latency_ms, (int, float)):
-                    self.observe("hub_run_latency_ms", float(latency_ms))
-
-            if event_type.startswith("hub.step."):
-                if event_type in (
-                    "hub.step.completed",
-                    "hub.step.failed",
-                    "hub.step.cancelled",
-                    "hub.step.skipped",
-                    "hub.step.retried",
-                ):
-                    self.increment("hub_steps_total", labels={"status": status})
-                if event_type == "hub.step.completed" and isinstance(latency_ms, (int, float)):
-                    self.observe("hub_step_latency_ms", float(latency_ms))
-
-            if event_type == "hub.policy.denied":
-                self.increment("hub_policy_denials_total")
-            if event_type == "hub.budget.exceeded":
-                self.increment("hub_budget_exceeded_total")
+            # DISABLED — backing hub.run.* / hub.step.* / hub.policy.* / hub.budget.*
+            # events are not flowing yet. End-to-end lag is still recorded via the
+            # generic hub_event_end_to_end_lag_ms histogram. Re-enable these handlers
+            # together with the matching registrations in _init_default_metrics()
+            # when the Hub event contract goes live.
+            # if event_type.startswith("hub.run."):
+            #     if event_type in (
+            #         "hub.run.completed",
+            #         "hub.run.failed",
+            #         "hub.run.cancelled",
+            #         "hub.run.timed_out",
+            #     ):
+            #         self.increment("hub_runs_total", labels={"status": status})
+            #
+            #     if event_type == "hub.run.created":
+            #         run_id = event.get("run_id")
+            #         if run_id:
+            #             self._active_runs[str(run_id)] = time.time()
+            #             self.set_gauge("hub_active_runs", float(len(self._active_runs)))
+            #
+            #     if event_type in (
+            #         "hub.run.completed",
+            #         "hub.run.failed",
+            #         "hub.run.cancelled",
+            #         "hub.run.timed_out",
+            #     ):
+            #         run_id = event.get("run_id")
+            #         if run_id and str(run_id) in self._active_runs:
+            #             del self._active_runs[str(run_id)]
+            #             self.set_gauge("hub_active_runs", float(len(self._active_runs)))
+            #
+            #     if event_type == "hub.run.completed" and isinstance(latency_ms, (int, float)):
+            #         self.observe("hub_run_latency_ms", float(latency_ms))
+            #
+            # if event_type.startswith("hub.step."):
+            #     if event_type in (
+            #         "hub.step.completed",
+            #         "hub.step.failed",
+            #         "hub.step.cancelled",
+            #         "hub.step.skipped",
+            #         "hub.step.retried",
+            #     ):
+            #         self.increment("hub_steps_total", labels={"status": status})
+            #     if event_type == "hub.step.completed" and isinstance(latency_ms, (int, float)):
+            #         self.observe("hub_step_latency_ms", float(latency_ms))
+            #
+            # if event_type == "hub.policy.denied":
+            #     self.increment("hub_policy_denials_total")
+            # if event_type == "hub.budget.exceeded":
+            #     self.increment("hub_budget_exceeded_total")
 
             # Connectors KPIs
-            if event_type.startswith("connectors.call."):
-                self.increment("connectors_calls_total", labels={"status": status})
-                if event_type == "connectors.call.completed" and isinstance(latency_ms, (int, float)):
-                    self.observe("connectors_latency_ms", float(latency_ms))
-
-            if event_type == "connectors.residency.denied":
-                self.increment("connectors_residency_denied_total")
-            if event_type == "connectors.response.filtered":
-                self.increment("connectors_response_filtered_total")
-            if event_type == "connectors.rate_limited":
-                self.increment("connectors_rate_limited_total")
+            # DISABLED — backing connectors.call.* / connectors.residency.* /
+            # connectors.response.* / connectors.rate_limited events are not flowing
+            # yet. End-to-end lag is still recorded via connectors_event_end_to_end_lag_ms.
+            # if event_type.startswith("connectors.call."):
+            #     self.increment("connectors_calls_total", labels={"status": status})
+            #     if event_type == "connectors.call.completed" and isinstance(latency_ms, (int, float)):
+            #         self.observe("connectors_latency_ms", float(latency_ms))
+            #
+            # if event_type == "connectors.residency.denied":
+            #     self.increment("connectors_residency_denied_total")
+            # if event_type == "connectors.response.filtered":
+            #     self.increment("connectors_response_filtered_total")
+            # if event_type == "connectors.rate_limited":
+            #     self.increment("connectors_rate_limited_total")
 
             # Memory KPIs
             # DISABLED — backing events (memory.search.*, memory.cache.*,
@@ -2355,14 +2400,17 @@ class MetricsCollector:
                 )
 
             # Marketplace KPIs
-            if event_type in ("marketplace.agent.installed", "marketplace.asset.installed"):
-                self.increment("marketplace_asset_installed_total")
-            if event_type in ("marketplace.agent.rollback", "marketplace.asset.rollback"):
-                self.increment("marketplace_asset_rollback_total")
-            if event_type in ("marketplace.agent.approved", "marketplace.asset.approved"):
-                self.increment("marketplace_asset_approved_total")
-            if event_type == "marketplace.asset.deprecated":
-                self.increment("marketplace_asset_deprecated_total")
+            # DISABLED — backing marketplace.asset.* / marketplace.agent.* events
+            # are not flowing yet. End-to-end lag is still recorded via
+            # marketplace_event_end_to_end_lag_ms.
+            # if event_type in ("marketplace.agent.installed", "marketplace.asset.installed"):
+            #     self.increment("marketplace_asset_installed_total")
+            # if event_type in ("marketplace.agent.rollback", "marketplace.asset.rollback"):
+            #     self.increment("marketplace_asset_rollback_total")
+            # if event_type in ("marketplace.agent.approved", "marketplace.asset.approved"):
+            #     self.increment("marketplace_asset_approved_total")
+            # if event_type == "marketplace.asset.deprecated":
+            #     self.increment("marketplace_asset_deprecated_total")
 
             # Control Tower KPIs
             if event_type.startswith("controltower.admin.action."):

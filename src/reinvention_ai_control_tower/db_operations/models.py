@@ -355,9 +355,357 @@ class PostureChange(Base):
     
     # Audit
     created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
-    
+
     __table_args__ = (
         Index("idx_posture_changes_tenant", "tenant_id", "change_time", postgresql_ops={"change_time": "DESC"}),
         Index("idx_posture_changes_type", "change_type", "change_time", postgresql_ops={"change_time": "DESC"}),
     )
 
+
+# ---------------------------------------------------------------------------
+# Module-specific routing tables (TimescaleDB hypertables, 180/120-day retention)
+# ---------------------------------------------------------------------------
+
+class EventFact(Base):
+    """
+    Event Fact Table — shared ledger row for every event (all modules).
+
+    Stores envelope / outcome fields common to all modules.
+    Paired 1-to-1 with a row in the matching {module}_event_details table.
+    TimescaleDB hypertable partitioned by event_time (180-day retention).
+    """
+
+    __tablename__ = "event_fact"
+    __mapper_args__ = {"eager_defaults": False}
+
+    event_time = Column(TIMESTAMP(timezone=True), nullable=False, primary_key=True)
+    event_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+
+    tenant_id = Column(String(64), nullable=False, index=True)
+    region = Column(String(16), nullable=False)
+
+    # Module that produced the event
+    module_name = Column(String(32), nullable=False, index=True)  # hub|tools|memory|canvas|connectors|marketplace
+    event_type = Column(String(128), nullable=False, index=True)
+    sub_topic = Column(String(64), index=True)  # e.g. "tool.invoked", "project.archived" — Prometheus label
+    schema_version = Column(String(16))
+
+    # Annotation (canvas uses these; available to all modules)
+    description = Column(Text)
+    severity = Column(String(16), index=True)  # info|warning|error|critical — Prometheus label
+
+    # Correlation
+    trace_id = Column(String(64), index=True)
+    run_id = Column(PG_UUID(as_uuid=True), index=True)
+    step_id = Column(PG_UUID(as_uuid=True))
+    invocation_id = Column(PG_UUID(as_uuid=True))
+
+    # Actor
+    user_id = Column(String(128))
+    actor_type = Column(String(32))
+
+    # Outcome
+    status = Column(String(32))
+    error_code = Column(String(64))
+
+    # Key metrics
+    latency_ms = Column(Integer)
+    token_count = Column(Integer)
+
+    # Audit
+    ingested_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("idx_event_fact_tenant_time", "tenant_id", "event_time",
+              postgresql_ops={"event_time": "DESC"}),
+        Index("idx_event_fact_module_time", "module_name", "event_time",
+              postgresql_ops={"event_time": "DESC"}),
+        Index("idx_event_fact_subtopic_time", "sub_topic", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("sub_topic").isnot(None)),
+        Index("idx_event_fact_severity_time", "severity", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("severity").isnot(None)),
+        Index("idx_event_fact_trace", "trace_id", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("trace_id").isnot(None)),
+        Index("idx_event_fact_run", "run_id", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("run_id").isnot(None)),
+        Index("idx_event_fact_type_time", "event_type", "event_time",
+              postgresql_ops={"event_time": "DESC"}),
+    )
+
+
+class ToolsEventDetail(Base):
+    """
+    Tools module event details (TimescaleDB hypertable, 120-day retention).
+    One row per tools.* event, linked to event_fact by (event_time, event_id).
+
+    Common payload fields are promoted to typed columns so Prometheus metrics
+    can label-by them without JSONB extraction. Tail/event-specific fields
+    (tags, metadata, deletion_reason, etc.) stay in `payload`.
+    """
+
+    __tablename__ = "tools_event_details"
+    __mapper_args__ = {"eager_defaults": False}
+
+    event_time = Column(TIMESTAMP(timezone=True), nullable=False, primary_key=True)
+    event_id = Column(PG_UUID(as_uuid=True), primary_key=True)
+
+    # Denormalised for efficient partition-local queries
+    tenant_id = Column(String(64), nullable=False, index=True)
+    region = Column(String(16), nullable=False)
+
+    # Identity / correlation
+    tool_id = Column(String(128), index=True)
+    invocation_id = Column(PG_UUID(as_uuid=True))
+    artifact_id = Column(String(256), index=True)  # may be UUID or "artifact://..." URI
+
+    # Promoted from payload — useful Prometheus labels
+    version = Column(String(64))                       # tool / artifact version (e.g. "1.0.0")
+    artifact_type = Column(String(64), index=True)     # structured_json | pdf | ...
+    classification = Column(String(32), index=True)    # Internal | Confidential | ...
+    lineage_record_id = Column(String(128))
+
+    # Metrics
+    size_bytes = Column(BigInteger)                    # artifact / payload size
+    byte_count = Column(BigInteger)
+
+    # Outcome detail
+    error_code = Column(String(64))
+    error_message = Column(Text)
+
+    # Tail / event-specific fields (registration metadata, deprecation reason, kill switch state, etc.)
+    payload = Column(JSONB)
+
+    __table_args__ = (
+        Index("idx_tools_detail_tenant_time", "tenant_id", "event_time",
+              postgresql_ops={"event_time": "DESC"}),
+        Index("idx_tools_detail_tool", "tool_id", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("tool_id").isnot(None)),
+        Index("idx_tools_detail_artifact", "artifact_id", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("artifact_id").isnot(None)),
+        Index("idx_tools_detail_artifact_type", "artifact_type", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("artifact_type").isnot(None)),
+    )
+
+
+class MemoryEventDetail(Base):
+    """
+    Memory module event details (TimescaleDB hypertable, 120-day retention).
+    """
+
+    __tablename__ = "memory_event_details"
+    __mapper_args__ = {"eager_defaults": False}
+
+    event_time = Column(TIMESTAMP(timezone=True), nullable=False, primary_key=True)
+    event_id = Column(PG_UUID(as_uuid=True), primary_key=True)
+
+    tenant_id = Column(String(64), nullable=False, index=True)
+    region = Column(String(16), nullable=False)
+
+    # Memory-specific fields
+    operation = Column(String(64))        # search|retrieve|store|delete|...
+    memory_id = Column(PG_UUID(as_uuid=True), index=True)
+    query_text = Column(Text)
+    result_count = Column(Integer)
+
+    # Metrics
+    latency_ms = Column(Integer)
+    byte_count = Column(BigInteger)
+
+    # Outcome detail
+    error_code = Column(String(64))
+    error_message = Column(Text)
+
+    payload = Column(JSONB)
+
+    __table_args__ = (
+        Index("idx_memory_detail_tenant_time", "tenant_id", "event_time",
+              postgresql_ops={"event_time": "DESC"}),
+        Index("idx_memory_detail_memory_id", "memory_id", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("memory_id").isnot(None)),
+    )
+
+
+class CanvasEventDetail(Base):
+    """
+    Canvas module event details (TimescaleDB hypertable, 120-day retention).
+
+    Canvas events span: project lifecycle, member changes, and task assignments
+    inside a journey > phase > step > task hierarchy.  Common fields across
+    these are promoted to typed columns; everything else stays in `payload`.
+    """
+
+    __tablename__ = "canvas_event_details"
+    __mapper_args__ = {"eager_defaults": False}
+
+    event_time = Column(TIMESTAMP(timezone=True), nullable=False, primary_key=True)
+    event_id = Column(PG_UUID(as_uuid=True), primary_key=True)
+
+    tenant_id = Column(String(64), nullable=False, index=True)
+    region = Column(String(16), nullable=False)
+
+    # Project context (in EVERY canvas event)
+    project_id = Column(PG_UUID(as_uuid=True), index=True)
+    project_name = Column(String(256))
+    owner_user_id = Column(PG_UUID(as_uuid=True), index=True)
+    actor_name = Column(String(256))
+
+    # Member / task target user
+    # (added/removed for member events, assigned/unassigned for task events)
+    target_user_id = Column(PG_UUID(as_uuid=True), index=True)
+    target_user_name = Column(String(256))
+
+    # Task hierarchy (only set for canvas.task.* events)
+    journey_id = Column(PG_UUID(as_uuid=True), index=True)
+    phase_id = Column(String(64))
+    phase_name = Column(String(128))
+    canvas_step_id = Column(PG_UUID(as_uuid=True), index=True)   # not envelope step_id
+    canvas_step_name = Column(String(256))
+    task_id = Column(PG_UUID(as_uuid=True), index=True)
+    task_status = Column(String(32), index=True)                  # Prometheus label
+    task_type = Column(String(64), index=True)                    # Prometheus label
+    chat_id = Column(String(64))
+
+    # Outcome / metric tail
+    byte_count = Column(BigInteger)
+    error_code = Column(String(64))
+    error_message = Column(Text)
+
+    # Tail / event-specific fields (e.g. all_member_user_ids array)
+    payload = Column(JSONB)
+
+    __table_args__ = (
+        Index("idx_canvas_detail_tenant_time", "tenant_id", "event_time",
+              postgresql_ops={"event_time": "DESC"}),
+        Index("idx_canvas_detail_project", "project_id", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("project_id").isnot(None)),
+        Index("idx_canvas_detail_task", "task_id", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("task_id").isnot(None)),
+        Index("idx_canvas_detail_journey", "journey_id", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("journey_id").isnot(None)),
+    )
+
+
+class HubEventDetail(Base):
+    """
+    Hub module event details (TimescaleDB hypertable, 120-day retention).
+    """
+
+    __tablename__ = "hub_event_details"
+    __mapper_args__ = {"eager_defaults": False}
+
+    event_time = Column(TIMESTAMP(timezone=True), nullable=False, primary_key=True)
+    event_id = Column(PG_UUID(as_uuid=True), primary_key=True)
+
+    tenant_id = Column(String(64), nullable=False, index=True)
+    region = Column(String(16), nullable=False)
+
+    # Hub-specific fields
+    workflow_id = Column(PG_UUID(as_uuid=True), index=True)
+    model_name = Column(String(128))
+
+    # Token usage
+    input_tokens = Column(Integer)
+    output_tokens = Column(Integer)
+    total_tokens = Column(Integer)
+
+    # Metrics
+    byte_count = Column(BigInteger)
+
+    # Outcome detail
+    error_code = Column(String(64))
+    error_message = Column(Text)
+
+    payload = Column(JSONB)
+
+    __table_args__ = (
+        Index("idx_hub_detail_tenant_time", "tenant_id", "event_time",
+              postgresql_ops={"event_time": "DESC"}),
+        Index("idx_hub_detail_workflow", "workflow_id", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("workflow_id").isnot(None)),
+    )
+
+
+class ConnectorsEventDetail(Base):
+    """
+    Connectors module event details (TimescaleDB hypertable, 120-day retention).
+    """
+
+    __tablename__ = "connectors_event_details"
+    __mapper_args__ = {"eager_defaults": False}
+
+    event_time = Column(TIMESTAMP(timezone=True), nullable=False, primary_key=True)
+    event_id = Column(PG_UUID(as_uuid=True), primary_key=True)
+
+    tenant_id = Column(String(64), nullable=False, index=True)
+    region = Column(String(16), nullable=False)
+
+    # Connectors-specific fields
+    connector_id = Column(String(128), index=True)
+    operation = Column(String(64))        # sync|auth|query|ingest|...
+    auth_method = Column(String(64))
+
+    # Metrics
+    byte_count = Column(BigInteger)
+
+    # Outcome detail
+    error_code = Column(String(64))
+    error_message = Column(Text)
+
+    payload = Column(JSONB)
+
+    __table_args__ = (
+        Index("idx_connectors_detail_tenant_time", "tenant_id", "event_time",
+              postgresql_ops={"event_time": "DESC"}),
+        Index("idx_connectors_detail_connector", "connector_id", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("connector_id").isnot(None)),
+    )
+
+
+class MarketplaceEventDetail(Base):
+    """
+    Marketplace module event details (TimescaleDB hypertable, 120-day retention).
+    """
+
+    __tablename__ = "marketplace_event_details"
+    __mapper_args__ = {"eager_defaults": False}
+
+    event_time = Column(TIMESTAMP(timezone=True), nullable=False, primary_key=True)
+    event_id = Column(PG_UUID(as_uuid=True), primary_key=True)
+
+    tenant_id = Column(String(64), nullable=False, index=True)
+    region = Column(String(16), nullable=False)
+
+    # Marketplace-specific fields
+    asset_id = Column(PG_UUID(as_uuid=True), index=True)
+    operation = Column(String(64))        # install|uninstall|list|view|publish|...
+    version = Column(String(64))
+
+    # Metrics
+    byte_count = Column(BigInteger)
+
+    # Outcome detail
+    error_code = Column(String(64))
+    error_message = Column(Text)
+
+    payload = Column(JSONB)
+
+    __table_args__ = (
+        Index("idx_marketplace_detail_tenant_time", "tenant_id", "event_time",
+              postgresql_ops={"event_time": "DESC"}),
+        Index("idx_marketplace_detail_asset", "asset_id", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("asset_id").isnot(None)),
+    )

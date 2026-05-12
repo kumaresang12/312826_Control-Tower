@@ -2,11 +2,15 @@
 Database connection and session management
 """
 
+import logging
 from collections.abc import AsyncGenerator
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy import text
 from reinvention_ai_control_tower.config import settings
+
+logger = logging.getLogger(__name__)
 
 # Create async engine
 # Note: For TimescaleDB, use asyncpg driver
@@ -64,32 +68,115 @@ async def get_db(tenant_id: str = None, region: str = None) -> AsyncGenerator[As
 
 
 async def init_db():
-    """Initialize database connection, create tables, and setup TimescaleDB"""
+    """
+    Initialize database: create tables and register TimescaleDB hypertables.
+
+    Each step runs in its own transaction so a single DDL failure does not
+    cascade-abort the rest (PostgreSQL aborts the whole txn on any error).
+    All errors are logged so problems surface in container logs.
+    """
     from reinvention_ai_control_tower.db_operations.models import Base
-    
+
+    # ── Step 1: create base tables (idempotent) ────────────────────────────
+    declared = sorted(Base.metadata.tables.keys())
+    logger.info(
+        "Declared %d tables in Base.metadata: %s", len(declared), declared
+    )
+
+    # SQLAlchemy's create_all() does check-then-create, which is NOT atomic.
+    # Eight containers (api + 6 consumers + scheduler) call init_db() at the
+    # same time → races on pg_type / pg_class unique indexes. The race only
+    # ever produces UniqueViolation on system catalog rows AFTER another
+    # container already created the table, so swallowing it leaves the DB
+    # in the right state. Real errors (connection, syntax, permissions)
+    # surface on the *next* DDL step or on the first actual write.
     async with engine.begin() as conn:
-        # 1. Create tables
         try:
             await conn.run_sync(Base.metadata.create_all)
-        except Exception:
-            # Handle race conditions where multiple services try to create tables
-            pass
-        
-        # 2. Enable TimescaleDB extension
+            logger.info("Base.metadata.create_all completed")
+        except IntegrityError as exc:
+            logger.warning(
+                "create_all hit concurrent-create race (another container "
+                "won); continuing: %s",
+                exc.orig if hasattr(exc, "orig") else exc,
+            )
+        except Exception as exc:
+            logger.error("create_all failed: %s", exc, exc_info=True)
+            raise
+
+    # ── Step 2: enable TimescaleDB extension ───────────────────────────────
+    async with engine.begin() as conn:
         try:
-            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE"))
-        except Exception:
-            # Swallow extension errors (might already exist or user lacks permission)
-            pass
-            
-        # 3. Setup hypertables
-        try:
-            await conn.execute(text("""
-                SELECT create_hypertable('normalized_events', 'event_time', if_not_exists => TRUE);
-            """))
-        except Exception:
-            # Swallow hypertable errors (might not be a TimescaleDB instance)
-            pass
+            await conn.execute(
+                text("CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE")
+            )
+            logger.info("TimescaleDB extension ensured")
+        except Exception as exc:
+            logger.warning("TimescaleDB extension setup failed: %s", exc)
+
+    # ── Step 3: register hypertables (separate txn each, no cascading abort)
+    _HYPERTABLES: list[tuple[str, int]] = [
+        ("normalized_events",          180),
+        ("event_fact",                 180),
+        ("tools_event_details",        120),
+        ("memory_event_details",       120),
+        ("canvas_event_details",       120),
+        ("hub_event_details",          120),
+        ("connectors_event_details",   120),
+        ("marketplace_event_details",  120),
+    ]
+
+    for table, retention_days in _HYPERTABLES:
+        # Hypertable conversion
+        async with engine.begin() as conn:
+            try:
+                await conn.execute(
+                    text(
+                        f"SELECT create_hypertable("
+                        f"  '{table}', 'event_time', if_not_exists => TRUE);"
+                    )
+                )
+                logger.info("Hypertable ensured: %s", table)
+            except Exception as exc:
+                logger.warning("create_hypertable(%s) failed: %s", table, exc)
+
+        # Compression policy
+        compress_after = "24 hours" if retention_days == 180 else "48 hours"
+        async with engine.begin() as conn:
+            try:
+                await conn.execute(
+                    text(
+                        f"ALTER TABLE {table} SET ("
+                        f"  timescaledb.compress, "
+                        f"  timescaledb.compress_segmentby = 'tenant_id');"
+                    )
+                )
+                await conn.execute(
+                    text(
+                        f"SELECT add_compression_policy("
+                        f"  '{table}', INTERVAL '{compress_after}', "
+                        f"  if_not_exists => TRUE);"
+                    )
+                )
+                logger.debug("Compression policy ensured: %s", table)
+            except Exception as exc:
+                logger.warning("compression(%s) failed: %s", table, exc)
+
+        # Retention policy
+        async with engine.begin() as conn:
+            try:
+                await conn.execute(
+                    text(
+                        f"SELECT add_retention_policy("
+                        f"  '{table}', INTERVAL '{retention_days} days', "
+                        f"  if_not_exists => TRUE);"
+                    )
+                )
+                logger.debug("Retention policy ensured: %s", table)
+            except Exception as exc:
+                logger.warning("retention(%s) failed: %s", table, exc)
+
+    logger.info("init_db: finished")
 
 
 

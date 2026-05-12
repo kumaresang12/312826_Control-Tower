@@ -1,0 +1,101 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Tools Event Schema",
+  "description": "Validates module-specific structure for tools.* events",
+  "type": "object",
+  "required": ["event_type", "tenant_id", "region", "trace_id"],
+  "properties": {
+    "event_type": {
+      "type": "string",
+      "pattern": "^tools\\."
+    },
+    "sub_topic": { "type": ["string", "null"] },
+    "description": { "type": ["string", "null"] },
+    "severity": {
+      "type": ["string", "null"],
+      "enum": ["info", "warning", "error", "critical", null]
+    },
+    "tenant_id": { "type": "string", "minLength": 1 },
+    "region": { "type": "string", "minLength": 1 },
+    "trace_id": { "type": "string", "minLength": 1 },
+    "tool_id": { "type": ["string", "null"] },
+    "artifact_id": { "type": ["string", "null"] },
+    "invocation_id": { "type": ["string", "null"] },
+    "status": { "type": ["string", "null"] },
+    "latency_ms": { "type": ["integer", "null"], "minimum": 0 },
+    "payload": {
+      "type": ["object", "null"],
+      "properties": {
+        "tool_id": { "type": ["string", "null"] },
+        "invocation_id": { "type": ["string", "null"] },
+        "artifact_id": { "type": ["string", "null"] },
+        "artifact_type": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "parent_version": { "type": ["string", "null"] },
+        "classification": { "type": ["string", "null"] },
+        "lineage_record_id": { "type": ["string", "null"] },
+        "tags": {
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        },
+        "metadata": { "type": ["object", "null"] },
+        "policy_annotations": { "type": ["object", "null"] },
+
+        "registration_type": { "type": ["string", "null"] },
+        "registered_by": { "type": ["string", "null"] },
+        "schema_uri": { "type": ["string", "null"] },
+
+        "deprecation_reason": { "type": ["string", "null"] },
+        "retirement_reason": { "type": ["string", "null"] },
+        "replacement_version": { "type": ["string", "null"] },
+        "support_ends_at": { "type": ["string", "null"] },
+        "deprecated_at": { "type": ["string", "null"] },
+        "retired_at": { "type": ["string", "null"] },
+
+        "kill_switch_enabled": { "type": ["boolean", "null"] },
+        "reason": { "type": ["string", "null"] },
+        "expires_at": { "type": ["string", "null"] },
+        "enabled_at": { "type": ["string", "null"] },
+
+        "deleted_by": { "type": ["string", "null"] },
+        "deletion_reason": { "type": ["string", "null"] },
+        "deleted_at": { "type": ["string", "null"] },
+
+        "size_bytes": { "type": ["integer", "null"], "minimum": 0 },
+        "byte_count": { "type": ["integer", "null"], "minimum": 0 },
+        "latency_ms": { "type": ["integer", "null"], "minimum": 0 },
+
+        "error_code": { "type": ["string", "null"] },
+        "error_message": { "type": ["string", "null"] }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "event_type": { "pattern": "^tools\\.tool\\." } }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["tool_id"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "event_type": { "pattern": "^tools\\.artifact\\." } }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["artifact_type", "version"]
+          }
+        }
+      }
+    }
+  ]
+}

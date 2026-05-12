@@ -1,0 +1,143 @@
+"""
+Payload schemas for all tools module events.
+
+Covers Backend and MCP Server sources from the Canvas sheet of
+Module Event Emission to CT.xlsx.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Optional
+
+from .base import BasePayload
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Tool Lifecycle
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ToolMetadata(BasePayload):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    domain: Optional[str] = None
+
+
+class ToolPolicyAnnotations(BasePayload):
+    allowed_classifications: list[str] = []
+    required_redaction: Optional[bool] = None
+
+
+class ToolsToolRegistered(BasePayload):
+    """tools.tool.registered"""
+    version: str
+    registration_type: str
+    registered_by: str
+    schema_uri: Optional[str] = None
+    metadata: Optional[ToolMetadata] = None
+    policy_annotations: Optional[ToolPolicyAnnotations] = None
+
+
+class ToolsToolDeprecated(BasePayload):
+    """tools.tool.deprecated"""
+    version: str
+    deprecation_reason: str
+    replacement_version: Optional[str] = None
+    support_ends_at: Optional[datetime] = None
+    deprecated_at: datetime
+
+
+class ToolsToolRetired(BasePayload):
+    """tools.tool.retired"""
+    version: str
+    retirement_reason: str
+    replacement_version: Optional[str] = None
+    retired_at: datetime
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Kill Switch
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ToolsTenantKillSwitchUpdated(BasePayload):
+    """tools.tenant.kill_switch_updated — tool_id IS NULL for this event"""
+    kill_switch_enabled: bool
+    reason: str
+    expires_at: Optional[datetime] = None
+    enabled_at: datetime
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Tool Invocation (Backend)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ToolsToolInvokedBackend(BasePayload):
+    """tools.tool.invoked — Backend source"""
+    version: str
+    classification: Optional[str] = None
+    artifact_type: Optional[str] = None
+
+
+class ToolsToolFailedBackend(BasePayload):
+    """tools.tool.failed — Backend source"""
+    version: str
+    error_message: str
+
+
+class ToolsToolCompletedBackend(BasePayload):
+    """tools.tool.completed — Backend source"""
+    version: str
+    artifact_id: Optional[str] = None
+    latency_ms: int
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Tool Invocation (MCP Server)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ToolsToolInvokedMcp(BasePayload):
+    """tools.tool.invoked — MCP Server source"""
+    tool_id: str
+
+
+class ToolsToolFailedMcp(BasePayload):
+    """tools.tool.failed — MCP Server source"""
+    error_message: str
+
+
+class ToolsToolCompletedMcp(BasePayload):
+    """tools.tool.completed — MCP Server source"""
+    tool_id: str
+    latency_ms: int
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Artifact Lifecycle
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ToolsArtifactCreated(BasePayload):
+    """tools.artifact.created"""
+    artifact_type: str
+    version: str
+    classification: Optional[str] = None
+    tags: list[str] = []
+    size_bytes: Optional[int] = None
+    lineage_record_id: Optional[str] = None
+    tool_id: Optional[str] = None
+
+
+class ToolsArtifactVersioned(BasePayload):
+    """tools.artifact.versioned"""
+    artifact_type: str
+    version: str
+    parent_version: str
+    change_summary: Optional[str] = None
+    size_bytes: Optional[int] = None
+
+
+class ToolsArtifactDeleted(BasePayload):
+    """tools.artifact.deleted"""
+    artifact_type: str
+    version: str
+    deleted_by: str
+    deletion_reason: Optional[str] = None
+    deleted_at: datetime

@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Marketplace Event Schema",
+  "description": "Validates module-specific structure for marketplace.* events",
+  "type": "object",
+  "required": ["event_type", "tenant_id", "region", "trace_id"],
+  "properties": {
+    "event_type": {
+      "type": "string",
+      "pattern": "^marketplace\\."
+    },
+    "tenant_id": { "type": "string", "minLength": 1 },
+    "region": { "type": "string", "minLength": 1 },
+    "trace_id": { "type": "string", "minLength": 1 },
+    "payload": {
+      "type": ["object", "null"],
+      "properties": {
+        "asset_id": { "type": ["string", "null"] },
+        "operation": {
+          "type": ["string", "null"],
+          "enum": [
+            "install", "uninstall", "list", "view",
+            "publish", "unpublish", "review", "update",
+            null
+          ]
+        },
+        "version": { "type": ["string", "null"] },
+        "latency_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "byte_count": { "type": ["integer", "null"], "minimum": 0 },
+        "error_code": { "type": ["string", "null"] },
+        "error_message": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

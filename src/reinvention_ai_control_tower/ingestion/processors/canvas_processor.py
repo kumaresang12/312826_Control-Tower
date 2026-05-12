@@ -1,47 +1,42 @@
-from typing import Dict, Any
+"""
+Canvas Event Processor
+
+Maps every canvas.* event into:
+  fact_fields   → event_fact (envelope + sub_topic/description/severity)
+  detail_fields → canvas_event_details (project/member/task columns + tail payload)
+"""
+
+from typing import Any, Dict
+
 from reinvention_ai_control_tower.ingestion.processors.base_processor import BaseProcessor
+
 
 class CanvasProcessor(BaseProcessor):
     """Processes Canvas events"""
-    
-    async def normalize(
-        self,
-        event: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """
-        Normalize Canvas event to Ops Event Model.
-        """
-        normalized = self._extract_common_fields(event)
 
-        normalized["event_category"] = "canvas"
+    async def normalize(self, event: Dict[str, Any]) -> Dict[str, Any]:
+        payload = event.get("payload") or {}
 
-        payload = event.get("payload", {}) or {}
+        fact_fields = self._extract_fact_fields(event, "canvas")
 
-        # workflow_id and asset_id at root level (null for most canvas events)
-        normalized["workflow_id"] = event.get("workflow_id")
-        normalized["asset_id"] = event.get("asset_id")
+        # Resolve target_user_id / target_user_name from the various sub-topic
+        # specific keys.  The sub_topic in event_fact tells you which action
+        # this user was the target of (added/removed/assigned/unassigned).
+        target_user_id = (
+            payload.get("added_user_id")
+            or payload.get("removed_user_id")
+            or payload.get("assigned_user_id")
+            or payload.get("unassigned_user_id")
+        )
+        target_user_name = (
+            payload.get("added_user_name")
+            or payload.get("removed_user_name")
+            or payload.get("assigned_user_name")
+            or payload.get("unassigned_user_name")
+        )
 
-        # step_id: root is null for project events; task events carry it in payload
-        normalized["step_id"] = event.get("step_id") or payload.get("step_id")
-
-        # error_code and token_count are at root level — base processor does not extract these
-        normalized["error_code"] = event.get("error_code")
-        normalized["token_count"] = event.get("token_count")
-
-        # Metrics
-        normalized["latency_ms"] = event.get("latency_ms") or payload.get("latency_ms")
-        normalized["byte_count"] = payload.get("byte_count")
-        normalized["error_message"] = payload.get("error_message")
-
-        normalized["status"] = self._extract_status(event)
-
-        # Build payload_summary from actual canvas payload fields.
-        # Fields are event-type specific — missing ones resolve to None and are excluded.
-        # project events:   project_id, project_name, actor_name
-        # member events:    + added/removed user id & name
-        # task events:      + task_id, task_type, task_status, phase_name, step_name,
-        #                     assigned_user_id / unassigned_user_id
-        normalized["payload_summary"] = {
+        # Backward-compat summary consumed by NormalizedEventsDB.
+        payload_summary = {
             k: v
             for k, v in {
                 "project_id":           payload.get("project_id"),
@@ -63,5 +58,41 @@ class CanvasProcessor(BaseProcessor):
             if v is not None and v != ""
         }
 
-        return normalized
+        detail_fields = {
+            "event_time": fact_fields["event_time"],
+            "event_id": fact_fields["event_id"],
+            "tenant_id": fact_fields["tenant_id"],
+            "region": fact_fields["region"],
 
+            # Project context
+            "project_id": payload.get("project_id"),
+            "project_name": payload.get("project_name"),
+            "owner_user_id": payload.get("owner_user_id"),
+            "actor_name": payload.get("actor_name"),
+
+            # Member / task target user
+            "target_user_id": target_user_id,
+            "target_user_name": target_user_name,
+
+            # Task hierarchy (only set on canvas.task.* events)
+            "journey_id": payload.get("journey_id"),
+            "phase_id": payload.get("phase_id"),
+            "phase_name": payload.get("phase_name"),
+            "canvas_step_id": payload.get("step_id"),
+            "canvas_step_name": payload.get("step_name"),
+            "task_id": payload.get("task_id"),
+            "task_status": payload.get("task_status"),
+            "task_type": payload.get("task_type"),
+            "chat_id": payload.get("chat_id"),
+
+            # Outcome / metrics tail
+            "byte_count": payload.get("byte_count"),
+            "error_code": fact_fields.get("error_code"),
+            "error_message": payload.get("error_message"),
+
+            # Tail payload — full payload kept for fields not promoted
+            "payload": payload or None,
+            "payload_summary": payload_summary,
+        }
+
+        return {"fact_fields": fact_fields, "detail_fields": detail_fields}

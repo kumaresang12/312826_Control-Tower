@@ -31,11 +31,19 @@ from reinvention_ai_control_tower.data_models.telemetry import (
     TraceTimelineResponse,
     SQLPromptRequest,
 )
+from reinvention_ai_control_tower.db_operations.event_fact_db import EventFactDB
+from reinvention_ai_control_tower.db_operations.module_detail_db import ModuleDetailDB
 from reinvention_ai_control_tower.db_operations.normalized_events_db import (
     NormalizedEventsDB,
 )
+from reinvention_ai_control_tower.ingestion.consumer import (
+    _build_normalized_event_data,
+)
 from reinvention_ai_control_tower.ingestion.event_validator import (
     EventValidator,
+)
+from reinvention_ai_control_tower.ingestion.module_schema_validator import (
+    ModuleSchemaValidator,
 )
 from reinvention_ai_control_tower.ingestion.normalizers.event_normalizer import (
     EventNormalizer,
@@ -127,8 +135,11 @@ async def ingest_events(
         tenant_id = current_user.get("tenant_id")
         events = request.get("events", [])
         validator = EventValidator()
+        module_schema_validator = ModuleSchemaValidator()
         normalizer = EventNormalizer()
         normalized_db_store = NormalizedEventsDB()
+        event_fact_db = EventFactDB()
+        module_detail_db = ModuleDetailDB()
 
         accepted = 0
         rejected = 0
@@ -137,10 +148,25 @@ async def ingest_events(
         for idx, raw_event in enumerate(events):
             try:
                 validated_event = await validator.validate(raw_event)
-                normalized_event = await normalizer.normalize(
-                    validated_event
+
+                # Stage 2: module schema validation
+                event_type = validated_event.get("event_type", "")
+                module_name = event_type.split(".")[0] if "." in event_type else ""
+                module_schema_validator.validate(validated_event, module_name)
+
+                normalized = await normalizer.normalize(validated_event)
+                fact_fields = normalized["fact_fields"]
+                detail_fields = normalized["detail_fields"]
+
+                # Persist: event_fact + {module}_event_details + legacy normalized_events
+                await event_fact_db.store(db, fact_fields)
+                await module_detail_db.store(
+                    db, fact_fields.get("module_name", ""), detail_fields
                 )
-                await normalized_db_store.store_event(db, normalized_event)
+                legacy_data = _build_normalized_event_data(
+                    fact_fields, detail_fields
+                )
+                await normalized_db_store.store_event(db, legacy_data)
                 accepted += 1
             except Exception as e:
                 rejected += 1

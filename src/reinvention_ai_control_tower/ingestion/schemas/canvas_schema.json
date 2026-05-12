@@ -1,0 +1,87 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Canvas Event Schema",
+  "description": "Validates module-specific structure for canvas.* events",
+  "type": "object",
+  "required": ["event_type", "tenant_id", "region", "trace_id"],
+  "properties": {
+    "event_type": {
+      "type": "string",
+      "pattern": "^canvas\\."
+    },
+    "sub_topic": { "type": ["string", "null"] },
+    "description": { "type": ["string", "null"] },
+    "severity": {
+      "type": ["string", "null"],
+      "enum": ["info", "warning", "error", "critical", null]
+    },
+    "tenant_id": { "type": "string", "minLength": 1 },
+    "region": { "type": "string", "minLength": 1 },
+    "trace_id": { "type": "string", "minLength": 1 },
+    "user_id": { "type": ["string", "null"] },
+    "actor_type": { "type": ["string", "null"] },
+    "payload": {
+      "type": ["object", "null"],
+      "properties": {
+        "project_id": { "type": ["string", "null"] },
+        "project_name": { "type": ["string", "null"] },
+        "owner_user_id": { "type": ["string", "null"] },
+        "actor_id": { "type": ["string", "null"] },
+        "actor_name": { "type": ["string", "null"] },
+        "all_member_user_ids": {
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        },
+
+        "added_user_id": { "type": ["string", "null"] },
+        "added_user_name": { "type": ["string", "null"] },
+        "removed_user_id": { "type": ["string", "null"] },
+        "removed_user_name": { "type": ["string", "null"] },
+        "assigned_user_id": { "type": ["string", "null"] },
+        "unassigned_user_id": { "type": ["string", "null"] },
+
+        "journey_id": { "type": ["string", "null"] },
+        "phase_id": { "type": ["string", "null"] },
+        "phase_name": { "type": ["string", "null"] },
+        "step_id": { "type": ["string", "null"] },
+        "step_name": { "type": ["string", "null"] },
+        "task_id": { "type": ["string", "null"] },
+        "task_status": { "type": ["string", "null"] },
+        "task_type": { "type": ["string", "null"] },
+        "chat_id": { "type": ["string", "null"] },
+
+        "byte_count": { "type": ["integer", "null"], "minimum": 0 },
+        "error_code": { "type": ["string", "null"] },
+        "error_message": { "type": ["string", "null"] }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "event_type": { "pattern": "^canvas\\.project\\." } }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["project_id"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "event_type": { "pattern": "^canvas\\.task\\." } }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": ["project_id", "task_id"]
+          }
+        }
+      }
+    }
+  ]
+}

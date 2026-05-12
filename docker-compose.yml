@@ -44,7 +44,11 @@ services:
       bash -c "
         kafka-topics --bootstrap-server control-tower-kafka:9092 --create --if-not-exists --topic controltower.evidence.export.requests --partitions 2 --replication-factor 1 &&
         kafka-topics --bootstrap-server control-tower-kafka:9092 --create --if-not-exists --topic controltower.evidence.export.status --partitions 2 --replication-factor 1 &&
-        echo 'Kafka topics created successfully.'
+        for m in hub tools canvas connectors memory marketplace; do
+          kafka-topics --bootstrap-server control-tower-kafka:9092 --create --if-not-exists --topic $$m --partitions 1 --replication-factor 1 ;
+          kafka-topics --bootstrap-server control-tower-kafka:9092 --create --if-not-exists --topic $$m.dlq --partitions 1 --replication-factor 1 ;
+        done &&
+        echo 'Kafka topics created successfully (incl. per-module DLQs).'
       "
 
   redis:
@@ -166,6 +170,28 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════
   # Control Tower Product Services (Main API + Specialized Consumers)
   # ═══════════════════════════════════════════════════════════════════════════
+
+  # One-shot DB bootstrap: ensures litellm_db exists on every boot. Idempotent —
+  # creates the database only if it isn't already there. Lets LiteLLM run in its
+  # own DB so its Prisma migrate step can't drop Control Tower tables.
+  init-db:
+    image: postgres:14-alpine
+    container_name: control-tower-init-db
+    environment:
+      PGPASSWORD: pass
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        psql -h control-tower-timescaledb -U user -d control_tower_db -tc \
+          "SELECT 1 FROM pg_database WHERE datname='litellm_db'" \
+          | grep -q 1 \
+          || psql -h control-tower-timescaledb -U user -d control_tower_db \
+              -c "CREATE DATABASE litellm_db OWNER \"user\""
+    restart: "no"
+
   litellm:
     image: ghcr.io/berriai/litellm:main-latest
     container_name: control-tower-litellm
@@ -175,11 +201,15 @@ services:
       # Only 2 required for UI-based model management
       - LITELLM_MASTER_KEY=admin
       - STORE_MODEL_IN_DB=True
-      - DATABASE_URL=postgresql://user:pass@control-tower-timescaledb:5432/control_tower_db
+      # Isolate LiteLLM in its own database — its Prisma migrate step drops
+      # any table not in its schema, which used to wipe Control Tower tables.
+      - DATABASE_URL=postgresql://user:pass@control-tower-timescaledb:5432/litellm_db
     command: ["--port", "4000"]
     depends_on:
       timescaledb:
         condition: service_healthy
+      init-db:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   # 1. Main API Service

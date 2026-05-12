@@ -47,8 +47,20 @@ class MemoryProcessor(BaseProcessor):
                 "transaction_id":   payload.get("transaction_id"),
                 "version":          payload.get("version"),
                 "error_message":    payload.get("error_message"),
+                "llm_model":        payload.get("llm_model"),
+                "embedding_model":  payload.get("embedding_model"),
+                "purpose":          payload.get("purpose"),
+                "total_tokens":     payload.get("total_tokens"),
+                "prompt_tokens":    payload.get("prompt_tokens"),
+                "completion_tokens": payload.get("completion_tokens"),
             }.items()
             if v is not None and v != ""
         }
+
+        # If this is a token usage event, attach cost_usd to payload_summary.
+        # token_count may not be set yet for memory events when total_tokens is the source.
+        if normalized.get("token_count") is None:
+            normalized["token_count"] = payload.get("total_tokens")
+        self._enrich_with_token_cost(event, normalized)
 
         return normalized

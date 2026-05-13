@@ -9,12 +9,16 @@ import asyncio
 import json
 import logging
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
 from datetime import datetime, timezone
 
 from confluent_kafka import Consumer, KafkaError
+from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import (
+    ExportLogsServiceRequest,
+)
 
 from reinvention_ai_control_tower.anomaly import get_engine
 from reinvention_ai_control_tower.config import settings
@@ -51,6 +55,9 @@ class PendingBatchItem:
     normalized_event: dict[str, Any]
     anomaly_data: list[dict[str, Any]]
     kafka_msg: Any  # confluent_kafka.Message
+
+
+OTEL_LOGS_TOPIC = "otel-logs"
 
 
 class EventConsumer:
@@ -145,7 +152,14 @@ class EventConsumer:
 
                 value = msg.value()
                 if value is not None:
-                    await self._process_message(value, msg)
+                    # otel-logs topic carries OTLP/protobuf batches (one
+                    # Kafka msg → N inner log records). Unwrap each record's
+                    # body (JSON) and feed it through the normal pipeline.
+                    if msg.topic() == OTEL_LOGS_TOPIC:
+                        for inner in self._unwrap_otel_logs(value):
+                            await self._process_message(inner, msg)
+                    else:
+                        await self._process_message(value, msg)
                     # Kafka offset is committed by committer
                     # after batch is persisted
 
@@ -190,6 +204,44 @@ class EventConsumer:
     #     except asyncio.CancelledError:
     #         logger.debug("Resubscribe loop cancelled")
     #         raise
+
+    def _unwrap_otel_logs(self, raw: bytes) -> Iterator[bytes]:
+        """
+        Decode an OTLP/protobuf log batch and yield each inner log body as
+        JSON-encoded bytes, suitable for the existing _process_message path.
+
+        The OTel collector's kafka exporter (encoding=otlp_proto) writes one
+        ExportLogsServiceRequest per Kafka message; that envelope can carry
+        many log records. Each record's body must be a JSON event matching
+        the EventValidator schema.
+
+        OTel trace_id from the record is merged into the event payload if the
+        producer did not already provide one — this is how end-to-end stitching
+        works when events originate via logger.info().
+        """
+        try:
+            req = ExportLogsServiceRequest()
+            req.ParseFromString(raw)
+        except Exception as e:
+            logger.warning(f"Failed to decode OTLP-protobuf message: {e}")
+            return
+
+        for rl in req.resource_logs:
+            for sl in rl.scope_logs:
+                for rec in sl.log_records:
+                    body_str = rec.body.string_value
+                    if not body_str:
+                        continue
+                    try:
+                        event = json.loads(body_str)
+                    except (json.JSONDecodeError, TypeError) as e:
+                        logger.debug(
+                            f"Skipping non-JSON OTel log body: {e}"
+                        )
+                        continue
+                    if rec.trace_id and not event.get("trace_id"):
+                        event["trace_id"] = rec.trace_id.hex()
+                    yield json.dumps(event).encode("utf-8")
 
     async def _process_message(self, message: bytes, kafka_msg: Any):
         """

@@ -402,3 +402,71 @@ spec:
   selector: { app: marketplace-consumer }
   ports:
     - { name: http, port: 8005, targetPort: 8005, protocol: TCP }
+---
+# ─────────────────────────────── OTEL-LOGS ──────────────────────────────────
+# PoC: events forwarded by otel-collector → kafka topic "otel-logs"
+# Messages on this topic are OTLP/protobuf-encoded; consumer unwraps them.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-logs-consumer
+  namespace: control-tower
+  labels: { app: otel-logs-consumer, component: control-tower, role: consumer }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: otel-logs-consumer }
+  template:
+    metadata:
+      labels: { app: otel-logs-consumer, component: control-tower, role: consumer }
+    spec:
+      containers:
+        - name: otel-logs-consumer
+          image: reinvention-ai/control-tower-api:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8005
+          envFrom:
+            - configMapRef: { name: control-tower-config }
+          env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
+            - name: KAFKA_TOPICS
+              value: "otel-logs"
+            - name: KAFKA_CONSUMER_GROUP
+              value: "ct-otel-logs-group"
+            - name: DOMAIN
+              value: "otel-logs"
+            - name: OTEL_SERVICE_NAME
+              value: "control-tower-otel-logs-consumer"
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: { name: control-tower-secrets, key: AWS_ACCESS_KEY_ID }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: control-tower-secrets, key: AWS_SECRET_ACCESS_KEY }
+          livenessProbe:
+            httpGet: { path: /health, port: 8005 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 5
+          readinessProbe:
+            httpGet: { path: /health, port: 8005 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 5
+          resources:
+            requests: { memory: "256Mi", cpu: "100m" }
+            limits:   { memory: "512Mi", cpu: "300m" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-logs-consumer
+  namespace: control-tower
+  labels: { app: otel-logs-consumer, component: control-tower }
+spec:
+  type: ClusterIP
+  selector: { app: otel-logs-consumer }
+  ports:
+    - { name: http, port: 8005, targetPort: 8005, protocol: TCP }

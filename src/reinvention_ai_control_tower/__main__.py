@@ -1,11 +1,14 @@
 """Control Tower Service Entry Point."""
 
 import asyncio
+import json
 import logging
+import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Body, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from prometheus_client import make_asgi_app
@@ -182,6 +185,34 @@ async def health_consumer() -> dict:
         "status": "healthy" if consumer.running else "unhealthy",
         "consumer_status": consumer.running,
     }
+
+
+@app.post("/test-otel-log")
+async def test_otel_log(payload: dict = Body(default={})) -> dict:
+    """
+    PoC: emit a log mirroring the EventValidator envelope so the OTel logs
+    pipeline (auto-instr → collector → Kafka 'otel-logs') ends in the
+    otel-logs-consumer. trace_id is left empty here — auto-instrumentation
+    stamps it from the active span and _unwrap_otel_logs merges it back
+    into the event before validation.
+    """
+    event = {
+        "event_id": str(uuid.uuid4()),
+        "event_type": payload.get("event_type", "controltower.test.fired"),
+        "event_category": payload.get("event_category", "controltower"),
+        "event_time": datetime.now(timezone.utc)
+        .isoformat()
+        .replace("+00:00", "Z"),
+        "schema_version": "1.0.0",
+        "tenant_id": payload.get("tenant_id", "demo-tenant"),
+        "region": payload.get("region", "us-east-1"),
+        "trace_id": "",
+        "run_id": str(uuid.uuid4()),
+        "user_id": payload.get("user_id", "demo-user"),
+        **payload,
+    }
+    logger.info(json.dumps(event))
+    return {"status": "logged", "event_id": event["event_id"]}
 
 
 if __name__ == "__main__":

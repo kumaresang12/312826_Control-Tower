@@ -26,6 +26,7 @@ spec:
               /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic connectors --partitions 1 --replication-factor 1
               /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic memory --partitions 1 --replication-factor 1
               /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic marketplace --partitions 1 --replication-factor 1
+              /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic otel-logs --partitions 3 --replication-factor 1
 
               echo "All Kafka topics created successfully."
           resources:

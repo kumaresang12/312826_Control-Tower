@@ -60,12 +60,27 @@ exporters:
     resource_to_telemetry_conversion:
       enabled: true
 
-  # Optional: Export to Kafka for long-term storage
-  # kafka:
-  #   brokers:
-  #     - kafka:29092
-  #   topic: otel-telemetry
-  #   encoding: otlp_proto
+  # Export logs to Kafka (PoC: downstream consumer reads OTLP protobuf bytes).
+  # Newer collector versions require per-signal topic/encoding under `logs:`.
+  kafka/logs:
+    brokers:
+      - control-tower-kafka:9092
+    logs:
+      topic: otel-logs
+      encoding: otlp_proto
+    producer:
+      max_message_bytes: 1000000
+      required_acks: 1
+      compression: snappy
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 120s
+    sending_queue:
+      enabled: true
+      num_consumers: 2
+      queue_size: 1000
 
 extensions:
   health_check:
@@ -92,7 +107,7 @@ service:
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch, resource]
-      exporters: [otlp_http/loki]
+      exporters: [otlp_http/loki, kafka/logs]
 
   telemetry:
     logs:

@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     Column,
+    Numeric,
     String,
     Integer,
     BigInteger,
@@ -457,6 +458,9 @@ class ToolsEventDetail(Base):
     tenant_id = Column(String(64), nullable=False, index=True)
     region = Column(String(16), nullable=False)
 
+    # Event type (promoted from event_fact for self-contained detail queries)
+    event_type = Column(String(128), index=True)
+
     # Identity / correlation
     tool_id = Column(String(128), index=True)
     invocation_id = Column(PG_UUID(as_uuid=True))
@@ -508,6 +512,8 @@ class MemoryEventDetail(Base):
     tenant_id = Column(String(64), nullable=False, index=True)
     region = Column(String(16), nullable=False)
 
+    event_type = Column(String(128), index=True)
+
     # Memory-specific fields
     operation = Column(String(64))        # search|retrieve|store|delete|...
     memory_id = Column(PG_UUID(as_uuid=True), index=True)
@@ -550,6 +556,8 @@ class CanvasEventDetail(Base):
 
     tenant_id = Column(String(64), nullable=False, index=True)
     region = Column(String(16), nullable=False)
+
+    event_type = Column(String(128), index=True)
 
     # Project context (in EVERY canvas event)
     project_id = Column(PG_UUID(as_uuid=True), index=True)
@@ -610,6 +618,8 @@ class HubEventDetail(Base):
     tenant_id = Column(String(64), nullable=False, index=True)
     region = Column(String(16), nullable=False)
 
+    event_type = Column(String(128), index=True)
+
     # Hub-specific fields
     workflow_id = Column(PG_UUID(as_uuid=True), index=True)
     model_name = Column(String(128))
@@ -651,6 +661,8 @@ class ConnectorsEventDetail(Base):
     tenant_id = Column(String(64), nullable=False, index=True)
     region = Column(String(16), nullable=False)
 
+    event_type = Column(String(128), index=True)
+
     # Connectors-specific fields
     connector_id = Column(String(128), index=True)
     operation = Column(String(64))        # sync|auth|query|ingest|...
@@ -688,6 +700,8 @@ class MarketplaceEventDetail(Base):
     tenant_id = Column(String(64), nullable=False, index=True)
     region = Column(String(16), nullable=False)
 
+    event_type = Column(String(128), index=True)
+
     # Marketplace-specific fields
     asset_id = Column(PG_UUID(as_uuid=True), index=True)
     operation = Column(String(64))        # install|uninstall|list|view|publish|...
@@ -708,4 +722,64 @@ class MarketplaceEventDetail(Base):
         Index("idx_marketplace_detail_asset", "asset_id", "event_time",
               postgresql_ops={"event_time": "DESC"},
               postgresql_where=Column("asset_id").isnot(None)),
+    )
+
+
+class LlmUsageDetail(Base):
+    """
+    Cross-cutting LLM usage table (TimescaleDB hypertable, 180-day retention).
+
+    Captures every token-usage event regardless of originating module:
+      - memory.llm.answer.token_usage
+      - memory.llm.rerank.token_usage
+      - memory.llm.embedding.token_usage
+      - memory.arc.*.token_usage
+      - memory.method_one.sa.token_usage
+      - tools.llm.usage.recorded
+      - llm.usage.recorded
+
+    total_cost_usd is always populated: either forwarded from the event
+    or computed from total_tokens × per-model rate when cost is missing/NA/0.
+    """
+
+    __tablename__ = "llm_usage"
+    __mapper_args__ = {"eager_defaults": False}
+
+    event_time = Column(TIMESTAMP(timezone=True), nullable=False, primary_key=True)
+    event_id = Column(PG_UUID(as_uuid=True), primary_key=True)
+
+    tenant_id = Column(String(64), nullable=False, index=True)
+    region = Column(String(16), nullable=False)
+
+    # Which event produced this row
+    event_type = Column(String(128), nullable=False, index=True)
+
+    # Model identification
+    model_name = Column(String(128), index=True)
+    provider = Column(String(64))
+
+    # Token counts
+    input_tokens = Column(Integer)
+    output_tokens = Column(Integer)
+    total_tokens = Column(Integer)
+
+    # Cost — computed from token counts × per-model rate if not provided
+    total_cost_usd = Column(Numeric(precision=18, scale=8))
+
+    # Linkage
+    module_name = Column(String(32), index=True)
+    operation_name = Column(String(128))
+    tool_id = Column(String(128), index=True)
+
+    __table_args__ = (
+        Index("idx_llm_usage_tenant_time", "tenant_id", "event_time",
+              postgresql_ops={"event_time": "DESC"}),
+        Index("idx_llm_usage_model_time", "model_name", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("model_name").isnot(None)),
+        Index("idx_llm_usage_event_type", "event_type", "event_time",
+              postgresql_ops={"event_time": "DESC"}),
+        Index("idx_llm_usage_module", "module_name", "event_time",
+              postgresql_ops={"event_time": "DESC"},
+              postgresql_where=Column("module_name").isnot(None)),
     )

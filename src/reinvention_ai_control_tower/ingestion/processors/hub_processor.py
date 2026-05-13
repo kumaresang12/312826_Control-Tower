@@ -76,6 +76,7 @@ class HubProcessor(BaseProcessor):
             "event_id": fact_fields["event_id"],
             "tenant_id": fact_fields["tenant_id"],
             "region": fact_fields["region"],
+            "event_type": fact_fields.get("event_type"),
             # Hub-specific
             "workflow_id": payload.get("workflow_id") or event.get("workflow_id"),
             "model_name": payload.get("model_name"),

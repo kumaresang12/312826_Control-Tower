@@ -114,6 +114,26 @@ async def init_db():
         except Exception as exc:
             logger.warning("TimescaleDB extension setup failed: %s", exc)
 
+    # ── Step 2b: add new columns to existing tables (idempotent) ──────────────
+    _ADD_COLUMNS: list[tuple[str, str, str]] = [
+        # (table, column, definition)
+        ("tools_event_details",        "event_type", "VARCHAR(128)"),
+        ("memory_event_details",       "event_type", "VARCHAR(128)"),
+        ("canvas_event_details",       "event_type", "VARCHAR(128)"),
+        ("hub_event_details",          "event_type", "VARCHAR(128)"),
+        ("connectors_event_details",   "event_type", "VARCHAR(128)"),
+        ("marketplace_event_details",  "event_type", "VARCHAR(128)"),
+    ]
+    for table, col, defn in _ADD_COLUMNS:
+        async with engine.begin() as conn:
+            try:
+                await conn.execute(
+                    text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {defn}")
+                )
+                logger.debug("Column ensured: %s.%s", table, col)
+            except Exception as exc:
+                logger.warning("add_column(%s.%s) failed: %s", table, col, exc)
+
     # ── Step 3: register hypertables (separate txn each, no cascading abort)
     _HYPERTABLES: list[tuple[str, int]] = [
         ("normalized_events",          180),
@@ -124,6 +144,7 @@ async def init_db():
         ("hub_event_details",          120),
         ("connectors_event_details",   120),
         ("marketplace_event_details",  120),
+        ("llm_usage",                  180),
     ]
 
     for table, retention_days in _HYPERTABLES:

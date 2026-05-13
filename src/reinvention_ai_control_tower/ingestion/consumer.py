@@ -39,6 +39,8 @@ from reinvention_ai_control_tower.db_operations.database import (
 )
 from reinvention_ai_control_tower.db_operations.event_fact_db import EventFactDB
 from reinvention_ai_control_tower.db_operations.module_detail_db import ModuleDetailDB
+from reinvention_ai_control_tower.db_operations.llm_usage_db import LlmUsageDB
+from reinvention_ai_control_tower.ingestion.processors.token_pricing import is_token_usage_event
 from reinvention_ai_control_tower.db_operations.normalized_events_db import (
     NormalizedEventsDB,
 )
@@ -129,6 +131,7 @@ class EventConsumer:
         self.events_db = NormalizedEventsDB()
         self.event_fact_db = EventFactDB()
         self.module_detail_db = ModuleDetailDB()
+        self.llm_usage_db = LlmUsageDB()
 
         # Combined Stage-2/3 schema validator (module JSON schema +
         # per-event-type Pydantic payload, strict on unknown event_types).
@@ -663,6 +666,12 @@ class EventConsumer:
                             await self.module_detail_db.store(
                                 session, module, pending.detail_fields
                             )
+
+                            # 2b. Cross-cutting LLM usage table (token events only)
+                            if is_token_usage_event(pending.fact_fields.get("event_type")):
+                                await self.llm_usage_db.store(
+                                    session, pending.fact_fields, pending.detail_fields
+                                )
 
                             # 3. Legacy normalized_events (backward compat)
                             legacy_data = _build_normalized_event_data(

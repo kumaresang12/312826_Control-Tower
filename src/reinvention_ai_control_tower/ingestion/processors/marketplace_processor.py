@@ -39,6 +39,7 @@ class MarketplaceProcessor(BaseProcessor):
             "event_id": fact_fields["event_id"],
             "tenant_id": fact_fields["tenant_id"],
             "region": fact_fields["region"],
+            "event_type": fact_fields.get("event_type"),
             # Marketplace-specific
             "asset_id": event.get("asset_id") or payload.get("asset_id"),
             "operation": payload.get("operation"),

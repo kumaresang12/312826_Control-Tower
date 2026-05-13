@@ -57,6 +57,7 @@ class MemoryProcessor(BaseProcessor):
             "event_id": fact_fields["event_id"],
             "tenant_id": fact_fields["tenant_id"],
             "region": fact_fields["region"],
+            "event_type": fact_fields.get("event_type"),
             # Memory-specific
             "operation": payload.get("operation"),
             "memory_id": event.get("memory_id") or payload.get("memory_id"),

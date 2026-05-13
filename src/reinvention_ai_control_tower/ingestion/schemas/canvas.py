@@ -1,14 +1,16 @@
 """
 Payload schemas for canvas module events.
 
-Covers all event types from the 'Event Payload Requirements' sheet:
-  tools.control_tower_task.*  — project/task management notifications
-  project.*                   — project lifecycle
-  journey.*                   — journey lifecycle
-  journey_phase.*             — phase management
-  journey_step.*              — step management
-  canvas.task.*               — canvas task operations
-  session.*                   — session lifecycle
+All canvas-owned event types follow the canvas.* prefix convention so the
+module schema validator (which enforces ^canvas\\.) accepts them.
+
+  tools.control_tower_task.*       — CT task notifications (tools prefix, tools topic)
+  canvas.project.*                 — project lifecycle
+  canvas.journey.*                 — journey lifecycle
+  canvas.journey_phase.*           — phase management
+  canvas.journey_step.*            — step management
+  canvas.task.*                    — canvas task operations
+  canvas.session.*                 — session lifecycle
 """
 from __future__ import annotations
 
@@ -104,7 +106,7 @@ class CanvasCTTaskTaskUnassigned(BasePayload):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class CanvasProjectCreated(BasePayload):
-    """project.created"""
+    """canvas.project.created"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -114,7 +116,7 @@ class CanvasProjectCreated(BasePayload):
 
 
 class CanvasProjectFailed(BasePayload):
-    """project.failed"""
+    """canvas.project.failed"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -129,7 +131,7 @@ class CanvasProjectFailed(BasePayload):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class CanvasJourneyCreated(BasePayload):
-    """journey.created"""
+    """canvas.journey.created"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -146,7 +148,7 @@ class CanvasJourneyCreated(BasePayload):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class CanvasJourneyPhaseAdded(BasePayload):
-    """journey_phase.added"""
+    """canvas.journey_phase.added"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -159,7 +161,7 @@ class CanvasJourneyPhaseAdded(BasePayload):
 
 
 class CanvasJourneyPhaseUpdated(BasePayload):
-    """journey_phase.updated"""
+    """canvas.journey_phase.updated"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -177,7 +179,7 @@ class CanvasJourneyPhaseUpdated(BasePayload):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class CanvasJourneyStepAdded(BasePayload):
-    """journey_step.added"""
+    """canvas.journey_step.added"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -192,7 +194,7 @@ class CanvasJourneyStepAdded(BasePayload):
 
 
 class CanvasJourneyStepUpdated(BasePayload):
-    """journey_step.updated"""
+    """canvas.journey_step.updated"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -208,7 +210,7 @@ class CanvasJourneyStepUpdated(BasePayload):
 
 
 class CanvasJourneyStepRemoved(BasePayload):
-    """journey_step.removed"""
+    """canvas.journey_step.removed"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -222,7 +224,7 @@ class CanvasJourneyStepRemoved(BasePayload):
 
 
 class CanvasJourneyStepTeamMemberAdded(BasePayload):
-    """journey_step.team_member.added"""
+    """canvas.journey_step.team_member.added"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -238,7 +240,7 @@ class CanvasJourneyStepTeamMemberAdded(BasePayload):
 
 
 class CanvasJourneyStepTeamMemberRemoved(BasePayload):
-    """journey_step.team_member.removed"""
+    """canvas.journey_step.team_member.removed"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -254,7 +256,7 @@ class CanvasJourneyStepTeamMemberRemoved(BasePayload):
 
 
 class CanvasJourneyStepCreationFailed(BasePayload):
-    """journey_step.creation_failed"""
+    """canvas.journey_step.creation_failed"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -294,7 +296,7 @@ class CanvasTaskAssignFailed(BasePayload):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class CanvasSessionCreated(BasePayload):
-    """session.created"""
+    """canvas.session.created"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -306,7 +308,7 @@ class CanvasSessionCreated(BasePayload):
 
 
 class CanvasSessionUpdated(BasePayload):
-    """session.updated"""
+    """canvas.session.updated"""
     recipient_user_id: str
     actor_id: str
     actor_name: str
@@ -318,7 +320,7 @@ class CanvasSessionUpdated(BasePayload):
 
 
 class CanvasSessionCreateFailed(BasePayload):
-    """session.create_failed"""
+    """canvas.session.create_failed"""
     recipient_user_id: str
     actor_id: str
     actor_name: str

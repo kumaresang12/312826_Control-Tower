@@ -90,6 +90,7 @@ class ToolsProcessor(BaseProcessor):
             "event_id": fact_fields["event_id"],
             "tenant_id": fact_fields["tenant_id"],
             "region": fact_fields["region"],
+            "event_type": fact_fields.get("event_type"),
 
             # Identity / correlation
             "tool_id": tool_id,

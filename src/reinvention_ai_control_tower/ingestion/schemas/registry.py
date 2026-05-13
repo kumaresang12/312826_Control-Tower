@@ -103,6 +103,29 @@ from .memory import (
     MemoryMethodOneSaTokenUsage,
     MemoryLlmEmbeddingTokenUsage,
 )
+from .hub import (
+    HubWorkflowStarted,
+    HubWorkflowCompleted,
+    HubWorkflowFailed,
+    HubWorkflowStepStarted,
+    HubWorkflowStepCompleted,
+    HubWorkflowStepFailed,
+)
+from .connectors import (
+    ConnectorsConnectorInvoked,
+    ConnectorsConnectorCompleted,
+    ConnectorsConnectorFailed,
+    ConnectorsSyncStarted,
+    ConnectorsSyncCompleted,
+    ConnectorsSyncFailed,
+)
+from .marketplace import (
+    MarketplaceAssetPublished,
+    MarketplaceAssetInstalled,
+    MarketplaceAssetUninstalled,
+    MarketplaceAssetUpdated,
+    MarketplaceAssetUnpublished,
+)
 from .tools import (
     ToolsToolRegistered,
     ToolsToolDeprecated,
@@ -133,32 +156,32 @@ PAYLOAD_REGISTRY: dict[str, Type[BasePayload]] = {
     "tools.control_tower_task.task_assigned": CanvasCTTaskTaskAssigned,
     "tools.control_tower_task.task_unassigned": CanvasCTTaskTaskUnassigned,
 
-    # ── Canvas — project.* ───────────────────────────────────────────────────
-    "project.created": CanvasProjectCreated,
-    "project.failed": CanvasProjectFailed,
+    # ── Canvas — canvas.project.* ────────────────────────────────────────────
+    "canvas.project.created": CanvasProjectCreated,
+    "canvas.project.failed": CanvasProjectFailed,
 
-    # ── Canvas — journey.* ───────────────────────────────────────────────────
-    "journey.created": CanvasJourneyCreated,
+    # ── Canvas — canvas.journey.* ────────────────────────────────────────────
+    "canvas.journey.created": CanvasJourneyCreated,
 
-    # ── Canvas — journey_phase.* ─────────────────────────────────────────────
-    "journey_phase.added": CanvasJourneyPhaseAdded,
-    "journey_phase.updated": CanvasJourneyPhaseUpdated,
+    # ── Canvas — canvas.journey_phase.* ──────────────────────────────────────
+    "canvas.journey_phase.added": CanvasJourneyPhaseAdded,
+    "canvas.journey_phase.updated": CanvasJourneyPhaseUpdated,
 
-    # ── Canvas — journey_step.* ──────────────────────────────────────────────
-    "journey_step.added": CanvasJourneyStepAdded,
-    "journey_step.updated": CanvasJourneyStepUpdated,
-    "journey_step.removed": CanvasJourneyStepRemoved,
-    "journey_step.team_member.added": CanvasJourneyStepTeamMemberAdded,
-    "journey_step.team_member.removed": CanvasJourneyStepTeamMemberRemoved,
-    "journey_step.creation_failed": CanvasJourneyStepCreationFailed,
+    # ── Canvas — canvas.journey_step.* ───────────────────────────────────────
+    "canvas.journey_step.added": CanvasJourneyStepAdded,
+    "canvas.journey_step.updated": CanvasJourneyStepUpdated,
+    "canvas.journey_step.removed": CanvasJourneyStepRemoved,
+    "canvas.journey_step.team_member.added": CanvasJourneyStepTeamMemberAdded,
+    "canvas.journey_step.team_member.removed": CanvasJourneyStepTeamMemberRemoved,
+    "canvas.journey_step.creation_failed": CanvasJourneyStepCreationFailed,
 
     # ── Canvas — canvas.task.* ───────────────────────────────────────────────
     "canvas.task.assign_failed": CanvasTaskAssignFailed,
 
-    # ── Canvas — session.* ───────────────────────────────────────────────────
-    "session.created": CanvasSessionCreated,
-    "session.updated": CanvasSessionUpdated,
-    "session.create_failed": CanvasSessionCreateFailed,
+    # ── Canvas — canvas.session.* ────────────────────────────────────────────
+    "canvas.session.created": CanvasSessionCreated,
+    "canvas.session.updated": CanvasSessionUpdated,
+    "canvas.session.create_failed": CanvasSessionCreateFailed,
 
     # ── Memory — API layer ────────────────────────────────────────────────────
     "memory.api.request.received": MemoryApiRequestReceived,
@@ -240,6 +263,29 @@ PAYLOAD_REGISTRY: dict[str, Type[BasePayload]] = {
     "memory.arc.entity_selector.token_usage": MemoryArcEntitySelectorTokenUsage,
     "memory.method_one.sa.token_usage": MemoryMethodOneSaTokenUsage,
     "memory.llm.embedding.token_usage": MemoryLlmEmbeddingTokenUsage,
+
+    # ── Hub — Workflow lifecycle ──────────────────────────────────────────────
+    "hub.workflow.started": HubWorkflowStarted,
+    "hub.workflow.completed": HubWorkflowCompleted,
+    "hub.workflow.failed": HubWorkflowFailed,
+    "hub.workflow.step.started": HubWorkflowStepStarted,
+    "hub.workflow.step.completed": HubWorkflowStepCompleted,
+    "hub.workflow.step.failed": HubWorkflowStepFailed,
+
+    # ── Connectors — Lifecycle ────────────────────────────────────────────────
+    "connectors.connector.invoked": ConnectorsConnectorInvoked,
+    "connectors.connector.completed": ConnectorsConnectorCompleted,
+    "connectors.connector.failed": ConnectorsConnectorFailed,
+    "connectors.sync.started": ConnectorsSyncStarted,
+    "connectors.sync.completed": ConnectorsSyncCompleted,
+    "connectors.sync.failed": ConnectorsSyncFailed,
+
+    # ── Marketplace — Asset lifecycle ─────────────────────────────────────────
+    "marketplace.asset.published": MarketplaceAssetPublished,
+    "marketplace.asset.installed": MarketplaceAssetInstalled,
+    "marketplace.asset.uninstalled": MarketplaceAssetUninstalled,
+    "marketplace.asset.updated": MarketplaceAssetUpdated,
+    "marketplace.asset.unpublished": MarketplaceAssetUnpublished,
 
     # ── Tools — Lifecycle ─────────────────────────────────────────────────────
     "tools.tool.registered": ToolsToolRegistered,

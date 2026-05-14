@@ -15,8 +15,13 @@ from reinvention_ai_control_tower.db_operations.database import AsyncSessionLoca
 from reinvention_ai_control_tower.db_operations.evidence_exports_db import (
     EvidenceExportsDB,
 )
-from reinvention_ai_control_tower.db_operations.normalized_events_db import (
-    NormalizedEventsDB,
+# === LEGACY normalized_events (commented for module-routing migration) ===
+# from reinvention_ai_control_tower.db_operations.normalized_events_db import (
+#     NormalizedEventsDB,
+# )
+# === END LEGACY ===
+from reinvention_ai_control_tower.db_operations.event_fact_db import (
+    EventFactDB,
 )
 from reinvention_ai_control_tower.services.evidence.export_notification_service import (
     ExportNotificationService,
@@ -41,7 +46,10 @@ class EvidenceExportWorker:
         self._producer: Producer | None = None
         self._consumers: list[Consumer] = []
         self._exports_db = EvidenceExportsDB()
-        self._events_db = NormalizedEventsDB()
+        # === LEGACY normalized_events (commented for module-routing migration) ===
+        # self._events_db = NormalizedEventsDB()
+        # === END LEGACY ===
+        self._events_db = EventFactDB()
         self._s3_client = S3Client()
         self._notification_service = ExportNotificationService()
         configured = max(1, int(settings.EVIDENCE_EXPORT_WORKER_COUNT))
@@ -287,9 +295,11 @@ class EvidenceExportWorker:
                 status="processing",
                 progress={
                     "progress_percent": 10,
-                    "current_step": "querying_normalized_events",
+                    # progress step renamed from querying_normalized_events
+                    # post module-routing migration.
+                    "current_step": "querying_event_fact",
                 },
-                message="Querying normalized events",
+                message="Querying event fact",
             )
 
             start = datetime.fromisoformat(request["time_window"]["start"])

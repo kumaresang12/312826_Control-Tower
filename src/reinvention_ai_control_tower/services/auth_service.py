@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 security = HTTPBearer()
 
 _DEV_USER: dict = {
-    "tenant_id": "tenant-dev",
+    "tenant_id": "riai-sec",
     "user_id": "dev-user",
     "region": "us-east-1",
     "roles": [

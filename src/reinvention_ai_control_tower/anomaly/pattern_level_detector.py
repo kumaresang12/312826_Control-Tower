@@ -1,8 +1,8 @@
 """
 Pattern-Level Anomaly Detector
 
-Runs scheduled SQL queries against normalized_events table to detect
-patterns, spikes, and regressions across time windows.
+Runs scheduled SQL queries against event_fact (+ module detail JOINs in
+rule SQL) to detect patterns, spikes, and regressions across time windows.
 """
 
 import logging

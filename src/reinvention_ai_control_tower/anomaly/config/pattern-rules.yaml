@@ -17,8 +17,9 @@ pattern_level_rules:
           step_id,
           event_time,
           ROW_NUMBER() OVER (PARTITION BY run_id ORDER BY event_time) as seq
-        FROM normalized_events
+        FROM event_fact
         WHERE event_type = 'hub.step.failed'
+          AND module_name = 'hub'
           AND tenant_id = :tenant_id
           AND event_time > NOW() - INTERVAL '1 hour'
       )
@@ -49,8 +50,9 @@ pattern_level_rules:
         COUNT(*) FILTER (WHERE status = 'failure') * 100.0 / NULLIF(COUNT(*), 0) as error_rate_percent,
         COUNT(*) as total_runs,
         COUNT(*) FILTER (WHERE status = 'failure') as failed_runs
-      FROM normalized_events
+      FROM event_fact
       WHERE event_type IN ('hub.run.completed', 'hub.run.failed')
+        AND module_name = 'hub'
         AND tenant_id = :tenant_id
         AND event_time > NOW() - INTERVAL '1 hour'
     
@@ -79,8 +81,9 @@ pattern_level_rules:
       SELECT 
         tenant_id as affected_tenant,
         COUNT(*) as exceed_count
-      FROM normalized_events
+      FROM event_fact
       WHERE event_type = 'hub.budget.exceeded'
+        AND module_name = 'hub'
         AND tenant_id = :tenant_id
         AND event_time > NOW() - INTERVAL '1 hour'
       GROUP BY tenant_id
@@ -103,14 +106,17 @@ pattern_level_rules:
     category: rate_spike
     
     query: |
-      SELECT 
-        connector_id,
+      SELECT
+        d.connector_id,
         COUNT(*) as failure_count
-      FROM normalized_events
-      WHERE event_type = 'connectors.call.failed'
-        AND tenant_id = :tenant_id
-        AND event_time > NOW() - INTERVAL '1 hour'
-      GROUP BY connector_id
+      FROM event_fact f
+      JOIN connectors_event_details d
+        ON f.event_id = d.event_id AND f.event_time = d.event_time
+      WHERE f.event_type = 'connectors.call.failed'
+        AND f.module_name = 'connectors'
+        AND f.tenant_id = :tenant_id
+        AND f.event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY d.connector_id
     
     threshold:
       column: failure_count
@@ -129,14 +135,17 @@ pattern_level_rules:
     category: rate_spike
     
     query: |
-      SELECT 
-        connector_id,
+      SELECT
+        d.connector_id,
         COUNT(*) as deny_count
-      FROM normalized_events
-      WHERE event_type IN ('connectors.policy.denied', 'connectors.residency.denied')
-        AND tenant_id = :tenant_id
-        AND event_time > NOW() - INTERVAL '1 hour'
-      GROUP BY connector_id
+      FROM event_fact f
+      JOIN connectors_event_details d
+        ON f.event_id = d.event_id AND f.event_time = d.event_time
+      WHERE f.event_type IN ('connectors.policy.denied', 'connectors.residency.denied')
+        AND f.module_name = 'connectors'
+        AND f.tenant_id = :tenant_id
+        AND f.event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY d.connector_id
     
     threshold:
       column: deny_count
@@ -155,15 +164,18 @@ pattern_level_rules:
     category: latency_regression
     
     query: |
-      SELECT 
-        connector_id,
-        percentile_cont(0.99) WITHIN GROUP (ORDER BY latency_ms) as p99_latency,
+      SELECT
+        d.connector_id,
+        percentile_cont(0.99) WITHIN GROUP (ORDER BY f.latency_ms) as p99_latency,
         COUNT(*) as sample_count
-      FROM normalized_events
-      WHERE event_type = 'connectors.call.completed'
-        AND tenant_id = :tenant_id
-        AND event_time > NOW() - INTERVAL '1 hour'
-      GROUP BY connector_id
+      FROM event_fact f
+      JOIN connectors_event_details d
+        ON f.event_id = d.event_id AND f.event_time = d.event_time
+      WHERE f.event_type = 'connectors.call.completed'
+        AND f.module_name = 'connectors'
+        AND f.tenant_id = :tenant_id
+        AND f.event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY d.connector_id
     
     threshold:
       column: p99_latency
@@ -188,14 +200,17 @@ pattern_level_rules:
     category: rate_spike
     
     query: |
-      SELECT 
-        tool_id,
+      SELECT
+        d.tool_id,
         COUNT(*) as failure_count
-      FROM normalized_events
-      WHERE event_type = 'tools.tool.failed'
-        AND tenant_id = :tenant_id
-        AND event_time > NOW() - INTERVAL '1 hour'
-      GROUP BY tool_id
+      FROM event_fact f
+      JOIN tools_event_details d
+        ON f.event_id = d.event_id AND f.event_time = d.event_time
+      WHERE f.event_type = 'tools.tool.failed'
+        AND f.module_name = 'tools'
+        AND f.tenant_id = :tenant_id
+        AND f.event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY d.tool_id
       HAVING COUNT(*) > 30
     
     threshold:
@@ -215,15 +230,18 @@ pattern_level_rules:
     category: latency_regression
     
     query: |
-      SELECT 
-        tool_id,
-        percentile_cont(0.99) WITHIN GROUP (ORDER BY latency_ms) as p99_latency,
+      SELECT
+        d.tool_id,
+        percentile_cont(0.99) WITHIN GROUP (ORDER BY f.latency_ms) as p99_latency,
         COUNT(*) as sample_count
-      FROM normalized_events
-      WHERE event_type = 'tools.tool.completed'
-        AND tenant_id = :tenant_id
-        AND event_time > NOW() - INTERVAL '1 hour'
-      GROUP BY tool_id
+      FROM event_fact f
+      JOIN tools_event_details d
+        ON f.event_id = d.event_id AND f.event_time = d.event_time
+      WHERE f.event_type = 'tools.tool.completed'
+        AND f.module_name = 'tools'
+        AND f.tenant_id = :tenant_id
+        AND f.event_time > NOW() - INTERVAL '1 hour'
+      GROUP BY d.tool_id
     
     threshold:
       column: p99_latency
@@ -248,12 +266,13 @@ pattern_level_rules:
     category: latency_regression
     
     query: |
-      SELECT 
+      SELECT
         region,
         percentile_cont(0.99) WITHIN GROUP (ORDER BY latency_ms) as p99_latency,
         COUNT(*) as sample_count
-      FROM normalized_events
+      FROM event_fact
       WHERE event_type = 'memory.search.executed'
+        AND module_name = 'memory'
         AND tenant_id = :tenant_id
         AND event_time > NOW() - INTERVAL '1 hour'
       GROUP BY region
@@ -280,13 +299,18 @@ pattern_level_rules:
     category: error_rate
     
     query: |
-      SELECT 
-        COUNT(*) FILTER (WHERE cache_hit = false) * 100.0 / NULLIF(COUNT(*), 0) as cache_miss_rate,
+      SELECT
+        COUNT(*) FILTER (
+          WHERE COALESCE((d.payload->>'cache_hit')::boolean, false) = false
+        ) * 100.0 / NULLIF(COUNT(*), 0) as cache_miss_rate,
         COUNT(*) as total_searches
-      FROM normalized_events
-      WHERE event_type = 'memory.search.executed'
-        AND tenant_id = :tenant_id
-        AND event_time > NOW() - INTERVAL '1 hour'
+      FROM event_fact f
+      JOIN memory_event_details d
+        ON f.event_id = d.event_id AND f.event_time = d.event_time
+      WHERE f.event_type = 'memory.search.executed'
+        AND f.module_name = 'memory'
+        AND f.tenant_id = :tenant_id
+        AND f.event_time > NOW() - INTERVAL '1 hour'
     
     threshold:
       column: cache_miss_rate
@@ -314,8 +338,9 @@ pattern_level_rules:
       SELECT 
         tenant_id as affected_tenant,
         COUNT(*) as deny_count
-      FROM normalized_events
+      FROM event_fact
       WHERE event_type IN ('tools.export.denied', 'canvas.export.denied')
+        AND module_name IN ('tools', 'canvas')
         AND tenant_id = :tenant_id
         AND event_time > NOW() - INTERVAL '1 hour'
       GROUP BY tenant_id
@@ -342,8 +367,9 @@ pattern_level_rules:
         COUNT(*) FILTER (WHERE status = 'failure') * 100.0 / NULLIF(COUNT(*), 0) as error_rate_percent,
         COUNT(*) as total_workflows,
         COUNT(*) FILTER (WHERE status = 'failure') as failed_workflows
-      FROM normalized_events
+      FROM event_fact
       WHERE event_type IN ('canvas.workflow.completed', 'canvas.workflow.failed')
+        AND module_name = 'canvas'
         AND tenant_id = :tenant_id
         AND event_time > NOW() - INTERVAL '1 hour'
     
@@ -374,8 +400,8 @@ pattern_level_rules:
         region,
         MAX(event_time) as last_event_time,
         EXTRACT(EPOCH FROM (NOW() - MAX(event_time))) / 60 as minutes_since_last_event
-      FROM normalized_events
-      WHERE event_category = 'hub'
+      FROM event_fact
+      WHERE module_name = 'hub'
         AND tenant_id = :tenant_id
       GROUP BY region
     

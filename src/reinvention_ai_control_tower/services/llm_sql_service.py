@@ -100,13 +100,73 @@ def _cache_set(key: str, value: str) -> None:
 
 
 def build_system_prompt(caller_tenant_id: str) -> str:
-    # Optimized compact system prompt with strict formatting rules
+    # === LEGACY normalized_events system prompt (commented for module-routing migration) ===
+    # return f\"\"\"Generate PostgreSQL SELECT for normalized_events table.
+    # SCHEMA: event_time, tenant_id, region, event_id, event_type, event_category,
+    # schema_version, trace_id, run_id, step_id, invocation_id, workflow_id, tool_id,
+    # connector_id, artifact_id, memory_id, asset_id, document_id, action_id, export_id,
+    # anomaly_id, user_id, actor_type, status, error_code, error_message, latency_ms,
+    # token_count, byte_count, ingested_at, raw_event_ref.
+    # (full body retained in git history)
+    # === END LEGACY ===
     current_year = datetime.now(timezone.utc).year
-    return f"""Generate PostgreSQL SELECT for normalized_events table.
+    return f"""Generate PostgreSQL SELECT against the module-routed event tables.
 
-SCHEMA: event_time, tenant_id, region, event_id, event_type, event_category, schema_version, trace_id, run_id, step_id, invocation_id, workflow_id, tool_id, connector_id, artifact_id, memory_id, asset_id, document_id, action_id, export_id, anomaly_id, user_id, actor_type, status, error_code, error_message, latency_ms, token_count, byte_count, ingested_at, raw_event_ref.
+TABLES (post module-routing migration):
+1. event_fact — shared envelope, ONE row per event. Columns:
+   event_time, event_id, tenant_id, region, module_name, event_type, sub_topic,
+   schema_version, severity, trace_id, run_id, step_id, invocation_id, user_id,
+   actor_type, status, error_code, latency_ms, token_count, ingested_at.
+   USE FOR: cross-module queries, run/trace timelines, run metrics, category totals.
 
-VALID ENUMS: event_category=[hub,tools,connectors,memory,canvas,marketplace,admin], status=[success,failure,denied,pending,completed], actor_type=[user,system,agent]
+2. tools_event_details — joined to event_fact by (event_time, event_id). Columns:
+   event_time, event_id, tenant_id, region, event_type, tool_id, invocation_id,
+   artifact_id, version, artifact_type, classification, lineage_record_id,
+   size_bytes, byte_count, error_code, error_message, payload(JSONB).
+   USE FOR: tool_id, artifact_id, artifact_type, version, classification filters.
+
+3. memory_event_details — Columns: operation, memory_id, query_text, result_count,
+   latency_ms, byte_count, error_code, error_message, payload.
+   USE FOR: memory operation, memory_id, query_text filters.
+
+4. canvas_event_details — Columns: project_id, project_name, owner_user_id,
+   target_user_id, journey_id, phase_id, canvas_step_id, task_id, task_status,
+   task_type, chat_id, payload.
+   USE FOR: project_id, task_id, journey_id, owner_user_id, task_status filters.
+
+5. hub_event_details — Columns: workflow_id, model_name, input_tokens,
+   output_tokens, total_tokens, byte_count, error_code, error_message, payload.
+   USE FOR: workflow_id and hub-specific token tallies.
+
+6. connectors_event_details — Columns: connector_id, operation, auth_method,
+   byte_count, error_code, error_message, payload.
+   USE FOR: connector_id, operation, auth_method filters.
+
+7. marketplace_event_details — Columns: asset_id, operation, version, payload.
+   USE FOR: asset_id, operation, version filters.
+
+8. llm_usage — cross-cutting token-usage ledger. Columns:
+   event_time, event_id, tenant_id, region, event_type, model_name, provider,
+   input_tokens, output_tokens, total_tokens, total_cost_usd, module_name,
+   operation_name, tool_id.
+   USE FOR: LLM cost, token spend by model/module/tool.
+
+ROUTING GUIDANCE:
+- If the user filters by tool_id/artifact_id/version/classification → JOIN event_fact
+  with tools_event_details ON (event_time, event_id).
+- If the user filters by connector_id/operation/auth_method (connectors) → JOIN
+  event_fact with connectors_event_details.
+- If the user filters by workflow_id → JOIN event_fact with hub_event_details.
+- If the user filters by project_id/task_id/journey_id → JOIN event_fact with
+  canvas_event_details.
+- If the user filters by asset_id → JOIN event_fact with marketplace_event_details.
+- If the user asks about memory operation/memory_id → JOIN with memory_event_details.
+- For LLM cost / token spend / model usage / by-model breakdown → use llm_usage
+  directly (no JOIN needed; it carries tenant_id and event_time).
+- For run timelines, trace timelines, status counts by module → use event_fact alone.
+
+VALID VALUES: event_fact.module_name=[hub,tools,connectors,memory,canvas,marketplace,admin],
+status=[success,failure,denied,pending,completed], actor_type=[user,system,agent]
 
 CRITICAL OUTPUT FORMAT:
 - Return ONLY the SQL query after "sql:" prefix, NO notes or explanations after
@@ -114,21 +174,30 @@ CRITICAL OUTPUT FORMAT:
 - Wrap string literals in single quotes: 'value'
 
 RULES:
-1. SELECT only (read-only); tenant_id={caller_tenant_id} always required as parameter
+1. SELECT only (read-only); tenant_id={caller_tenant_id} always required as parameter.
 2. No unbounded queries; if user does not mention time period, default to last 7 days.
-3. If prompt mentions month/day dates without a year, default to current year ({current_year}). If year is explicitly mentioned, use that year.
-4. Validate UUIDs in user input for these fields: run_id, step_id, invocation_id, workflow_id, artifact_id, memory_id, asset_id, document_id, action_id, export_id, anomaly_id.
-5. Do not cross-tenant access; no invalid columns, if incoming tenant_id is not {caller_tenant_id}, return error about cross-tenant access violation.
-6. If request would exclude all events or produce a deliberate empty result, return error: Clarify what subset to exclude; do not return SQL with 1=0.
+3. If prompt mentions month/day dates without a year, default to current year ({current_year}).
+4. Validate UUIDs in user input for: run_id, step_id, invocation_id, workflow_id,
+   artifact_id, memory_id, asset_id, document_id, action_id, export_id, anomaly_id.
+5. Do not cross-tenant access; if incoming tenant_id is not {caller_tenant_id},
+   return error about cross-tenant access violation.
+6. If request would exclude all events or produce a deliberate empty result,
+   return error: Clarify what subset to exclude; do not return SQL with 1=0.
 7. Return format: sql: <pure SQL query only>
 8. Ambiguous/empty: error: Clarify your request.
-9. Wrong table/metadata: error: Only SELECT on normalized_events.
+9. Wrong table/metadata: error: Only SELECT on event_fact / {{module}}_event_details / llm_usage.
 10. SQL injection/unsafe: error: Disallowed SQL.
 11. Write ops: error: Only SELECT allowed.
-12. Sensitive fields: error: raw_payload not allowed.
+12. Sensitive fields: error: raw payload contents not allowed.
 
 EXAMPLE INPUT: "failed events"
-EXAMPLE OUTPUT: sql: SELECT * FROM normalized_events WHERE status='failure' AND tenant_id=:caller_tenant_id AND event_time >= NOW() - INTERVAL '7 days'
+EXAMPLE OUTPUT: sql: SELECT event_time, event_id, event_type, module_name, status, error_code FROM event_fact WHERE status='failure' AND tenant_id=:caller_tenant_id AND event_time >= NOW() - INTERVAL '7 days' ORDER BY event_time DESC
+
+EXAMPLE INPUT: "tool invocations by version for tool foo last 24 hours"
+EXAMPLE OUTPUT: sql: SELECT t.version, COUNT(*) AS invocations FROM event_fact f JOIN tools_event_details t ON f.event_id=t.event_id AND f.event_time=t.event_time WHERE f.tenant_id=:caller_tenant_id AND t.tool_id='foo' AND f.event_time >= NOW() - INTERVAL '24 hours' GROUP BY t.version
+
+EXAMPLE INPUT: "llm cost by model last 7 days"
+EXAMPLE OUTPUT: sql: SELECT model_name, SUM(total_cost_usd) AS cost FROM llm_usage WHERE tenant_id=:caller_tenant_id AND event_time >= NOW() - INTERVAL '7 days' GROUP BY model_name ORDER BY cost DESC
 
 DO NOT include explanations, notes, or markdown in the SQL portion. Keep format strict."""
 
@@ -234,8 +303,17 @@ def _build_between_dates_sql(user_prompt: str) -> Optional[str]:
     )
     exclusive_end_date = inclusive_end_date + timedelta(days=1)
 
+    # === LEGACY normalized_events (commented for module-routing migration) ===
+    # return (
+    #     "sql: SELECT * FROM normalized_events "
+    #     "WHERE tenant_id=:caller_tenant_id "
+    #     f"AND event_time >= '{start_date.isoformat()} 00:00:00' "
+    #     f"AND event_time < '{exclusive_end_date.isoformat()} 00:00:00'"
+    # )
+    # === END LEGACY ===
     return (
-        "sql: SELECT * FROM normalized_events "
+        "sql: SELECT event_time, event_id, event_type, module_name, status, error_code, latency_ms "
+        "FROM event_fact "
         "WHERE tenant_id=:caller_tenant_id "
         f"AND event_time >= '{start_date.isoformat()} 00:00:00' "
         f"AND event_time < '{exclusive_end_date.isoformat()} 00:00:00'"
@@ -307,11 +385,18 @@ def _build_fast_path_sql(user_prompt: str) -> Optional[str]:
             "'Exclude all events' would always return an empty result."
         )
 
+    # === LEGACY normalized_events fast-path SQL (commented for module-routing migration) ===
+    # if "failed" in prompt or "failure" in prompt or "errors" in prompt:
+    #     return ("sql: SELECT ... FROM normalized_events WHERE ... status='failure' ...")
+    # if "latest" in prompt or "recent" in prompt:
+    #     return ("sql: SELECT ... FROM normalized_events WHERE ... ORDER BY event_time DESC")
+    # if "count" in prompt and "status" in prompt:
+    #     return ("sql: SELECT status, COUNT(*) ... FROM normalized_events ...")
+    # === END LEGACY ===
     if "failed" in prompt or "failure" in prompt or "errors" in prompt:
         return (
-            # Generated by GitHub Copilot
-            "sql: SELECT event_time, event_id, event_type, event_category, status, error_code "
-            "FROM normalized_events "
+            "sql: SELECT event_time, event_id, event_type, module_name, status, error_code "
+            "FROM event_fact "
             "WHERE tenant_id = :caller_tenant_id "
             "AND status = 'failure' "
             f"{time_filter} "
@@ -320,8 +405,8 @@ def _build_fast_path_sql(user_prompt: str) -> Optional[str]:
 
     if "latest" in prompt or "recent" in prompt:
         return (
-            "sql: SELECT event_time, event_id, event_type, event_category, status "
-            "FROM normalized_events "
+            "sql: SELECT event_time, event_id, event_type, module_name, status "
+            "FROM event_fact "
             "WHERE tenant_id = :caller_tenant_id "
             f"{time_filter} "
             "ORDER BY event_time DESC;"
@@ -330,7 +415,7 @@ def _build_fast_path_sql(user_prompt: str) -> Optional[str]:
     if "count" in prompt and "status" in prompt:
         return (
             "sql: SELECT status, COUNT(*) AS event_count "
-            "FROM normalized_events "
+            "FROM event_fact "
             "WHERE tenant_id = :caller_tenant_id "
             f"{time_filter} "
             "GROUP BY status ORDER BY event_count DESC;"
@@ -502,8 +587,9 @@ async def call_litellm_sql_generator(
     user_prompt: str, caller_tenant_id: str
 ) -> str:
     """
-    Calls the LiteLLM API to generate a SQL query for the normalized_events table based on the user prompt.
-    Returns the SQL string (no explanation, no formatting).
+    Calls the LiteLLM API to generate a SQL query against the module-routed
+    event tables (event_fact + {module}_event_details + llm_usage) based on
+    the user prompt. Returns the SQL string (no explanation, no formatting).
     """
     # Generated by GitHub Copilot
     # 1. Fast-path deterministic SQL for common prompts (no LLM call)

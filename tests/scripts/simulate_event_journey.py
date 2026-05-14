@@ -71,7 +71,36 @@ async def verify_events_in_db(trace_id: str, expected_count: int):
         # Retry logic for eventual consistency
         for i in range(10):
             result = await conn.execute(
-                text("SELECT event_type, status, latency_ms, region, actor_type, user_id, payload_summary FROM normalized_events WHERE trace_id = :trace_id ORDER BY event_time"),
+                                text(
+                                        """
+                                        SELECT
+                                            f.event_type,
+                                            f.status,
+                                            f.latency_ms,
+                                            f.region,
+                                            f.actor_type,
+                                            f.user_id,
+                                            f.module_name,
+                                            t.payload AS tools_payload,
+                                            c.payload AS connectors_payload,
+                                            h.payload AS hub_payload,
+                                            ca.payload AS canvas_payload,
+                                            m.payload AS memory_payload
+                                        FROM event_fact f
+                                        LEFT JOIN tools_event_details t
+                                            ON f.event_id = t.event_id AND f.event_time = t.event_time
+                                        LEFT JOIN connectors_event_details c
+                                            ON f.event_id = c.event_id AND f.event_time = c.event_time
+                                        LEFT JOIN hub_event_details h
+                                            ON f.event_id = h.event_id AND f.event_time = h.event_time
+                                        LEFT JOIN canvas_event_details ca
+                                            ON f.event_id = ca.event_id AND f.event_time = ca.event_time
+                                        LEFT JOIN memory_event_details m
+                                            ON f.event_id = m.event_id AND f.event_time = m.event_time
+                                        WHERE f.trace_id = :trace_id
+                                        ORDER BY f.event_time
+                                        """
+                                ),
                 {"trace_id": trace_id}
             )
             rows = result.fetchall()
@@ -90,18 +119,28 @@ async def verify_events_in_db(trace_id: str, expected_count: int):
     for i, row in enumerate(rows, 1):
         # Identify details
         details = ""
-        payload_summary = row.payload_summary or {}
+        payload = {}
+        if row.module_name == "tools":
+            payload = row.tools_payload or {}
+        elif row.module_name == "connectors":
+            payload = row.connectors_payload or {}
+        elif row.module_name == "hub":
+            payload = row.hub_payload or {}
+        elif row.module_name == "canvas":
+            payload = row.canvas_payload or {}
+        elif row.module_name == "memory":
+            payload = row.memory_payload or {}
         
         if row.event_type == "hub.run.completed":
-            details = f"Tokens: {payload_summary.get('output_tokens', '?')}"
+            details = f"Tokens: {payload.get('output_tokens', '?')}"
         elif row.event_type == "connectors.call.completed":
-            details = f"Latency: {payload_summary.get('latency_ms', '?')}ms"
+            details = f"Latency: {payload.get('latency_ms', '?')}ms"
         elif row.event_type == "tools.tool.completed":
-            details = f"Latency: {payload_summary.get('latency_ms', '?')}ms"
+            details = f"Latency: {payload.get('latency_ms', '?')}ms"
         elif row.event_type == "tools.artifact.created":
-            details = f"Artifact: {payload_summary.get('artifact_id', '?')}"
+            details = f"Artifact: {payload.get('artifact_id', '?')}"
         elif row.event_type == "canvas.document.updated":
-             details = f"Document: {row.payload_summary.get('document_id', '?')}"
+             details = f"Document: {payload.get('document_id', '?')}"
         
         actor_info = f"{row.actor_type}:{row.user_id}"
 
@@ -289,7 +328,7 @@ async def test_invalid_tenant():
         await asyncio.sleep(2.0)
         
         result = await conn.execute(
-            text("SELECT count(*) FROM normalized_events WHERE trace_id = :trace_id"),
+            text("SELECT count(*) FROM event_fact WHERE trace_id = :trace_id"),
             {"trace_id": trace_id}
         )
         count = result.scalar()

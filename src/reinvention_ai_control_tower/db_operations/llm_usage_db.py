@@ -8,6 +8,10 @@ Cost computation:
   - If the event provides a numeric, non-zero cost_usd → use it directly.
   - If cost_usd is missing, "NA", 0, or null → compute from token counts
     and the per-model rate in token_pricing.py.
+
+Read methods (added for module-routing migration) power the new
+GET /v1/telemetry/llm-usage and GET /v1/telemetry/llm-usage/summary endpoints
+plus the llm_usage section of GET /summary.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy import and_, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from reinvention_ai_control_tower.db_operations.models import LlmUsageDetail
@@ -40,7 +45,7 @@ def _resolve_cost(raw_cost: Any, total_tokens: int | None, model_name: str | Non
 
 
 class LlmUsageDB:
-    """Insert rows into the llm_usage hypertable for every token-usage event."""
+    """Insert + query the llm_usage hypertable."""
 
     async def store(
         self,
@@ -122,3 +127,167 @@ class LlmUsageDB:
             "llm_usage: stored event_type=%s model=%s tokens=%s cost_usd=%s",
             event_type, model_name, total_tokens, total_cost_usd,
         )
+
+    # ------------------------------------------------------------------ #
+    # Read paths (added for module-routing migration).                   #
+    # ------------------------------------------------------------------ #
+
+    async def query(
+        self,
+        session: AsyncSession,
+        tenant_id: str,
+        time_window: tuple[datetime, datetime],
+        filters: dict[str, Any] | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """
+        List llm_usage rows for a tenant in a time window with optional filters.
+        Filter keys: model_name, module_name, event_type, tool_id, operation_name.
+        """
+        filters = filters or {}
+        start_time, end_time = time_window
+
+        stmt = select(LlmUsageDetail).where(
+            and_(
+                LlmUsageDetail.tenant_id == tenant_id,
+                LlmUsageDetail.event_time >= start_time,
+                LlmUsageDetail.event_time <= end_time,
+            )
+        )
+
+        for key in ("model_name", "module_name", "event_type", "tool_id", "operation_name"):
+            val = filters.get(key)
+            if val:
+                stmt = stmt.where(getattr(LlmUsageDetail, key) == val)
+
+        count_stmt = select(func.count()).select_from(stmt.subquery())
+        total_count = (await session.execute(count_stmt)).scalar() or 0
+
+        stmt = stmt.order_by(desc(LlmUsageDetail.event_time)).limit(limit).offset(offset)
+        result = await session.execute(stmt)
+        rows = result.scalars().all()
+
+        events = [_llm_row_to_dict(row) for row in rows]
+        return events, total_count
+
+    async def aggregate_by_model(
+        self,
+        session: AsyncSession,
+        tenant_id: str,
+        time_window: tuple[datetime, datetime],
+    ) -> list[dict[str, Any]]:
+        """Sum cost + tokens grouped by model_name."""
+        start_time, end_time = time_window
+        stmt = (
+            select(
+                LlmUsageDetail.model_name,
+                func.sum(LlmUsageDetail.total_tokens).label("total_tokens"),
+                func.sum(LlmUsageDetail.total_cost_usd).label("total_cost_usd"),
+                func.count().label("event_count"),
+            )
+            .where(
+                and_(
+                    LlmUsageDetail.tenant_id == tenant_id,
+                    LlmUsageDetail.event_time >= start_time,
+                    LlmUsageDetail.event_time <= end_time,
+                )
+            )
+            .group_by(LlmUsageDetail.model_name)
+        )
+
+        result = await session.execute(stmt)
+        return [
+            {
+                "model_name": row.model_name or "unknown",
+                "total_tokens": int(row.total_tokens or 0),
+                "total_cost_usd": float(row.total_cost_usd or 0),
+                "event_count": int(row.event_count or 0),
+            }
+            for row in result.all()
+        ]
+
+    async def aggregate_by_module(
+        self,
+        session: AsyncSession,
+        tenant_id: str,
+        time_window: tuple[datetime, datetime],
+    ) -> list[dict[str, Any]]:
+        """Sum cost + tokens grouped by module_name."""
+        start_time, end_time = time_window
+        stmt = (
+            select(
+                LlmUsageDetail.module_name,
+                func.sum(LlmUsageDetail.total_tokens).label("total_tokens"),
+                func.sum(LlmUsageDetail.total_cost_usd).label("total_cost_usd"),
+                func.count().label("event_count"),
+            )
+            .where(
+                and_(
+                    LlmUsageDetail.tenant_id == tenant_id,
+                    LlmUsageDetail.event_time >= start_time,
+                    LlmUsageDetail.event_time <= end_time,
+                )
+            )
+            .group_by(LlmUsageDetail.module_name)
+        )
+
+        result = await session.execute(stmt)
+        return [
+            {
+                "module_name": row.module_name or "unknown",
+                "total_tokens": int(row.total_tokens or 0),
+                "total_cost_usd": float(row.total_cost_usd or 0),
+                "event_count": int(row.event_count or 0),
+            }
+            for row in result.all()
+        ]
+
+    async def total_cost(
+        self,
+        session: AsyncSession,
+        tenant_id: str,
+        time_window: tuple[datetime, datetime],
+    ) -> dict[str, Any]:
+        """Sum total cost + tokens + event count for a tenant in a window."""
+        start_time, end_time = time_window
+        stmt = select(
+            func.sum(LlmUsageDetail.total_cost_usd).label("total_cost_usd"),
+            func.sum(LlmUsageDetail.total_tokens).label("total_tokens"),
+            func.count().label("event_count"),
+        ).where(
+            and_(
+                LlmUsageDetail.tenant_id == tenant_id,
+                LlmUsageDetail.event_time >= start_time,
+                LlmUsageDetail.event_time <= end_time,
+            )
+        )
+
+        result = await session.execute(stmt)
+        row = result.one_or_none()
+        return {
+            "total_cost_usd": float(row.total_cost_usd or 0) if row else 0.0,
+            "total_tokens": int(row.total_tokens or 0) if row else 0,
+            "event_count": int(row.event_count or 0) if row else 0,
+        }
+
+
+def _llm_row_to_dict(row: LlmUsageDetail) -> dict[str, Any]:
+    return {
+        "event_id": str(row.event_id),
+        "event_time": row.event_time.isoformat() if row.event_time else None,
+        "event_type": row.event_type,
+        "tenant_id": row.tenant_id,
+        "region": row.region,
+        "model_name": row.model_name,
+        "provider": row.provider,
+        "input_tokens": row.input_tokens,
+        "output_tokens": row.output_tokens,
+        "total_tokens": row.total_tokens,
+        "total_cost_usd": (
+            float(row.total_cost_usd) if row.total_cost_usd is not None else None
+        ),
+        "module_name": row.module_name,
+        "operation_name": row.operation_name,
+        "tool_id": row.tool_id,
+    }

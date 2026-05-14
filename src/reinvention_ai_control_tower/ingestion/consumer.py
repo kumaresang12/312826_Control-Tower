@@ -41,9 +41,11 @@ from reinvention_ai_control_tower.db_operations.event_fact_db import EventFactDB
 from reinvention_ai_control_tower.db_operations.module_detail_db import ModuleDetailDB
 from reinvention_ai_control_tower.db_operations.llm_usage_db import LlmUsageDB
 from reinvention_ai_control_tower.ingestion.processors.token_pricing import is_token_usage_event
-from reinvention_ai_control_tower.db_operations.normalized_events_db import (
-    NormalizedEventsDB,
-)
+# === LEGACY normalized_events writer (commented, table retained) ===
+# from reinvention_ai_control_tower.db_operations.normalized_events_db import (
+#     NormalizedEventsDB,
+# )
+# === END LEGACY ===
 from reinvention_ai_control_tower.ingestion.dlq_publisher import DLQPublisher
 from reinvention_ai_control_tower.ingestion.event_validator import (
     EventValidator,
@@ -128,7 +130,9 @@ class EventConsumer:
         self.running = False
 
         # DB operations
-        self.events_db = NormalizedEventsDB()
+        # === LEGACY normalized_events writer (commented, table retained) ===
+        # self.events_db = NormalizedEventsDB()
+        # === END LEGACY ===
         self.event_fact_db = EventFactDB()
         self.module_detail_db = ModuleDetailDB()
         self.llm_usage_db = LlmUsageDB()
@@ -674,13 +678,15 @@ class EventConsumer:
                                 )
 
                             # 3. Legacy normalized_events (backward compat)
-                            legacy_data = _build_normalized_event_data(
-                                pending.fact_fields, pending.detail_fields
-                            )
-                            await self.events_db.store_event(
-                                session=session,
-                                event_data=legacy_data,
-                            )
+                            # === LEGACY normalized_events writer (commented, table retained) ===
+                            # legacy_data = _build_normalized_event_data(
+                            #     pending.fact_fields, pending.detail_fields
+                            # )
+                            # await self.events_db.store_event(
+                            #     session=session,
+                            #     event_data=legacy_data,
+                            # )
+                            # === END LEGACY ===
 
                             all_anomaly_data.extend(pending.anomaly_data)
 

@@ -107,17 +107,17 @@ class CanvasCTTaskTaskUnassigned(BasePayload):
 
 class CanvasProjectCreated(BasePayload):
     """canvas.project.created"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     project_id: str
     project_name: str
     owner_user_id: str
+    description: str
+    severity: str
 
 
 class CanvasProjectFailed(BasePayload):
     """canvas.project.failed"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     project_id: str
@@ -126,13 +126,67 @@ class CanvasProjectFailed(BasePayload):
     error_message: str
 
 
+class CanvasProjectUpdated(BasePayload):
+    """canvas.project.updated"""
+    actor_id: str
+    actor_name: str
+    project_id: str
+    project_name: str
+    owner_user_id: str
+    description: str
+    severity: str
+
+
+class CanvasProjectTeamMemberAdded(BasePayload):
+    """canvas.project.team_member.added"""
+    actor_id: str
+    actor_name: str
+    project_id: str
+    project_name: str
+    added_user_id: str
+    added_user_name: str
+    description: str
+    severity: str
+
+
+class CanvasProjectTeamMemberRemoved(BasePayload):
+    """canvas.project.team_member.removed"""
+    actor_id: str
+    actor_name: str
+    project_id: str
+    project_name: str
+    removed_user_id: str
+    removed_user_name: str
+    description: str
+    severity: str
+
+
+class CanvasProjectArchived(BasePayload):
+    """canvas.project.archived"""
+    actor_id: str
+    actor_name: str
+    project_id: str
+    project_name: str
+    description: str
+    severity: str
+
+
+class CanvasProjectRestored(BasePayload):
+    """canvas.project.restored"""
+    actor_id: str
+    actor_name: str
+    project_id: str
+    project_name: str
+    description: str
+    severity: str
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # journey.*
 # ─────────────────────────────────────────────────────────────────────────────
 
 class CanvasJourneyCreated(BasePayload):
     """canvas.journey.created"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     journey_id: str
@@ -149,7 +203,6 @@ class CanvasJourneyCreated(BasePayload):
 
 class CanvasJourneyPhaseAdded(BasePayload):
     """canvas.journey_phase.added"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     journey_id: str
@@ -162,7 +215,6 @@ class CanvasJourneyPhaseAdded(BasePayload):
 
 class CanvasJourneyPhaseUpdated(BasePayload):
     """canvas.journey_phase.updated"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     journey_id: str
@@ -180,7 +232,6 @@ class CanvasJourneyPhaseUpdated(BasePayload):
 
 class CanvasJourneyStepAdded(BasePayload):
     """canvas.journey_step.added"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     journey_id: str
@@ -195,7 +246,6 @@ class CanvasJourneyStepAdded(BasePayload):
 
 class CanvasJourneyStepUpdated(BasePayload):
     """canvas.journey_step.updated"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     journey_id: str
@@ -211,7 +261,6 @@ class CanvasJourneyStepUpdated(BasePayload):
 
 class CanvasJourneyStepRemoved(BasePayload):
     """canvas.journey_step.removed"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     journey_id: str
@@ -225,7 +274,6 @@ class CanvasJourneyStepRemoved(BasePayload):
 
 class CanvasJourneyStepTeamMemberAdded(BasePayload):
     """canvas.journey_step.team_member.added"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     journey_id: str
@@ -241,7 +289,6 @@ class CanvasJourneyStepTeamMemberAdded(BasePayload):
 
 class CanvasJourneyStepTeamMemberRemoved(BasePayload):
     """canvas.journey_step.team_member.removed"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     journey_id: str
@@ -257,7 +304,6 @@ class CanvasJourneyStepTeamMemberRemoved(BasePayload):
 
 class CanvasJourneyStepCreationFailed(BasePayload):
     """canvas.journey_step.creation_failed"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     journey_id: str
@@ -275,7 +321,6 @@ class CanvasJourneyStepCreationFailed(BasePayload):
 
 class CanvasTaskAssignFailed(BasePayload):
     """canvas.task.assign_failed"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     project_id: str
@@ -291,40 +336,80 @@ class CanvasTaskAssignFailed(BasePayload):
     error_message: str
 
 
+class CanvasTaskAssigned(BasePayload):
+    """canvas.task.assigned"""
+    actor_id: str
+    actor_name: str
+    project_id: str
+    project_name: str
+    journey_id: str
+    phase_id: str
+    phase_name: str
+    step_id: str
+    step_name: str
+    task_id: str
+    task_type: str
+    assigned_user_id: str
+    assigned_user_name: str
+    description: str
+    severity: str
+
+
+class CanvasTaskUnassigned(BasePayload):
+    """canvas.task.unassigned"""
+    actor_id: str
+    actor_name: str
+    project_id: str
+    project_name: str
+    journey_id: str
+    phase_id: str
+    phase_name: str
+    step_id: str
+    step_name: str
+    task_id: str
+    task_type: str
+    unassigned_user_id: str
+    unassigned_user_name: str
+    description: str
+    severity: str
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # session.*
 # ─────────────────────────────────────────────────────────────────────────────
 
 class CanvasSessionCreated(BasePayload):
     """canvas.session.created"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     chat_id: str
     project_id: str
     project_name: str
-    session_title: Optional[str] = None
     session_type: str
 
 
 class CanvasSessionUpdated(BasePayload):
     """canvas.session.updated"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     chat_id: str
     project_id: str
     project_name: str
-    session_title: Optional[str] = None
     session_type: str
 
 
+
+# Generated by GitHub Copilot
 class CanvasSessionCreateFailed(BasePayload):
     """canvas.session.create_failed"""
-    recipient_user_id: str
     actor_id: str
     actor_name: str
     project_id: str
     project_name: str
     session_type: str
     error_message: str
+
+# Add any missing event types below as needed for full coverage
+
+# Example: CanvasProjectUpdated, CanvasJourneyDeleted, etc.
+# (Add new classes here if required by future event types)

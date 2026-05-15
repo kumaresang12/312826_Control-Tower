@@ -151,19 +151,16 @@ TABLES (post module-routing migration):
    operation_name, tool_id.
    USE FOR: LLM cost, token spend by model/module/tool.
 
-ROUTING GUIDANCE:
-- If the user filters by tool_id/artifact_id/version/classification → JOIN event_fact
-  with tools_event_details ON (event_time, event_id).
-- If the user filters by connector_id/operation/auth_method (connectors) → JOIN
-  event_fact with connectors_event_details.
-- If the user filters by workflow_id → JOIN event_fact with hub_event_details.
-- If the user filters by project_id/task_id/journey_id → JOIN event_fact with
-  canvas_event_details.
-- If the user filters by asset_id → JOIN event_fact with marketplace_event_details.
-- If the user asks about memory operation/memory_id → JOIN with memory_event_details.
-- For LLM cost / token spend / model usage / by-model breakdown → use llm_usage
-  directly (no JOIN needed; it carries tenant_id and event_time).
-- For run timelines, trace timelines, status counts by module → use event_fact alone.
+ROUTING GUIDANCE — PREFER NO-JOIN QUERIES:
+- For latency, status, counts, timelines scoped to a module → use event_fact alone
+  with module_name filter. DO NOT join unless a module-specific column is in SELECT
+  or WHERE. Examples: slowest connector calls → event_fact WHERE module_name='connectors';
+  failed memory ops → event_fact WHERE module_name='memory' AND status='failure'.
+- Only JOIN {module}_event_details when the query explicitly needs a column that
+  exists only in that detail table (connector_id, tool_id, artifact_id, workflow_id,
+  project_id, asset_id, memory_id, operation from connectors/memory).
+- For LLM cost / token spend / model usage → use llm_usage directly (no JOIN).
+- For run/trace timelines, cross-module counts → use event_fact alone.
 
 VALID VALUES: event_fact.module_name=[hub,tools,connectors,memory,canvas,marketplace,admin],
 status=[success,failure,denied,pending,completed], actor_type=[user,system,agent]
@@ -192,6 +189,9 @@ RULES:
 
 EXAMPLE INPUT: "failed events"
 EXAMPLE OUTPUT: sql: SELECT event_time, event_id, event_type, module_name, status, error_code FROM event_fact WHERE status='failure' AND tenant_id=:caller_tenant_id AND event_time >= NOW() - INTERVAL '7 days' ORDER BY event_time DESC
+
+EXAMPLE INPUT: "top 10 slowest connector calls in the last 7 days"
+EXAMPLE OUTPUT: sql: SELECT event_time, event_id, event_type, status, latency_ms, error_code FROM event_fact WHERE tenant_id=:caller_tenant_id AND module_name='connectors' AND event_time >= NOW() - INTERVAL '7 days' ORDER BY latency_ms DESC NULLS LAST LIMIT 10
 
 EXAMPLE INPUT: "tool invocations by version for tool foo last 24 hours"
 EXAMPLE OUTPUT: sql: SELECT t.version, COUNT(*) AS invocations FROM event_fact f JOIN tools_event_details t ON f.event_id=t.event_id AND f.event_time=t.event_time WHERE f.tenant_id=:caller_tenant_id AND t.tool_id='foo' AND f.event_time >= NOW() - INTERVAL '24 hours' GROUP BY t.version
@@ -419,6 +419,34 @@ def _build_fast_path_sql(user_prompt: str) -> Optional[str]:
             "WHERE tenant_id = :caller_tenant_id "
             f"{time_filter} "
             "GROUP BY status ORDER BY event_count DESC;"
+        )
+
+    # Slowest / highest latency queries — event_fact only, filter by module_name
+    _LATENCY_KEYWORDS = ("slowest", "highest latency", "top latency", "worst latency", "most latency")
+    if any(kw in prompt for kw in _LATENCY_KEYWORDS):
+        _MODULE_KEYWORDS = {
+            "connector": "connectors",
+            "tool": "tools",
+            "memory": "memory",
+            "canvas": "canvas",
+            "hub": "hub",
+            "marketplace": "marketplace",
+        }
+        module_filter = next(
+            (f"AND module_name='{m}' " for kw, m in _MODULE_KEYWORDS.items() if kw in prompt),
+            "",
+        )
+        limit_clause = "LIMIT 10"
+        for m in re.finditer(r"\btop\s+(\d+)\b", prompt):
+            limit_clause = f"LIMIT {m.group(1)}"
+        return (
+            "sql: SELECT event_time, event_id, event_type, module_name, status, latency_ms, error_code "
+            "FROM event_fact "
+            "WHERE tenant_id = :caller_tenant_id "
+            f"{module_filter}"
+            f"{time_filter} "
+            "ORDER BY latency_ms DESC NULLS LAST "
+            f"{limit_clause};"
         )
 
     return None

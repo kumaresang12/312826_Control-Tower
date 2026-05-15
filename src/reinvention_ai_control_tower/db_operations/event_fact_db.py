@@ -10,10 +10,11 @@ as part of the module-routing migration. Module-specific filter columns
 {module}_event_details table — done inline in the query helpers below.
 """
 
+import re
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import and_, case, desc, func, select
+from sqlalchemy import and_, case, desc, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from reinvention_ai_control_tower.db_operations.models import (
@@ -567,4 +568,56 @@ class EventFactDB:
             "p50": int(row.p50) if row.p50 else 0,
             "p95": int(row.p95) if row.p95 else 0,
             "p99": int(row.p99) if row.p99 else 0,
+        }
+
+    async def execute_llm_sql_query(
+        self,
+        session: AsyncSession,
+        tenant_id: str,
+        sql_query: str,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """
+        Execute a raw LLM-generated SELECT against event_fact /
+        {module}_event_details / llm_usage with tenant isolation and pagination.
+
+        Strips any LLM-appended LIMIT/OFFSET so the API controls pagination.
+        """
+        base_sql = sql_query.strip().rstrip(";")
+
+        base_sql = re.sub(
+            r"\s+LIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$", "", base_sql, flags=re.IGNORECASE
+        )
+        base_sql = re.sub(
+            r"\s+OFFSET\s+\d+\s*$", "", base_sql, flags=re.IGNORECASE
+        )
+
+        params: dict[str, Any] = {"caller_tenant_id": tenant_id}
+
+        count_sql = f"SELECT COUNT(*) AS total_count FROM ({base_sql}) AS paged_base"
+        count_result = await session.execute(text(count_sql), {"caller_tenant_id": tenant_id})
+        total_count = int(count_result.scalar() or 0)
+
+        if limit is None:
+            query_sql = f"{base_sql} OFFSET :offset" if offset > 0 else base_sql
+            if offset > 0:
+                params["offset"] = offset
+        else:
+            params["limit"] = limit
+            params["offset"] = offset
+            query_sql = f"{base_sql} LIMIT :limit OFFSET :offset"
+
+        result = await session.execute(text(query_sql), params)
+        records = [dict(row) for row in result.mappings().all()]
+
+        return {
+            "results": records,
+            "pagination": {
+                "limit": limit,
+                "offset": offset,
+                "returned": len(records),
+                "total": total_count,
+                "has_more": (limit is not None) and ((offset + len(records)) < total_count),
+            },
         }

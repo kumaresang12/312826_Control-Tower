@@ -36,9 +36,6 @@ from reinvention_ai_control_tower.data_models.telemetry import (
 )
 from reinvention_ai_control_tower.db_operations.event_fact_db import EventFactDB
 from reinvention_ai_control_tower.db_operations.module_detail_db import ModuleDetailDB
-from reinvention_ai_control_tower.db_operations.normalized_events_db import (
-    NormalizedEventsDB,
-)
 from reinvention_ai_control_tower.ingestion.consumer import (
     _build_normalized_event_data,
 )
@@ -665,16 +662,22 @@ def _requires_clarification_for_sql(sql: str) -> bool:
     return bool(re.search(r"\b1\s*=\s*0\b", sql))
 
 
-# apply selected fields
 def apply_select_fields(sql: str) -> str:
     logging.debug("Original SQL from LLM: %s", sql)
     if sql.strip().lower().startswith("select *"):
-        sql = re.sub(
-            r"(?i)^\s*select\s+\*",
-            "SELECT event_id, event_type, event_category, event_time, tenant_id",
-            sql,
-            count=1,
-        )
+        # Determine target table so we expand * with the right column set.
+        lower = sql.lower()
+        if "llm_usage" in lower:
+            fields = "event_time, event_id, tenant_id, module_name, model_name, input_tokens, output_tokens, total_tokens, total_cost_usd"
+        elif any(t in lower for t in ("tools_event_details", "connectors_event_details",
+                                      "memory_event_details", "canvas_event_details",
+                                      "hub_event_details", "marketplace_event_details")):
+            # Module detail table — keep only safe non-payload columns
+            fields = "event_time, event_id, tenant_id, region, event_type"
+        else:
+            # Default: event_fact columns
+            fields = "event_time, event_id, event_type, module_name, status, latency_ms, error_code, tenant_id"
+        sql = re.sub(r"(?i)^\s*select\s+\*", f"SELECT {fields}", sql, count=1)
         logging.debug("Replaced SELECT * with explicit fields: %s", sql)
     return sql
 
@@ -689,8 +692,8 @@ async def generate_sql_and_query_events(
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
-    Generate a SQL query for normalized_events using LLM based on user prompt,
-    then execute the query and return the results.
+    Generate a SQL query against event_fact / {module}_event_details / llm_usage
+    using LLM based on user prompt, then execute and return results.
     """
     tenant_id = current_user.get("tenant_id")
     if not tenant_id:
@@ -749,7 +752,7 @@ async def generate_sql_and_query_events(
 
             usage = get_last_llm_usage()
             sql = apply_select_fields(sql)
-            events_db = NormalizedEventsDB()
+            events_db = EventFactDB()
 
             logging.info(
                 "[fetch_event_info] sql=%s prompt_to_query_ms=%.2f input_tokens=%s output_tokens=%s",

@@ -30,6 +30,10 @@ from reinvention_ai_control_tower.services.evidence.export_format_converter impo
     json_to_csv,
     json_to_pdf,
 )
+from reinvention_ai_control_tower.services.llm_sql_service import (
+    call_litellm_sql_generator,
+    extract_sql_from_response,
+)
 from reinvention_ai_control_tower.storage.s3_client import S3Client
 
 logger = logging.getLogger(__name__)
@@ -302,31 +306,86 @@ class EvidenceExportWorker:
                 message="Querying event fact",
             )
 
-            start = datetime.fromisoformat(request["time_window"]["start"])
-            end = datetime.fromisoformat(request["time_window"]["end"])
             filters = request.get("filters") or {}
 
+            # --- Generate SQL via LLM ---
+            prompt = self._build_export_prompt(
+                export_type=request["export_type"],
+                time_window=request["time_window"],
+                filters=filters,
+                purpose=request.get("purpose"),
+            )
+            logger.info(
+                "[export_worker] generating SQL via LLM | export_id=%s export_type=%s",
+                export_id,
+                request["export_type"],
+            )
+            llm_response = await call_litellm_sql_generator(prompt, caller_tenant_id=tenant_id)
+            llm_lower = llm_response.strip().lower()
+
+            if llm_lower.startswith("error:"):
+                error_msg = llm_response.strip()[6:].strip()
+                logger.error(
+                    "[export_worker] LLM SQL generation failed | export_id=%s error=%s",
+                    export_id,
+                    error_msg,
+                )
+                await self._update_export_status(
+                    session=session,
+                    export_id=export_id,
+                    tenant_id=tenant_id,
+                    export_type=request["export_type"],
+                    status="failed",
+                    progress={"current_step": "sql_generation_failed"},
+                    result={"error_message": f"SQL generation failed: {error_msg}"},
+                    message=f"SQL generation failed: {error_msg}",
+                )
+                return
+
+            rest = llm_response.strip()[4:].strip() if llm_lower.startswith("sql:") else llm_response.strip()
+            sql, _ = extract_sql_from_response(f"sql: {rest}")
+            if not sql or not sql.strip().upper().startswith("SELECT"):
+                logger.error(
+                    "[export_worker] invalid SQL from LLM | export_id=%s sql=%s",
+                    export_id,
+                    sql,
+                )
+                await self._update_export_status(
+                    session=session,
+                    export_id=export_id,
+                    tenant_id=tenant_id,
+                    export_type=request["export_type"],
+                    status="failed",
+                    progress={"current_step": "sql_generation_failed"},
+                    result={"error_message": "LLM did not return a valid SELECT statement"},
+                    message="LLM did not return a valid SELECT statement",
+                )
+                return
+
+            logger.info("[export_worker] SQL generated | export_id=%s sql=%s", export_id, sql)
+
+            # --- Paginate through results using LLM-generated SQL ---
             events: list[dict[str, Any]] = []
             offset = 0
-            limit = 1000
+            page_size = 1000
             total_count = 0
 
             while True:
-                page, total = await self._events_db.query_events_with_filters(
+                result_page = await self._events_db.execute_llm_sql_query(
                     session=session,
                     tenant_id=tenant_id,
-                    time_window=(start, end),
-                    filters=filters,
-                    limit=limit,
+                    sql_query=sql,
+                    limit=page_size,
                     offset=offset,
                 )
-                total_count = total
+                page = result_page["results"]
+                total_count = result_page["pagination"]["total"]
                 if not page:
                     break
                 events.extend(page)
                 offset += len(page)
 
-                progress_percent = min(90, int((len(events) / max(total, 1)) * 80) + 10)
+                progress_percent = min(90, int((len(events) / max(total_count, 1)) * 80) + 10)
                 await self._update_export_status(
                     session=session,
                     export_id=export_id,
@@ -339,6 +398,9 @@ class EvidenceExportWorker:
                     },
                     message="Building export bundle",
                 )
+
+                if not result_page["pagination"]["has_more"]:
+                    break
 
             export_doc = {
                 "export_id": export_id,
@@ -447,6 +509,108 @@ class EvidenceExportWorker:
                 },
                 message="Export completed",
             )
+
+    @staticmethod
+    def _build_export_prompt(
+        export_type: str,
+        time_window: dict[str, Any],
+        filters: dict[str, Any],
+        purpose: str | None,
+    ) -> str:
+        """Build an LLM prompt from export request fields.
+
+        The prompt is fed to call_litellm_sql_generator which already has
+        the full schema in its system prompt, so we only describe WHAT we
+        want, not HOW to query.
+        """
+        parts: list[str] = [f"Export type: {export_type}."]
+
+        start = time_window.get("start", "")
+        end = time_window.get("end", "")
+        parts.append(f"Time window: from {start} to {end}.")
+
+        if filters:
+            event_types = filters.get("event_types") or []
+            if event_types:
+                parts.append(f"Filter event_type IN: {', '.join(event_types)}.")
+
+            modules = filters.get("event_categories") or filters.get("modules") or []
+            if modules:
+                parts.append(f"Filter module_name IN: {', '.join(modules)}.")
+
+            statuses = filters.get("status") or []
+            if isinstance(statuses, str):
+                statuses = [statuses]
+            if statuses:
+                parts.append(f"Filter status IN: {', '.join(statuses)}.")
+
+            if filters.get("run_id"):
+                parts.append(f"Filter run_id = {filters['run_id']}.")
+
+            if filters.get("trace_id"):
+                parts.append(f"Filter trace_id = {filters['trace_id']}.")
+
+            if filters.get("connector_id"):
+                parts.append(
+                    f"Filter connector_id = {filters['connector_id']}."
+                    " Join connectors_event_details to include connector_id and operation."
+                )
+
+            if filters.get("tool_id"):
+                parts.append(
+                    f"Filter tool_id = {filters['tool_id']}."
+                    " Join tools_event_details to include tool_id and artifact_type."
+                )
+
+            if filters.get("region"):
+                parts.append(f"Filter region = {filters['region']}.")
+
+            if filters.get("severity"):
+                parts.append(f"Filter severity = {filters['severity']}.")
+
+        # Per-export-type column and ordering guidance
+        _COLUMN_HINTS: dict[str, str] = {
+            "AUDIT_TIMELINE": (
+                "Select event_time, event_id, event_type, module_name, status,"
+                " latency_ms, error_code, region, actor_type, user_id, tenant_id."
+                " Order by event_time ASC."
+            ),
+            "RESIDENCY_REPORT": (
+                "Select event_time, event_id, event_type, module_name, region,"
+                " status, tenant_id."
+                " If connector filter applied, also include connector_id and operation."
+                " Order by event_time ASC."
+            ),
+            "ACCESS_CHANGES": (
+                "Select event_time, event_id, event_type, module_name, status,"
+                " actor_type, user_id, error_code, tenant_id."
+                " Order by event_time ASC."
+            ),
+            "INSTALL_ACTIVE": (
+                "Select event_time, event_id, event_type, module_name, status, tenant_id."
+                " Order by event_time ASC."
+            ),
+            "INCIDENT_BUNDLE": (
+                "Select event_time, event_id, event_type, module_name, status,"
+                " latency_ms, error_code, trace_id, run_id, actor_type, user_id,"
+                " region, tenant_id."
+                " Order by event_time ASC."
+            ),
+            "COMPLIANCE_PACK": (
+                "Select event_time, event_id, event_type, module_name, status,"
+                " error_code, actor_type, user_id, region, tenant_id."
+                " Order by event_time ASC."
+            ),
+        }
+        parts.append(_COLUMN_HINTS.get(export_type, "Order by event_time ASC."))
+
+        if purpose:
+            parts.append(f"Purpose: {purpose}.")
+
+        # Tell the LLM not to add a LIMIT — the worker handles pagination itself
+        parts.append("Do not add a LIMIT clause; return all matching events.")
+
+        return " ".join(parts)
 
     @staticmethod
     def _tenant_bucket_name(tenant_id: str) -> str:

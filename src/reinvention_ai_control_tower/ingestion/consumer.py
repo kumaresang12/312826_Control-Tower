@@ -301,6 +301,30 @@ class EventConsumer:
         )
 
     # ── Main per-message pipeline ────────────────────────────────────────────
+    @staticmethod
+    def _trace_id_from_kafka_headers(kafka_msg: Any) -> str | None:
+        """
+        Extract the W3C trace_id from a Kafka message's traceparent header.
+
+        Format: "00-<trace_id_32hex>-<span_id_16hex>-<flags_2hex>". Returns the
+        32-char trace_id hex string when present and valid, else None.
+
+        This is how trace context flows when a producer is auto-instrumented
+        with opentelemetry-instrumentation-kafka-python / -confluent-kafka.
+        """
+        headers = kafka_msg.headers() if kafka_msg else None
+        if not headers:
+            return None
+        for k, v in headers:
+            if k == "traceparent" and v:
+                try:
+                    parts = v.decode("ascii").split("-")
+                except Exception:
+                    return None
+                if len(parts) >= 3 and len(parts[1]) == 32:
+                    return parts[1]
+                return None
+        return None
 
     async def _process_message(self, message: bytes, kafka_msg: Any):
         """
@@ -346,6 +370,26 @@ class EventConsumer:
                 logger.warning("[REJECTED] stage=envelope (malformed JSON): %s", exc)
                 return
 
+            event = json.loads(message.decode("utf-8"))
+            # The W3C traceparent injected by producer-side OTel kafka
+            # instrumentation is the authoritative distributed trace_id.
+            # When present, it overrides any payload-level fallback the
+            # producer may have generated (e.g. a fresh UUID).
+            header_trace_id = self._trace_id_from_kafka_headers(kafka_msg)
+            payload_trace_id = event.get("trace_id")
+            logger.info(
+                "TRACE-DEBUG topic=%s event_type=%s event_id=%s | "
+                "header_traceparent_trace_id=%s | payload_trace_id=%s | "
+                "final_trace_id=%s",
+                kafka_msg.topic() if kafka_msg else "?",
+                event.get("event_type", "unknown"),
+                event.get("event_id", "?"),
+                header_trace_id or "<none>",
+                payload_trace_id or "<none>",
+                header_trace_id or payload_trace_id or "<none>",
+            )
+            if header_trace_id:
+                event["trace_id"] = header_trace_id
             event_type = event.get("event_type", "unknown")
             module_name = event_type.split(".")[0] if "." in event_type else ""
 

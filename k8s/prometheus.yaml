@@ -65,6 +65,7 @@ data:
               - 'postgres-exporter:9187'
             labels:
               namespace: control-tower
+              kubernetes_namespace: control-tower
               release: "14"
 
       - job_name: 'litellm-postgresql'
@@ -73,6 +74,7 @@ data:
               - 'postgres-exporter-litellm:9187'
             labels:
               namespace: litellm
+              kubernetes_namespace: litellm
               release: "14"
 
       - job_name: 'redis'

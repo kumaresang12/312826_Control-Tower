@@ -91,10 +91,10 @@ class ToolsLlmUsageRecorded(BasePayload):
     tool_id: str
     provider: str
     model_name: str
-    request_id: str
+    request_id: Optional[str] = None
     source_event_id: str
     tenant_id: str
-    trace_id: str
+    trace_id: Optional[str] = None
     run_id: Optional[str] = None
     region: str
     user_id_hash: Optional[str] = None
@@ -104,7 +104,7 @@ class ToolsLlmUsageRecorded(BasePayload):
     output_tokens: Optional[int] = None
     total_tokens: Optional[int] = None
     end_to_end_latency_ms: Optional[int] = None
-    cost_usd: Optional[str] = None
+    cost_usd: Optional[float | str] = None
     cost_status: Optional[str] = None
     error_type: Optional[str] = None
     idempotency_key: str
@@ -113,9 +113,7 @@ class ToolsLlmUsageRecorded(BasePayload):
 
 class ToolsToolCompletedBackend(BasePayload):
     """tools.tool.completed — Backend source"""
-    version: Optional[str] = None
     tool_id: str
-    artifact_id: Optional[str] = None
     latency_ms: int
 
 
@@ -145,6 +143,7 @@ class ToolsToolCompletedMcp(BasePayload):
 
 class ToolsArtifactCreated(BasePayload):
     """tools.artifact.created"""
+    artifact_id: str
     artifact_type: str
     version: str
     classification: Optional[str] = None

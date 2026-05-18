@@ -13,6 +13,7 @@ resources:
   - consumers.yaml
   - scheduler.yaml
   - prometheus.yaml
+  - exporters.yaml
   - loki.yaml
   - jaeger.yaml
   - grafana.yaml

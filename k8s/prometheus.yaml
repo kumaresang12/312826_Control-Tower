@@ -56,6 +56,119 @@ data:
         static_configs:
           - targets:
               - 'otel-collector:8889'
+
+      # ── Category A: exporters deployed in control-tower namespace ─────────
+
+      - job_name: 'timescaledb'
+        static_configs:
+          - targets:
+              - 'postgres-exporter:9187'
+
+      - job_name: 'litellm-postgresql'
+        static_configs:
+          - targets:
+              - 'postgres-exporter-litellm:9187'
+
+      - job_name: 'redis'
+        static_configs:
+          - targets:
+              - 'redis-exporter:9121'
+
+      - job_name: 'kafka'
+        static_configs:
+          - targets:
+              - 'kafka-exporter:9308'
+
+      - job_name: 'elasticsearch'
+        static_configs:
+          - targets:
+              - 'elasticsearch-exporter:9114'
+
+      # ── Category B: native metrics endpoints, scrape-job only ────────────
+
+      - job_name: 'milvus'
+        static_configs:
+          - targets:
+              - 'milvus.milvus.svc.cluster.local:9091'
+
+      - job_name: 'milvus-etcd'
+        metrics_path: '/metrics'
+        static_configs:
+          - targets:
+              - 'milvus-etcd.milvus.svc.cluster.local:2379'
+
+      - job_name: 'temporal'
+        static_configs:
+          - targets:
+              - 'temporal-frontend-headless.temporal.svc.cluster.local:9090'
+              - 'temporal-history-headless.temporal.svc.cluster.local:9090'
+              - 'temporal-matching-headless.temporal.svc.cluster.local:9090'
+              - 'temporal-worker-headless.temporal.svc.cluster.local:9090'
+
+      - job_name: 'litellm'
+        metrics_path: '/metrics'
+        static_configs:
+          - targets:
+              - 'litellm.litellm.svc.cluster.local:4000'
+
+      - job_name: 'minio'
+        metrics_path: '/minio/v2/metrics/cluster'
+        static_configs:
+          - targets:
+              - 'minio.minio.svc.cluster.local:9000'
+
+      - job_name: 'opa'
+        metrics_path: '/metrics'
+        static_configs:
+          - targets:
+              - 'opa.opa.svc.cluster.local:8181'
+
+      - job_name: 'cert-manager'
+        static_configs:
+          - targets:
+              - 'cert-manager.cert-manager.svc.cluster.local:9402'
+
+      - job_name: 'knative'
+        static_configs:
+          - targets:
+              - 'activator-service.knative-serving.svc.cluster.local:9090'
+              - 'autoscaler.knative-serving.svc.cluster.local:9090'
+              - 'controller.knative-serving.svc.cluster.local:9090'
+
+      - job_name: 'keycloak'
+        metrics_path: '/metrics'
+        static_configs:
+          - targets:
+              - 'keycloak.keycloak.svc.cluster.local:8080'
+
+      - job_name: 'dcgm'
+        static_configs:
+          - targets:
+              - 'dcgm-exporter-service.amazon-cloudwatch.svc.cluster.local:9400'
+
+      - job_name: 'neuron'
+        metrics_path: '/metrics'
+        static_configs:
+          - targets:
+              - 'neuron-monitor-service.amazon-cloudwatch.svc.cluster.local:8000'
+
+      # NGINX Ingress exposes metrics on pod port 10254 (not a K8s Service).
+      # Scrape via Kubernetes SD so Prometheus discovers pods automatically.
+      - job_name: 'ingress-nginx'
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: ['ingress-nginx']
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+            regex: ingress-nginx
+            action: keep
+          - source_labels: [__address__]
+            regex: '(.+):\d+'
+            replacement: '${1}:10254'
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
 ---
 apiVersion: v1
 kind: Service

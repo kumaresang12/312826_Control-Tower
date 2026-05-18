@@ -13,3 +13,23 @@ scrape_configs:
         - 'connectors-consumer:8005'
         - 'memory-consumer:8005'
         - 'marketplace-consumer:8005'
+
+  - job_name: 'postgres-timescaledb'
+    static_configs:
+      - targets:
+        - 'postgres-exporter:9187'
+
+  - job_name: 'postgres-litellm'
+    static_configs:
+      - targets:
+        - 'postgres-exporter-litellm:9187'
+
+  - job_name: 'redis'
+    static_configs:
+      - targets:
+        - 'redis-exporter:9121'
+
+  - job_name: 'kafka'
+    static_configs:
+      - targets:
+        - 'kafka-exporter:9308'

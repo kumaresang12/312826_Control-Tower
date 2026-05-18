@@ -156,7 +156,7 @@ ROUTING GUIDANCE — PREFER NO-JOIN QUERIES:
   with module_name filter. DO NOT join unless a module-specific column is in SELECT
   or WHERE. Examples: slowest connector calls → event_fact WHERE module_name='connectors';
   failed memory ops → event_fact WHERE module_name='memory' AND status='failure'.
-- Only JOIN {module}_event_details when the query explicitly needs a column that
+- Only JOIN {{module}}_event_details when the query explicitly needs a column that
   exists only in that detail table (connector_id, tool_id, artifact_id, workflow_id,
   project_id, asset_id, memory_id, operation from connectors/memory).
 - For LLM cost / token spend / model usage → use llm_usage directly (no JOIN).

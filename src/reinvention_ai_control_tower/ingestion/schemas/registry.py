@@ -13,27 +13,37 @@ from typing import Type
 from .base import BasePayload
 from .llm import LlmUsageRecorded
 from .canvas import (
-    CanvasCTTaskProjectDetailsUpdated,
-    CanvasCTTaskTeamMemberAdded,
-    CanvasCTTaskTeamMemberRemoved,
-    CanvasCTTaskProjectArchived,
-    CanvasCTTaskProjectRestored,
-    CanvasCTTaskTaskAssigned,
-    CanvasCTTaskTaskUnassigned,
     CanvasProjectCreated,
     CanvasProjectFailed,
+    CanvasProjectUpdated,
+    CanvasProjectTeamMemberAdded,
+    CanvasProjectTeamMemberRemoved,
+    CanvasProjectArchived,
+    CanvasProjectRestored,
+    CanvasProjectDeleted,
     CanvasJourneyCreated,
+    CanvasJourneyDeleted,
     CanvasJourneyPhaseAdded,
     CanvasJourneyPhaseUpdated,
+    CanvasJourneyPhaseRemoved,
+    CanvasJourneyPhaseCreationFailed,
+    CanvasJourneyPhaseRestored,
     CanvasJourneyStepAdded,
     CanvasJourneyStepUpdated,
     CanvasJourneyStepRemoved,
+    CanvasJourneyStepRestored,
     CanvasJourneyStepTeamMemberAdded,
     CanvasJourneyStepTeamMemberRemoved,
     CanvasJourneyStepCreationFailed,
     CanvasTaskAssignFailed,
+    CanvasTaskAssigned,
+    CanvasTaskUnassigned,
+    CanvasTaskCompleted,
+    CanvasTaskCreationFailed,
     CanvasSessionCreated,
     CanvasSessionUpdated,
+    CanvasSessionDeleted,
+    CanvasSessionRestored,
     CanvasSessionCreateFailed,
 )
 from .memory import (
@@ -147,40 +157,49 @@ PAYLOAD_REGISTRY: dict[str, Type[BasePayload]] = {
     "llm.usage.recorded": LlmUsageRecorded,
     "tools.llm.usage.recorded": LlmUsageRecorded,
 
-    # ── Canvas — tools.control_tower_task.* ──────────────────────────────────
-    "tools.control_tower_task.project_details_updated": CanvasCTTaskProjectDetailsUpdated,
-    "tools.control_tower_task.team_member_added": CanvasCTTaskTeamMemberAdded,
-    "tools.control_tower_task.team_member_removed": CanvasCTTaskTeamMemberRemoved,
-    "tools.control_tower_task.project_archived": CanvasCTTaskProjectArchived,
-    "tools.control_tower_task.project_restored": CanvasCTTaskProjectRestored,
-    "tools.control_tower_task.task_assigned": CanvasCTTaskTaskAssigned,
-    "tools.control_tower_task.task_unassigned": CanvasCTTaskTaskUnassigned,
 
     # ── Canvas — canvas.project.* ────────────────────────────────────────────
     "canvas.project.created": CanvasProjectCreated,
     "canvas.project.failed": CanvasProjectFailed,
+    "canvas.project.updated": CanvasProjectUpdated,
+    "canvas.project.team_member.added": CanvasProjectTeamMemberAdded,
+    "canvas.project.team_member.removed": CanvasProjectTeamMemberRemoved,
+    "canvas.project.archived": CanvasProjectArchived,
+    "canvas.project.restored": CanvasProjectRestored,
+    "canvas.project.deleted": CanvasProjectDeleted,
 
     # ── Canvas — canvas.journey.* ────────────────────────────────────────────
     "canvas.journey.created": CanvasJourneyCreated,
+    "canvas.journey.deleted": CanvasJourneyDeleted,
 
     # ── Canvas — canvas.journey_phase.* ──────────────────────────────────────
     "canvas.journey_phase.added": CanvasJourneyPhaseAdded,
     "canvas.journey_phase.updated": CanvasJourneyPhaseUpdated,
+    "canvas.journey_phase.removed": CanvasJourneyPhaseRemoved,
+    "canvas.journey_phase.creation_failed": CanvasJourneyPhaseCreationFailed,
+    "canvas.journey_phase.restored": CanvasJourneyPhaseRestored,
 
     # ── Canvas — canvas.journey_step.* ───────────────────────────────────────
     "canvas.journey_step.added": CanvasJourneyStepAdded,
     "canvas.journey_step.updated": CanvasJourneyStepUpdated,
     "canvas.journey_step.removed": CanvasJourneyStepRemoved,
+    "canvas.journey_step.restored": CanvasJourneyStepRestored,
     "canvas.journey_step.team_member.added": CanvasJourneyStepTeamMemberAdded,
     "canvas.journey_step.team_member.removed": CanvasJourneyStepTeamMemberRemoved,
     "canvas.journey_step.creation_failed": CanvasJourneyStepCreationFailed,
 
     # ── Canvas — canvas.task.* ───────────────────────────────────────────────
     "canvas.task.assign_failed": CanvasTaskAssignFailed,
+    "canvas.task.assigned": CanvasTaskAssigned,
+    "canvas.task.unassigned": CanvasTaskUnassigned,
+    "canvas.task.completed": CanvasTaskCompleted,
+    "canvas.task.creation_failed": CanvasTaskCreationFailed,
 
     # ── Canvas — canvas.session.* ────────────────────────────────────────────
     "canvas.session.created": CanvasSessionCreated,
     "canvas.session.updated": CanvasSessionUpdated,
+    "canvas.session.deleted": CanvasSessionDeleted,
+    "canvas.session.restored": CanvasSessionRestored,
     "canvas.session.create_failed": CanvasSessionCreateFailed,
 
     # ── Memory — API layer ────────────────────────────────────────────────────

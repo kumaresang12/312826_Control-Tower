@@ -65,6 +65,7 @@ data:
               - 'postgres-exporter:9187'
             labels:
               namespace: control-tower
+              release: "14"
 
       - job_name: 'litellm-postgresql'
         static_configs:
@@ -72,6 +73,7 @@ data:
               - 'postgres-exporter-litellm:9187'
             labels:
               namespace: litellm
+              release: "14"
 
       - job_name: 'redis'
         static_configs:

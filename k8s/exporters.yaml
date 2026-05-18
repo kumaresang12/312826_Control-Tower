@@ -29,6 +29,9 @@ spec:
           image: prometheuscommunity/postgres-exporter:latest
           ports:
             - containerPort: 9187
+          args:
+            - "--collector.postmaster"
+            - "--collector.stat_checkpointer"
           env:
             - name: DATA_SOURCE_NAME
               valueFrom:
@@ -87,6 +90,9 @@ spec:
           image: prometheuscommunity/postgres-exporter:latest
           ports:
             - containerPort: 9187
+          args:
+            - "--collector.postmaster"
+            - "--collector.stat_checkpointer"
           env:
             - name: DATA_SOURCE_NAME
               valueFrom:

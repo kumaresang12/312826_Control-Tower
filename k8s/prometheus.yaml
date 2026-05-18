@@ -63,26 +63,36 @@ data:
         static_configs:
           - targets:
               - 'postgres-exporter:9187'
+            labels:
+              namespace: control-tower
 
       - job_name: 'litellm-postgresql'
         static_configs:
           - targets:
               - 'postgres-exporter-litellm:9187'
+            labels:
+              namespace: litellm
 
       - job_name: 'redis'
         static_configs:
           - targets:
               - 'redis-exporter:9121'
+            labels:
+              namespace: redis
 
       - job_name: 'kafka'
         static_configs:
           - targets:
               - 'kafka-exporter:9308'
+            labels:
+              namespace: kafka
 
       - job_name: 'elasticsearch'
         static_configs:
           - targets:
               - 'elasticsearch-exporter:9114'
+            labels:
+              namespace: temporal
 
       # ── Category B: native metrics endpoints, scrape-job only ────────────
 

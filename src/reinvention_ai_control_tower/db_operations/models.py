@@ -560,7 +560,7 @@ class CanvasEventDetail(Base):
     event_type = Column(String(128), index=True)
 
     # Project context (in EVERY canvas event)
-    project_id = Column(PG_UUID(as_uuid=True), index=True)
+    project_id = Column(String(128), index=True)  # Changed from PG_UUID to String
     project_name = Column(String(256))
     owner_user_id = Column(PG_UUID(as_uuid=True), index=True)
     actor_name = Column(String(256))

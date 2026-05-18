@@ -463,6 +463,77 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Prometheus Exporters
+  # ═══════════════════════════════════════════════════════════════════════════
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: control-tower-postgres-exporter
+    environment:
+      DATA_SOURCE_NAME: "postgresql://user:pass@control-tower-timescaledb:5432/control_tower_db?sslmode=disable"
+      PG_EXPORTER_CONSTANT_LABELS: "release=14"
+    ports:
+      - "9187:9187"
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres-exporter-litellm:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: control-tower-postgres-exporter-litellm
+    environment:
+      DATA_SOURCE_NAME: "postgresql://user:pass@control-tower-timescaledb:5432/litellm_db?sslmode=disable"
+      PG_EXPORTER_CONSTANT_LABELS: "release=14"
+    ports:
+      - "9188:9187"
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      init-db:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  redis-exporter:
+    image: oliver006/redis_exporter:latest
+    container_name: control-tower-redis-exporter
+    environment:
+      REDIS_ADDR: "redis://control-tower-redis:6379"
+    ports:
+      - "9121:9121"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:latest
+    container_name: control-tower-kafka-exporter
+    command:
+      - "--kafka.server=control-tower-kafka:9092"
+    ports:
+      - "9308:9308"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      init-kafka:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: control-tower-kafka-ui
+    ports:
+      - "8081:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: control-tower
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: control-tower-kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   kafka_data:
   timescaledb_data:

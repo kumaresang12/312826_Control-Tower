@@ -151,14 +151,22 @@ TABLES (post module-routing migration):
    operation_name, tool_id.
    USE FOR: LLM cost, token spend by model/module/tool.
 
-ROUTING GUIDANCE — PREFER NO-JOIN QUERIES:
-- For latency, status, counts, timelines scoped to a module → use event_fact alone
-  with module_name filter. DO NOT join unless a module-specific column is in SELECT
-  or WHERE. Examples: slowest connector calls → event_fact WHERE module_name='connectors';
-  failed memory ops → event_fact WHERE module_name='memory' AND status='failure'.
-- Only JOIN {{module}}_event_details when the query explicitly needs a column that
-  exists only in that detail table (connector_id, tool_id, artifact_id, workflow_id,
-  project_id, asset_id, memory_id, operation from connectors/memory).
+ROUTING GUIDANCE — PREFER NO-JOIN QUERIES (follow strictly):
+- DEFAULT: use event_fact alone for ALL queries unless the user explicitly asks for
+  a column that does NOT exist in event_fact.
+- event_fact covers: status, latency_ms, error_code, event_type, module_name, run_id,
+  trace_id, actor_type, token_count, severity — these NEVER require a JOIN.
+- DO NOT add JOIN just to get "more detail". If the user asks for "successful tools
+  events", "failed connector calls", "recent hub events", "top 10 slowest memory ops"
+  → use event_fact alone with module_name filter. No JOIN needed.
+- Only JOIN {{module}}_event_details when the user explicitly mentions or requires
+  a column exclusive to that table: tool_id, artifact_id, artifact_type, version,
+  classification (tools); connector_id, operation, auth_method (connectors);
+  memory_id, query_text (memory); project_id, task_id, journey_id (canvas);
+  workflow_id (hub); asset_id (marketplace).
+- WRONG: SELECT tool_id FROM ... JOIN tools_event_details for "successful tools events"
+- RIGHT: SELECT event_time, event_id, event_type, status, latency_ms FROM event_fact
+         WHERE module_name='tools' AND status='success'
 - For LLM cost / token spend / model usage → use llm_usage directly (no JOIN).
 - For run/trace timelines, cross-module counts → use event_fact alone.
 
@@ -186,6 +194,11 @@ RULES:
 10. SQL injection/unsafe: error: Disallowed SQL.
 11. Write ops: error: Only SELECT allowed.
 12. Sensitive fields: error: raw payload contents not allowed.
+13. JOIN column qualification (CRITICAL): when any JOIN is used, EVERY column in SELECT,
+    WHERE, ORDER BY, GROUP BY MUST be prefixed with its table alias (f. or t.).
+    NEVER write bare column names in JOIN queries. Shared columns that exist in BOTH
+    event_fact and detail tables: event_time, event_id, tenant_id, region, event_type,
+    error_code. Bare references to these in JOIN queries cause AmbiguousColumnError.
 
 EXAMPLE INPUT: "failed events"
 EXAMPLE OUTPUT: sql: SELECT event_time, event_id, event_type, module_name, status, error_code FROM event_fact WHERE status='failure' AND tenant_id=:caller_tenant_id AND event_time >= NOW() - INTERVAL '7 days' ORDER BY event_time DESC
@@ -195,6 +208,9 @@ EXAMPLE OUTPUT: sql: SELECT event_time, event_id, event_type, status, latency_ms
 
 EXAMPLE INPUT: "tool invocations by version for tool foo last 24 hours"
 EXAMPLE OUTPUT: sql: SELECT t.version, COUNT(*) AS invocations FROM event_fact f JOIN tools_event_details t ON f.event_id=t.event_id AND f.event_time=t.event_time WHERE f.tenant_id=:caller_tenant_id AND t.tool_id='foo' AND f.event_time >= NOW() - INTERVAL '24 hours' GROUP BY t.version
+
+EXAMPLE INPUT: "successful tools events last 7 days"
+EXAMPLE OUTPUT: sql: SELECT f.event_time, f.event_id, f.event_type, t.tool_id, t.invocation_id, t.artifact_id, t.version FROM event_fact f JOIN tools_event_details t ON f.event_id=t.event_id AND f.event_time=t.event_time WHERE f.tenant_id=:caller_tenant_id AND f.module_name='tools' AND f.status='success' AND f.event_time >= NOW() - INTERVAL '7 days' ORDER BY f.event_time DESC
 
 EXAMPLE INPUT: "llm cost by model last 7 days"
 EXAMPLE OUTPUT: sql: SELECT model_name, SUM(total_cost_usd) AS cost FROM llm_usage WHERE tenant_id=:caller_tenant_id AND event_time >= NOW() - INTERVAL '7 days' GROUP BY model_name ORDER BY cost DESC
@@ -419,6 +435,38 @@ def _build_fast_path_sql(user_prompt: str) -> Optional[str]:
             "WHERE tenant_id = :caller_tenant_id "
             f"{time_filter} "
             "GROUP BY status ORDER BY event_count DESC;"
+        )
+
+    # Module events queries — event_fact only, no JOIN needed
+    _MODULE_MAP = {
+        "tool": "tools", "tools": "tools",
+        "connector": "connectors", "connectors": "connectors",
+        "memory": "memory",
+        "canvas": "canvas",
+        "hub": "hub",
+        "marketplace": "marketplace",
+    }
+    _STATUS_MAP = {
+        "success": "success", "successful": "success",
+        "fail": "failure", "failed": "failure", "failure": "failure",
+        "denied": "denied", "pending": "pending", "completed": "completed",
+    }
+    matched_module = next((m for kw, m in _MODULE_MAP.items() if kw in prompt), None)
+    matched_status = next((s for kw, s in _STATUS_MAP.items() if kw in prompt), None)
+    if matched_module and re.search(r"\bevents?\b", prompt):
+        module_filter = f"AND module_name='{matched_module}' "
+        status_filter = f"AND status='{matched_status}' " if matched_status else ""
+        limit_match = re.search(r"\btop\s+(\d+)\b", prompt)
+        limit_clause = f"LIMIT {limit_match.group(1)}" if limit_match else "LIMIT 100"
+        return (
+            "sql: SELECT event_time, event_id, event_type, module_name, status, latency_ms, error_code "
+            "FROM event_fact "
+            "WHERE tenant_id = :caller_tenant_id "
+            f"{module_filter}"
+            f"{status_filter}"
+            f"{time_filter} "
+            "ORDER BY event_time DESC "
+            f"{limit_clause};"
         )
 
     # Slowest / highest latency queries — event_fact only, filter by module_name

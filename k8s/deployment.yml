@@ -86,6 +86,8 @@ spec:
               value: "true"
             - name: AUTH_DEV_MODE
               value: "true"
+            - name: APP_ENV
+              value: "dev"
             # Per-component OTEL service name (overrides configmap's generic "control-tower")
             - name: OTEL_SERVICE_NAME
               value: "control-tower-api"

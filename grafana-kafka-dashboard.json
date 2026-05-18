@@ -63,7 +63,7 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "rate(kafka_topic_partition_current_offset{job=\"kafka\",topic!~\"__.*|.*\\.dlq\"}[1m])",
+          "expr": "rate(kafka_topic_partition_current_offset{job=\"kafka\",topic!~\"__.*|.*[.]dlq\"}[1m])",
           "legendFormat": "{{topic}}",
           "refId": "A"
         }
@@ -127,7 +127,7 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "kafka_topic_partition_current_offset{job=\"kafka\",topic=~\".*\\.dlq\"}",
+          "expr": "kafka_topic_partition_current_offset{job=\"kafka\",topic=~\".*[.]dlq\"}",
           "legendFormat": "{{topic}}",
           "refId": "A",
           "instant": true

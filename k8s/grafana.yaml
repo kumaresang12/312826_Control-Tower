@@ -38,7 +38,6 @@ data:
     datasources:
 
       - name: Prometheus
-        uid: prometheus
         type: prometheus
 
         access: proxy
@@ -49,7 +48,6 @@ data:
 
         editable: true
       - name: Loki
-        uid: loki
         type: loki
         access: proxy
         url: http://loki:3100
@@ -72,7 +70,6 @@ data:
               name: TraceID (Promtail)
               url: '${__value.raw}'
       - name: Jaeger
-        uid: jaeger
         type: jaeger
         access: proxy
         url: http://jaeger:16686

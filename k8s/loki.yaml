@@ -45,7 +45,21 @@ data:
  
     ruler:
       alertmanager_url: http://localhost:9093
- 
+
+    # Promote OTel resource attributes to indexed Loki stream labels so
+    # logs pushed via otel-collector (app services) are filterable by
+    # service name in Grafana without a full-scan regex query.
+    limits_config:
+      otlp_config:
+        resource_attributes:
+          attributes_config:
+            - attribute: service.name
+              action: index_label
+            - attribute: service.namespace
+              action: index_label
+            - attribute: deployment.environment
+              action: index_label
+
     # Disable analytics
     analytics:
       reporting_enabled: false

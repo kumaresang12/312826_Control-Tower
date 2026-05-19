@@ -16,6 +16,7 @@ resources:
   - exporters.yaml
   - loki.yaml
   - jaeger.yaml
+  - promtail.yaml
   - grafana.yaml
   - ingress.yaml
 # kafka-ui.yaml is applied separately (lives in the kafka namespace):

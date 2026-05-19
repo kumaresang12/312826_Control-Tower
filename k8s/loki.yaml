@@ -49,15 +49,16 @@ data:
     # Promote OTel resource attributes to indexed Loki stream labels so
     # logs pushed via otel-collector (app services) are filterable by
     # service name in Grafana without a full-scan regex query.
+    # Loki 3.0 uses `regex` (not `attribute`) as the field name.
     limits_config:
       otlp_config:
         resource_attributes:
           attributes_config:
-            - attribute: service.name
+            - regex: service\.name
               action: index_label
-            - attribute: service.namespace
+            - regex: service\.namespace
               action: index_label
-            - attribute: deployment.environment
+            - regex: deployment\.environment
               action: index_label
 
     # Disable analytics

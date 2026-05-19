@@ -1,4 +1,19 @@
 apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-data
+  namespace: control-tower
+  labels:
+    app: grafana
+    component: monitoring
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
 
 kind: ConfigMap
 
@@ -23,7 +38,7 @@ data:
     datasources:
 
       - name: Prometheus
-
+        uid: prometheus
         type: prometheus
 
         access: proxy
@@ -34,21 +49,30 @@ data:
 
         editable: true
       - name: Loki
+        uid: loki
         type: loki
         access: proxy
         url: http://loki:3100
         isDefault: false
         editable: true
         jsonData:
-          # Turn trace_id values in log lines into clickable Jaeger links.
-          # Matches both JSON logs ({"trace_id":"<id>"}) and plain-text logs
-          # (trace_id=<id>) emitted by OTel-instrumented Python services.
           derivedFields:
+            # OTLP-pushed logs: traceID stored as Loki structured metadata label.
+            # matcherType:label reads the label value directly (no body regex needed).
             - datasourceName: Jaeger
-              matcherRegex: '(?i)trace[_-]?id[":\s=]+([a-f0-9]{32})'
+              matcherType: label
+              matcherQuery: traceID
               name: TraceID
               url: '${__value.raw}'
+            # Promtail JSON logs: trace_id extracted from log body by Promtail pipeline
+            # and promoted to a Loki label — also reachable via matcherType:label.
+            - datasourceName: Jaeger
+              matcherType: label
+              matcherQuery: trace_id
+              name: TraceID (Promtail)
+              url: '${__value.raw}'
       - name: Jaeger
+        uid: jaeger
         type: jaeger
         access: proxy
         url: http://jaeger:16686
@@ -276,7 +300,7 @@ spec:
             name: grafana-config
 
         - name: grafana-data
-
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: grafana-data
 
  

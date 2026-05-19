@@ -239,6 +239,14 @@ spec:
 
               mountPath: /var/lib/grafana
 
+            - name: grafana-dashboard-provider
+
+              mountPath: /etc/grafana/provisioning/dashboards
+
+            - name: grafana-custom-dashboards
+
+              mountPath: /var/lib/grafana/dashboards
+
           livenessProbe:
 
             httpGet:
@@ -302,5 +310,13 @@ spec:
         - name: grafana-data
           persistentVolumeClaim:
             claimName: grafana-data
+
+        - name: grafana-dashboard-provider
+          configMap:
+            name: grafana-dashboard-provider
+
+        - name: grafana-custom-dashboards
+          configMap:
+            name: grafana-custom-dashboards
 
  

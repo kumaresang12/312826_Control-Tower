@@ -18,6 +18,7 @@ resources:
   - jaeger.yaml
   - promtail.yaml
   - grafana.yaml
+  - grafana-dashboards.yaml
   - ingress.yaml
 # kafka-ui.yaml is applied separately (lives in the kafka namespace):
 #   kubectl apply -f k8s/kafka-ui.yaml

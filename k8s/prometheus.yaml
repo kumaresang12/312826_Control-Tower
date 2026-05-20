@@ -149,6 +149,29 @@ data:
               - 'autoscaler.knative-serving.svc.cluster.local:9090'
               - 'controller.knative-serving.svc.cluster.local:9090'
 
+      # Queue-proxy sidecar metrics from ih-agent revision pods.
+      # Labels each series with service_name and namespace_name so the
+      # Knative dashboard can filter by revision.
+      - job_name: 'knative-revisions'
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: ['ih-agent']
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_serving_knative_dev_revision]
+            action: keep
+            regex: .+
+          - source_labels: [__address__]
+            regex: '(.+):\d+'
+            replacement: '${1}:9090'
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_label_serving_knative_dev_service]
+            target_label: service_name
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace_name
+          - source_labels: [__meta_kubernetes_pod_label_serving_knative_dev_revision]
+            target_label: revision_name
+
       - job_name: 'keycloak'
         metrics_path: '/metrics'
         static_configs:

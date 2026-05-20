@@ -27,6 +27,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from confluent_kafka import Consumer, KafkaError
+from opentelemetry import trace
+from opentelemetry.propagate import extract
 
 from reinvention_ai_control_tower.anomaly import get_engine
 from reinvention_ai_control_tower.config import settings
@@ -62,6 +64,7 @@ from reinvention_ai_control_tower.ingestion.storage.raw_archive import (
 )
 
 logger = logging.getLogger(__name__)
+tracer = trace.get_tracer(__name__)
 
 
 # Columns that exist on NormalizedEvent (used to filter merged dicts).
@@ -326,6 +329,23 @@ class EventConsumer:
                 return None
         return None
 
+    @staticmethod
+    def _extract_kafka_trace_context(kafka_msg: Any):
+        """
+        Build an OTel Context from a Kafka message's headers so the consumer
+        span continues the producer's distributed trace. Returns an empty
+        Context when no traceparent header is present (a fresh root span is
+        started in that case).
+        """
+        if not kafka_msg:
+            return extract({})
+        raw_headers = kafka_msg.headers() or []
+        headers = {
+            k: (v.decode("utf-8", errors="replace") if isinstance(v, (bytes, bytearray)) else v)
+            for k, v in raw_headers
+        }
+        return extract(headers)
+
     async def _process_message(self, message: bytes, kafka_msg: Any):
         """
         Process a single message through three validation gates:
@@ -336,7 +356,30 @@ class EventConsumer:
         Any gate failure → publish to DLQ topic `{module}.dlq`, commit Kafka
         offset, return (no DB write). On full success → normalize → anomaly →
         enqueue for batch commit.
+
+        A `kafka.consume` span wraps the entire body so every log line emitted
+        during processing carries the active trace_id/span_id (stamped onto
+        the LogRecord by opentelemetry-instrumentation-logging). When the
+        producer included a W3C `traceparent` header, the span continues that
+        trace; otherwise a fresh root span is started.
         """
+        parent_ctx = self._extract_kafka_trace_context(kafka_msg)
+        span_attrs = {
+            "messaging.system": "kafka",
+            "messaging.operation": "process",
+            "messaging.destination.name": kafka_msg.topic() if kafka_msg else "",
+            "messaging.kafka.partition": kafka_msg.partition() if kafka_msg else -1,
+            "messaging.kafka.offset": kafka_msg.offset() if kafka_msg else -1,
+        }
+        with tracer.start_as_current_span(
+            "kafka.consume",
+            context=parent_ctx,
+            kind=trace.SpanKind.CONSUMER,
+            attributes=span_attrs,
+        ):
+            await self._process_message_body(message, kafka_msg)
+
+    async def _process_message_body(self, message: bytes, kafka_msg: Any):
         start_time = time.time()
 
         # Track first event
@@ -693,6 +736,14 @@ class EventConsumer:
             )
 
             if should_flush and batch:
+              with tracer.start_as_current_span(
+                  "kafka.commit_batch",
+                  attributes={
+                      "messaging.system": "kafka",
+                      "messaging.operation": "commit",
+                      "messaging.batch.size": len(batch),
+                  },
+              ):
                 try:
                     db_commit_start = time.time()
 

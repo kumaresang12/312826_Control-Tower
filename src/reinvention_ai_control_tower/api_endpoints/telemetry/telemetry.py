@@ -7,7 +7,7 @@ import logging
 import re
 import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi.responses import StreamingResponse
@@ -140,7 +140,7 @@ def _resolve_query_window(
             detail="Provide both start_time and end_time, or neither.",
         )
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     window_hours = {
         "1h": 1,
         "6h": 6,

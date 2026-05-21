@@ -39,15 +39,25 @@ DS_NAME = {
 }
 
 # Community dashboards from grafana.com: (label, grafana_com_id)
+#
+# NOTE: The authoritative deploy path is now Kustomize — these JSONs live in
+# k8s/dashboards/community-{large,small}/ and `kubectl apply -k k8s/` puts
+# them into Grafana automatically. This list only matters for the manual
+# port-forward import flow below and for `--generate-k8s` regeneration.
 COMMUNITY_DASHBOARDS = [
-    ("Elasticsearch",           14191),
-    ("MinIO",                   13502),
-    ("NGINX Ingress",            9614),
-    ("PostgreSQL / TimescaleDB", 9628),
-    ("Milvus",                  19034),
-    ("cert-manager",            20842),
-    ("Keycloak",                10441),
-    ("DCGM (NVIDIA GPU)",       12239),
+    ("Elasticsearch",                 14191),
+    ("MinIO",                         13502),
+    ("NGINX Ingress",                  9614),
+    ("PostgreSQL / TimescaleDB",       9628),
+    # Milvus (19034) was unpublished from grafana.com — import manually
+    # if/when a replacement is chosen.
+    ("cert-manager",                  20842),
+    ("Keycloak",                      10441),
+    ("DCGM (NVIDIA GPU)",             12239),
+    ("Kubernetes / Views / Nodes",    15759),
+    ("Kubernetes / Views / Pods",     15760),
+    ("Kubernetes / Views / Namespaces", 15761),
+    ("Node Exporter Full",             1860),
 ]
 
 

@@ -248,9 +248,20 @@ spec:
 
               mountPath: /etc/grafana/provisioning/dashboards
 
-            - name: grafana-custom-dashboards
+            # Dashboards split into three ConfigMaps to stay under the 1MB
+            # CM limit; Grafana's file provisioner reads recursively, so
+            # mounting each at its own sub-path is fine.
+            - name: grafana-dashboards-ct
 
-              mountPath: /var/lib/grafana/dashboards
+              mountPath: /var/lib/grafana/dashboards/ct
+
+            - name: grafana-dashboards-community-large
+
+              mountPath: /var/lib/grafana/dashboards/community-large
+
+            - name: grafana-dashboards-community-small
+
+              mountPath: /var/lib/grafana/dashboards/community-small
 
           livenessProbe:
 
@@ -320,8 +331,16 @@ spec:
           configMap:
             name: grafana-dashboard-provider
 
-        - name: grafana-custom-dashboards
+        - name: grafana-dashboards-ct
           configMap:
-            name: grafana-custom-dashboards
+            name: grafana-dashboards-ct
+
+        - name: grafana-dashboards-community-large
+          configMap:
+            name: grafana-dashboards-community-large
+
+        - name: grafana-dashboards-community-small
+          configMap:
+            name: grafana-dashboards-community-small
 
  

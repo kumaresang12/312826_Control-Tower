@@ -27,7 +27,43 @@ resources:
 commonLabels:
   app.kubernetes.io/part-of: control-tower
   app.kubernetes.io/managed-by: kustomize
- 
+
+# Build Grafana dashboard ConfigMaps directly from JSON files on disk.
+# Each entry becomes a separate ConfigMap (split to stay under the 1MB
+# CM limit); grafana.yaml mounts each one at a sub-path under
+# /var/lib/grafana/dashboards, and Grafana's file provisioner reads
+# them recursively. Drop a new *.json into the right dashboards/
+# subfolder and `kubectl apply -k` redeploys it — no script needed.
+configMapGenerator:
+  - name: grafana-dashboards-ct
+    files:
+      - dashboards/ct/kafka.json
+      - dashboards/ct/knative.json
+      - dashboards/ct/redis.json
+      - dashboards/ct/temporal.json
+      - dashboards/ct/reinvention-ai-metrics.json
+  - name: grafana-dashboards-community-large
+    files:
+      - dashboards/community-large/elasticsearch.json
+      - dashboards/community-large/k8s-views-nodes.json
+      - dashboards/community-large/k8s-views-pods.json
+      - dashboards/community-large/node-exporter-full.json
+  - name: grafana-dashboards-community-small
+    files:
+      - dashboards/community-small/cert-manager.json
+      - dashboards/community-small/dcgm.json
+      - dashboards/community-small/k8s-views-namespaces.json
+      - dashboards/community-small/keycloak.json
+      - dashboards/community-small/minio.json
+      - dashboards/community-small/nginx-ingress.json
+      - dashboards/community-small/postgresql.json
+
+# Stable CM names so grafana.yaml volume refs don't need rewriting.
+# Trade-off: a JSON edit won't auto-restart Grafana — but the file
+# provisioner re-scans every 30s, so changes appear within ~30s anyway.
+generatorOptions:
+  disableNameSuffixHash: true
+
 # All control-tower workloads share the same image; the CI workflow
 # substitutes the `:latest` tag with the built commit SHA.
 images:

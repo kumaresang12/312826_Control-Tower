@@ -10,8 +10,13 @@ from reinvention_ai_control_tower.data_models.telemetry import (
     RunTimelineResponse,
     TraceTimelineResponse,
 )
-from reinvention_ai_control_tower.db_operations.normalized_events_db import (
-    NormalizedEventsDB,
+# === LEGACY normalized_events (commented for module-routing migration) ===
+# from reinvention_ai_control_tower.db_operations.normalized_events_db import (
+#     NormalizedEventsDB,
+# )
+# === END LEGACY ===
+from reinvention_ai_control_tower.db_operations.event_fact_db import (
+    EventFactDB,
 )
 
 
@@ -19,7 +24,10 @@ class CorrelationService:
     """Service for correlating events across products"""
 
     def __init__(self):
-        self.events_db = NormalizedEventsDB()
+        # === LEGACY normalized_events (commented for module-routing migration) ===
+        # self.events_db = NormalizedEventsDB()
+        # === END LEGACY ===
+        self.events_db = EventFactDB()
 
     async def get_run_timeline(
         self,

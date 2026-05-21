@@ -35,6 +35,20 @@ async def disable_connector(tenant_id: str, connector_id: str):
     logger.info(f"CONNECTORS: Disabling connector {connector_id} for tenant {tenant_id}")
     return {"status": "disabled"}
 
+
+# --- Canvas Mocks ---
+@app.post("/canvas/tenants/{tenant_id}/projects/{project_id}/archive")
+async def archive_project(tenant_id: str, project_id: str):
+    logger.info(f"CANVAS: Archiving project {project_id} for tenant {tenant_id}")
+    return {"status": "archived"}
+
+
+# --- Marketplace Mocks ---
+@app.post("/marketplace/tenants/{tenant_id}/assets/{asset_id}/block")
+async def block_asset(tenant_id: str, asset_id: str):
+    logger.info(f"MARKETPLACE: Blocking asset {asset_id} for tenant {tenant_id}")
+    return {"status": "blocked"}
+
 @app.get("/health")
 def health():
     return {"status": "mock-running"}

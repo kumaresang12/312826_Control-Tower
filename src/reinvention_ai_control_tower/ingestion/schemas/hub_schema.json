@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Hub Event Schema",
+  "description": "Validates module-specific structure for hub.* events",
+  "type": "object",
+  "required": ["event_type", "tenant_id", "region", "trace_id", "run_id"],
+  "properties": {
+    "event_type": {
+      "type": "string",
+      "pattern": "^hub\\."
+    },
+    "tenant_id": { "type": "string", "minLength": 1 },
+    "region": { "type": "string", "minLength": 1 },
+    "trace_id": { "type": "string", "minLength": 1 },
+    "run_id": { "type": "string", "format": "uuid" },
+    "step_id": { "type": ["string", "null"], "format": "uuid" },
+    "workflow_id": { "type": ["string", "null"], "format": "uuid" },
+    "payload": {
+      "type": ["object", "null"],
+      "properties": {
+        "workflow_id": { "type": ["string", "null"] },
+        "step_id": { "type": ["string", "null"] },
+        "model_name": { "type": ["string", "null"] },
+        "latency_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "byte_count": { "type": ["integer", "null"], "minimum": 0 },
+        "error_code": { "type": ["string", "null"] },
+        "error_message": { "type": ["string", "null"] },
+        "token_usage": {
+          "type": ["object", "null"],
+          "properties": {
+            "input_tokens": { "type": ["integer", "null"], "minimum": 0 },
+            "output_tokens": { "type": ["integer", "null"], "minimum": 0 },
+            "total_tokens": { "type": ["integer", "null"], "minimum": 0 }
+          }
+        },
+        "input_tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "output_tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "total_tokens": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    }
+  }
+}

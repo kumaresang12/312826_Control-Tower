@@ -19,8 +19,16 @@ from reinvention_ai_control_tower.data_models.health import (
     ModuleHealthItem,
     ModuleApiHealth,
 )
-from reinvention_ai_control_tower.db_operations.normalized_events_db import (
-    NormalizedEventsDB,
+# === LEGACY normalized_events (commented for module-routing migration) ===
+# from reinvention_ai_control_tower.db_operations.normalized_events_db import (
+#     NormalizedEventsDB,
+# )
+# === END LEGACY ===
+from reinvention_ai_control_tower.db_operations.event_fact_db import (
+    EventFactDB,
+)
+from reinvention_ai_control_tower.db_operations.module_detail_db import (
+    ModuleDetailDB,
 )
 from reinvention_ai_control_tower.db_operations.redis_client import (
     RedisClient,
@@ -66,7 +74,11 @@ class HealthService:
     _shared_redis_client: Optional[RedisClient] = None
 
     def __init__(self):
-        self.events_db = NormalizedEventsDB()
+        # === LEGACY normalized_events (commented for module-routing migration) ===
+        # self.events_db = NormalizedEventsDB()
+        # === END LEGACY ===
+        self.event_fact_db = EventFactDB()
+        self.module_detail_db = ModuleDetailDB()
         if HealthService._shared_redis_client is None:
             HealthService._shared_redis_client = RedisClient()
         self.redis_client = HealthService._shared_redis_client
@@ -102,7 +114,16 @@ class HealthService:
         start_time = self._get_time_window(window)
         now = datetime.now(UTC)
 
-        metrics_data = await self.events_db.get_connector_health_metrics(
+        # === LEGACY normalized_events (commented for module-routing migration) ===
+        # metrics_data = await self.events_db.get_connector_health_metrics(
+        #     session=session,
+        #     connector_id=connector_id,
+        #     tenant_id=tenant_id,
+        #     start_time=start_time,
+        #     end_time=now,
+        # )
+        # === END LEGACY ===
+        metrics_data = await self.event_fact_db.get_connector_health_metrics(
             session=session,
             connector_id=connector_id,
             tenant_id=tenant_id,
@@ -168,7 +189,16 @@ class HealthService:
         start_time = self._get_time_window(window)
         now = datetime.now(UTC)
 
-        metrics_data = await self.events_db.get_tool_health_metrics(
+        # === LEGACY normalized_events (commented for module-routing migration) ===
+        # metrics_data = await self.events_db.get_tool_health_metrics(
+        #     session=session,
+        #     tool_id=tool_id,
+        #     tenant_id=tenant_id,
+        #     start_time=start_time,
+        #     end_time=now,
+        # )
+        # === END LEGACY ===
+        metrics_data = await self.event_fact_db.get_tool_health_metrics(
             session=session,
             tool_id=tool_id,
             tenant_id=tenant_id,
@@ -226,7 +256,15 @@ class HealthService:
         start_time = self._get_time_window(window)
         now = datetime.now(UTC)
 
-        metrics_data = await self.events_db.get_memory_health_metrics(
+        # === LEGACY normalized_events (commented for module-routing migration) ===
+        # metrics_data = await self.events_db.get_memory_health_metrics(
+        #     session=session,
+        #     tenant_id=tenant_id,
+        #     start_time=start_time,
+        #     end_time=now,
+        # )
+        # === END LEGACY ===
+        metrics_data = await self.event_fact_db.get_memory_health_metrics(
             session=session,
             tenant_id=tenant_id,
             start_time=start_time,

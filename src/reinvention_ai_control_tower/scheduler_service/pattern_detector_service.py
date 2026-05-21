@@ -2,7 +2,7 @@
 Pattern Detector Service
 
 Standalone service for pattern-level anomaly detection.
-Runs scheduled SQL queries against normalized_events table.
+Runs scheduled SQL queries against event_fact (+ module detail JOINs in rules).
 """
 
 import asyncio
@@ -204,8 +204,8 @@ class PatternDetectorService:
             async with AsyncSessionLocal() as session:
                 query = text(
                     """
-                    SELECT DISTINCT tenant_id 
-                    FROM normalized_events
+                    SELECT DISTINCT tenant_id
+                    FROM event_fact
                     WHERE event_time > NOW() - INTERVAL '24 hours'
                     LIMIT 1000
                     """

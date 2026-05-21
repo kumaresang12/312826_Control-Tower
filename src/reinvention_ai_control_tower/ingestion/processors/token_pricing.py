@@ -43,6 +43,11 @@ _MODEL_RATES_USD_PER_TOKEN: dict[str, float] = {
 
     "cohere.embed-english-v3":        0.0000001,
     "cohere.embed-multilingual-v3":   0.0000001,
+
+    # Qwen (Alibaba / Azure)
+    "qwen.qwen3-next-80b-a3b":        0.0000006,
+    "qwen2.5-72b-instruct":           0.0000004,
+    "qwen-turbo":                     0.0000002,
 }
 
 

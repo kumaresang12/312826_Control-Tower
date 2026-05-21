@@ -2,10 +2,12 @@
 Connectors Event Processor
 """
 
-from typing import Dict, Any
-from .base_processor import BaseProcessor
-from reinvention_ai_control_tower.integration.connectors.connectors_client import ConnectorsClient
 import logging
+from typing import Any, Dict
+
+from reinvention_ai_control_tower.integration.connectors.connectors_client import ConnectorsClient
+
+from .base_processor import BaseProcessor
 
 logger = logging.getLogger(__name__)
 
@@ -16,36 +18,16 @@ class ConnectorsProcessor(BaseProcessor):
     def __init__(self):
         self.connectors_client = ConnectorsClient()
 
-    async def normalize(
-        self,
-        event: Dict[str, Any],
-    ) -> Dict[str, Any]:
+    async def normalize(self, event: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Normalize Connectors event to Ops Event Model.
+        Normalize a connectors.* event into fact_fields + detail_fields.
         """
-        normalized = self._extract_common_fields(event)
-        normalized["event_category"] = "connectors"
-
         payload = event.get("payload", {}) or {}
 
-        # Root-level entity refs (flattened event shape — see canvas_processor pattern).
-        normalized["connector_id"] = event.get("connector_id") or payload.get("connector_id")
-        normalized["tool_id"] = event.get("tool_id") or payload.get("tool_id")
-        normalized["workflow_id"] = event.get("workflow_id")
-        normalized["asset_id"] = event.get("asset_id")
+        fact_fields = self._extract_fact_fields(event, "connectors")
 
-        # error_code and token_count are at root level — base processor does not extract these
-        normalized["error_code"] = event.get("error_code") or payload.get("error_code")
-        normalized["token_count"] = event.get("token_count") or payload.get("token_count")
-
-        # Outcome / Metrics
-        normalized["status"] = self._extract_status(event)
-        normalized["latency_ms"] = event.get("latency_ms") or payload.get("latency_ms")
-        normalized["byte_count"] = event.get("byte_count") or payload.get("byte_count")
-        normalized["error_message"] = event.get("error_message") or payload.get("error_message")
-
-        # Build payload_summary from connectors-specific payload fields.
-        normalized["payload_summary"] = {
+        # Backward-compat summary consumed by NormalizedEventsDB.
+        payload_summary = {
             k: v
             for k, v in {
                 "operation":        payload.get("operation"),
@@ -61,4 +43,23 @@ class ConnectorsProcessor(BaseProcessor):
             if v is not None and v != ""
         }
 
-        return normalized
+        detail_fields = {
+            "event_time": fact_fields["event_time"],
+            "event_id": fact_fields["event_id"],
+            "tenant_id": fact_fields["tenant_id"],
+            "region": fact_fields["region"],
+            "event_type": fact_fields.get("event_type"),
+            # Connectors-specific
+            "connector_id": event.get("connector_id") or payload.get("connector_id"),
+            "operation": payload.get("operation"),
+            "auth_method": payload.get("auth_method"),
+            "byte_count": event.get("byte_count") or payload.get("byte_count"),
+            "error_code": fact_fields.get("error_code"),
+            "error_message": (
+                event.get("error_message") or payload.get("error_message")
+            ),
+            "payload": payload or None,
+            "payload_summary": payload_summary,
+        }
+
+        return {"fact_fields": fact_fields, "detail_fields": detail_fields}

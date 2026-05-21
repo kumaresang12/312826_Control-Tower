@@ -1,11 +1,17 @@
 """
 Tools Event Processor
+
+Maps every tools.* event into:
+  fact_fields   → event_fact (envelope + sub_topic/description/severity)
+  detail_fields → tools_event_details (tool/artifact/version/classification + tail payload)
 """
 
-from typing import Dict, Any
-from .base_processor import BaseProcessor
-from reinvention_ai_control_tower.integration.tools.tools_client import ToolsClient
 import logging
+from typing import Any, Dict
+
+from reinvention_ai_control_tower.integration.tools.tools_client import ToolsClient
+
+from .base_processor import BaseProcessor
 
 logger = logging.getLogger(__name__)
 
@@ -16,41 +22,22 @@ class ToolsProcessor(BaseProcessor):
     def __init__(self):
         self.tools_client = ToolsClient()
 
-    async def normalize(
-        self,
-        event: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """
-        Normalize Tools event to Ops Event Model.
-        """
-        normalized = self._extract_common_fields(event)
-        normalized["event_category"] = "tools"
+    async def normalize(self, event: Dict[str, Any]) -> Dict[str, Any]:
+        payload = event.get("payload") or {}
 
-        payload = event.get("payload", {}) or {}
+        fact_fields = self._extract_fact_fields(event, "tools")
 
-        # Root-level entity refs (flattened event shape — see canvas_processor pattern).
-        normalized["tool_id"] = event.get("tool_id") or payload.get("tool_id")
-        normalized["artifact_id"] = event.get("artifact_id") or payload.get("artifact_id")
-        normalized["workflow_id"] = event.get("workflow_id")
-        normalized["asset_id"] = event.get("asset_id")
+        tool_id = event.get("tool_id") or payload.get("tool_id")
+        artifact_id = event.get("artifact_id") or payload.get("artifact_id")
 
-        # error_code and token_count are at root level — base processor does not extract these
-        normalized["error_code"] = event.get("error_code") or payload.get("error_code")
-        normalized["token_count"] = event.get("token_count") or payload.get("token_count")
+        size_bytes = (
+            payload.get("size_bytes")
+            or payload.get("artifact_size_bytes")
+        )
 
-        # Metrics
-        normalized["latency_ms"] = event.get("latency_ms") or payload.get("latency_ms")
-        normalized["byte_count"] = event.get("byte_count") or payload.get("byte_count")
-        normalized["error_message"] = event.get("error_message") or payload.get("error_message")
-
-        # Status — base processor already prioritises root → payload → infer.
-        normalized["status"] = self._extract_status(event)
-
-        # Token-usage attribution (LLM call costs surfacing through tools module).
-        # _enrich_with_token_cost no-ops for non-token events.
-
-        # Build payload_summary from tools-specific payload fields.
-        normalized["payload_summary"] = {
+        # Build payload_summary for normalized_events backward-compat (preserves
+        # existing token-cost enrichment behaviour).
+        payload_summary = {
             k: v
             for k, v in {
                 "version":              payload.get("version"),
@@ -78,9 +65,9 @@ class ToolsProcessor(BaseProcessor):
             if v is not None and v != ""
         }
 
-        # Compute cost_usd for llm.usage.recorded events emitted via tools module.
-        if normalized.get("token_count") is None:
-            normalized["token_count"] = (
+        # Token-cost enrichment for llm.usage.recorded events emitted via tools.
+        if fact_fields.get("token_count") is None:
+            fact_fields["token_count"] = (
                 payload.get("total_tokens")
                 or (
                     (payload.get("input_tokens") or 0) + (payload.get("output_tokens") or 0)
@@ -88,15 +75,64 @@ class ToolsProcessor(BaseProcessor):
                     else None
                 )
             )
-        self._enrich_with_token_cost(event, normalized)
+        # _enrich_with_token_cost expects a dict with token_count and writes
+        # cost_usd into payload_summary. Operate on a temp dict that mirrors
+        # the legacy structure.
+        cost_carrier = {
+            "token_count": fact_fields.get("token_count"),
+            "payload_summary": payload_summary,
+        }
+        self._enrich_with_token_cost(event, cost_carrier)
+        payload_summary = cost_carrier.get("payload_summary", payload_summary)
+
+        detail_fields = {
+            "event_time": fact_fields["event_time"],
+            "event_id": fact_fields["event_id"],
+            "tenant_id": fact_fields["tenant_id"],
+            "region": fact_fields["region"],
+            "event_type": fact_fields.get("event_type"),
+
+            # Identity / correlation
+            "tool_id": tool_id,
+            "invocation_id": (
+                event.get("invocation_id") or payload.get("invocation_id")
+            ),
+            "artifact_id": artifact_id,
+
+            # Promoted from payload — useful Prometheus labels
+            "version": payload.get("version"),
+            "artifact_type": (payload.get("artifact_type") or "").lower() or None,
+            "classification": payload.get("classification"),
+            "lineage_record_id": payload.get("lineage_record_id"),
+
+            # Metrics
+            "size_bytes": size_bytes,
+            "byte_count": event.get("byte_count") or payload.get("byte_count"),
+
+            # Outcome detail
+            "error_code": fact_fields.get("error_code"),
+            "error_message": (
+                event.get("error_message") or payload.get("error_message")
+            ),
+
+            # Tail payload — registration metadata, deprecation reasons, kill switch state, tags…
+            "payload": payload or None,
+            # Backward-compat summary consumed by NormalizedEventsDB
+            "payload_summary": payload_summary,
+        }
 
         # --- REACTIVE LOGIC ---
         try:
-            event_type = event.get("event_type", "")
-            if event_type == "tools.export.denied":
-                logger.warning(f"Tool export denied for tenant: {normalized['tenant_id']}")
-                # TODO: Implement deny_export integration later
-        except Exception as e:
-            logger.error(f"Failed to execute reactive logic for event {normalized['event_id']}: {e}")
+            if event.get("event_type") == "tools.export.denied":
+                logger.warning(
+                    "Tool export denied for tenant: %s",
+                    fact_fields["tenant_id"],
+                )
+        except Exception as exc:
+            logger.error(
+                "Failed to execute reactive logic for event %s: %s",
+                fact_fields["event_id"],
+                exc,
+            )
 
-        return normalized
+        return {"fact_fields": fact_fields, "detail_fields": detail_fields}

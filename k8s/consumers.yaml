@@ -47,6 +47,9 @@ spec:
             - name: AWS_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef: { name: control-tower-secrets, key: AWS_SECRET_ACCESS_KEY }
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef: { name: control-tower-secrets, key: LITELLM_API_KEY }
           livenessProbe:
             httpGet: { path: /health, port: 8005 }
             initialDelaySeconds: 30
@@ -113,6 +116,9 @@ spec:
             - name: AWS_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef: { name: control-tower-secrets, key: AWS_SECRET_ACCESS_KEY }
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef: { name: control-tower-secrets, key: LITELLM_API_KEY }
           livenessProbe:
             httpGet: { path: /health, port: 8005 }
             initialDelaySeconds: 30
@@ -179,6 +185,9 @@ spec:
             - name: AWS_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef: { name: control-tower-secrets, key: AWS_SECRET_ACCESS_KEY }
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef: { name: control-tower-secrets, key: LITELLM_API_KEY }
           livenessProbe:
             httpGet: { path: /health, port: 8005 }
             initialDelaySeconds: 30
@@ -245,6 +254,9 @@ spec:
             - name: AWS_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef: { name: control-tower-secrets, key: AWS_SECRET_ACCESS_KEY }
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef: { name: control-tower-secrets, key: LITELLM_API_KEY }
           livenessProbe:
             httpGet: { path: /health, port: 8005 }
             initialDelaySeconds: 30
@@ -311,6 +323,9 @@ spec:
             - name: AWS_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef: { name: control-tower-secrets, key: AWS_SECRET_ACCESS_KEY }
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef: { name: control-tower-secrets, key: LITELLM_API_KEY }
           livenessProbe:
             httpGet: { path: /health, port: 8005 }
             initialDelaySeconds: 30
@@ -377,6 +392,9 @@ spec:
             - name: AWS_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef: { name: control-tower-secrets, key: AWS_SECRET_ACCESS_KEY }
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef: { name: control-tower-secrets, key: LITELLM_API_KEY }
           livenessProbe:
             httpGet: { path: /health, port: 8005 }
             initialDelaySeconds: 30

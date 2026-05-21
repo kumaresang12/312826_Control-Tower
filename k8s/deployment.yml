@@ -86,6 +86,8 @@ spec:
               value: "true"
             - name: AUTH_DEV_MODE
               value: "true"
+            - name: APP_ENV
+              value: "dev"
             # Per-component OTEL service name (overrides configmap's generic "control-tower")
             - name: OTEL_SERVICE_NAME
               value: "control-tower-api"
@@ -113,7 +115,12 @@ spec:
                 secretKeyRef:
                   name: control-tower-secrets
                   key: AWS_SECRET_ACCESS_KEY
-            
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: control-tower-secrets
+                  key: LITELLM_API_KEY
+
           livenessProbe:
             httpGet:
               path: /health

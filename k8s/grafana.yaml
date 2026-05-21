@@ -1,4 +1,19 @@
 apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-data
+  namespace: control-tower
+  labels:
+    app: grafana
+    component: monitoring
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
 
 kind: ConfigMap
 
@@ -23,7 +38,6 @@ data:
     datasources:
 
       - name: Prometheus
-
         type: prometheus
 
         access: proxy
@@ -39,6 +53,22 @@ data:
         url: http://loki:3100
         isDefault: false
         editable: true
+        jsonData:
+          derivedFields:
+            # OTLP-pushed logs: traceID stored as Loki structured metadata label.
+            # matcherType:label reads the label value directly (no body regex needed).
+            - datasourceName: Jaeger
+              matcherType: label
+              matcherQuery: traceID
+              name: TraceID
+              url: '${__value.raw}'
+            # Promtail JSON logs: trace_id extracted from log body by Promtail pipeline
+            # and promoted to a Loki label — also reachable via matcherType:label.
+            - datasourceName: Jaeger
+              matcherType: label
+              matcherQuery: trace_id
+              name: TraceID (Promtail)
+              url: '${__value.raw}'
       - name: Jaeger
         type: jaeger
         access: proxy
@@ -162,6 +192,14 @@ spec:
 
     spec:
 
+      initContainers:
+        - name: fix-permissions
+          image: busybox
+          command: ["sh", "-c", "chown -R 472:472 /var/lib/grafana"]
+          volumeMounts:
+            - name: grafana-data
+              mountPath: /var/lib/grafana
+
       containers:
 
         - name: grafana
@@ -205,6 +243,39 @@ spec:
             - name: grafana-data
 
               mountPath: /var/lib/grafana
+
+            - name: grafana-dashboard-provider
+
+              mountPath: /etc/grafana/provisioning/dashboards
+
+            # Dashboards are split across six ConfigMaps to stay under the
+            # 256KB `last-applied-configuration` annotation limit enforced
+            # by `kubectl apply`. Grafana's file provisioner reads
+            # /var/lib/grafana/dashboards recursively, so mounting each CM
+            # at its own sub-path works transparently.
+            - name: grafana-dashboards-ct
+
+              mountPath: /var/lib/grafana/dashboards/ct
+
+            - name: grafana-dashboards-elasticsearch
+
+              mountPath: /var/lib/grafana/dashboards/community/elasticsearch
+
+            - name: grafana-dashboards-k8s-views
+
+              mountPath: /var/lib/grafana/dashboards/community/k8s-views
+
+            - name: grafana-dashboards-datastores
+
+              mountPath: /var/lib/grafana/dashboards/community/datastores
+
+            - name: grafana-dashboards-auth-ingress
+
+              mountPath: /var/lib/grafana/dashboards/community/auth-ingress
+
+            - name: grafana-dashboards-misc
+
+              mountPath: /var/lib/grafana/dashboards/community/misc
 
           livenessProbe:
 
@@ -267,7 +338,35 @@ spec:
             name: grafana-config
 
         - name: grafana-data
+          persistentVolumeClaim:
+            claimName: grafana-data
 
-          emptyDir: {}
+        - name: grafana-dashboard-provider
+          configMap:
+            name: grafana-dashboard-provider
+
+        - name: grafana-dashboards-ct
+          configMap:
+            name: grafana-dashboards-ct
+
+        - name: grafana-dashboards-elasticsearch
+          configMap:
+            name: grafana-dashboards-elasticsearch
+
+        - name: grafana-dashboards-k8s-views
+          configMap:
+            name: grafana-dashboards-k8s-views
+
+        - name: grafana-dashboards-datastores
+          configMap:
+            name: grafana-dashboards-datastores
+
+        - name: grafana-dashboards-auth-ingress
+          configMap:
+            name: grafana-dashboards-auth-ingress
+
+        - name: grafana-dashboards-misc
+          configMap:
+            name: grafana-dashboards-misc
 
  

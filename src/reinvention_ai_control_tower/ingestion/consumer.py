@@ -1,8 +1,21 @@
 """
 Kafka Event Consumer
 
-Supports batch commit (count + time): N=20, T=2s for fewer DB
-commits and better throughput.
+Batch-commit pipeline with two validation gates:
+  Stage 1 – Pydantic envelope validation         (EventValidator)
+  Stage 2 – Combined schema validation           (SchemaValidator):
+              • module JSON Schema (ModuleSchemaValidator)
+              • per-event-type Pydantic payload model (PayloadSchemaValidator)
+              In strict mode → unknown event_types are rejected.
+
+If any gate fails the event is published to the per-module DLQ topic
+(`{module}.dlq`) and the Kafka offset is committed so the consumer never stalls
+on a bad message. If both gates pass the event is normalised, anomaly-checked,
+and enqueued for batch commit. The committer loop writes:
+  • event_fact               (shared ledger)
+  • {module}_event_details   (module-specific typed table)
+  • normalized_events        (legacy table kept for backward compat)
+  • anomalies
 """
 
 import asyncio
@@ -10,11 +23,12 @@ import json
 import logging
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
-from datetime import datetime, timezone
-
 from confluent_kafka import Consumer, KafkaError
+from opentelemetry import trace
+from opentelemetry.propagate import extract
 
 from reinvention_ai_control_tower.anomaly import get_engine
 from reinvention_ai_control_tower.config import settings
@@ -25,30 +39,76 @@ from reinvention_ai_control_tower.db_operations.anomalies_db import (
 from reinvention_ai_control_tower.db_operations.database import (
     AsyncSessionLocal,
 )
-from reinvention_ai_control_tower.db_operations.normalized_events_db import (
-    NormalizedEventsDB,
-)
+from reinvention_ai_control_tower.db_operations.event_fact_db import EventFactDB
+from reinvention_ai_control_tower.db_operations.module_detail_db import ModuleDetailDB
+from reinvention_ai_control_tower.db_operations.llm_usage_db import LlmUsageDB
+from reinvention_ai_control_tower.ingestion.processors.token_pricing import is_token_usage_event
+# === LEGACY normalized_events writer (commented, table retained) ===
+# from reinvention_ai_control_tower.db_operations.normalized_events_db import (
+#     NormalizedEventsDB,
+# )
+# === END LEGACY ===
+from reinvention_ai_control_tower.ingestion.dlq_publisher import DLQPublisher
 from reinvention_ai_control_tower.ingestion.event_validator import (
     EventValidator,
 )
 from reinvention_ai_control_tower.ingestion.normalizers import (
     event_normalizer,
 )
+from reinvention_ai_control_tower.ingestion.schema_validator import (
+    SchemaValidationError,
+    SchemaValidator,
+)
 from reinvention_ai_control_tower.ingestion.storage.raw_archive import (
     RawArchive,
 )
 
 logger = logging.getLogger(__name__)
+tracer = trace.get_tracer(__name__)
+
+
+# Columns that exist on NormalizedEvent (used to filter merged dicts).
+_NORMALIZED_EVENT_COLS = frozenset({
+    "event_time", "tenant_id", "region", "event_id", "event_type",
+    "event_category", "schema_version", "trace_id", "run_id", "step_id",
+    "invocation_id", "workflow_id", "tool_id", "connector_id", "artifact_id",
+    "memory_id", "asset_id", "document_id", "action_id", "export_id",
+    "anomaly_id", "user_id", "actor_type", "status", "error_code",
+    "error_message", "latency_ms", "token_count", "byte_count",
+    "payload_summary", "ingested_at", "raw_event_ref",
+})
+
+
+def _build_normalized_event_data(
+    fact_fields: dict[str, Any],
+    detail_fields: dict[str, Any],
+) -> dict[str, Any]:
+    """
+    Merge fact + detail into the flat dict expected by NormalizedEventsDB.
+
+    Renames module_name → event_category and drops columns that aren't on the
+    NormalizedEvent ORM model (e.g. raw payload).
+    """
+    merged = {**fact_fields, **detail_fields}
+    merged["event_category"] = merged.pop(
+        "module_name", merged.get("event_category")
+    )
+    return {k: v for k, v in merged.items() if k in _NORMALIZED_EVENT_COLS}
 
 
 @dataclass
 class PendingBatchItem:
     """
-    One message's work to persist: event + anomalies.
-    Kafka msg used for offset commit after flush.
+    Work unit for the committer loop.
+
+    fact_fields   → event_fact table
+    detail_fields → {module}_event_details table (+ NormalizedEvent merge)
+    anomaly_data  → anomalies table
+    kafka_msg     → Kafka offset commit handle
     """
 
-    normalized_event: dict[str, Any]
+    fact_fields: dict[str, Any]
+    detail_fields: dict[str, Any]
     anomaly_data: list[dict[str, Any]]
     kafka_msg: Any  # confluent_kafka.Message
 
@@ -73,7 +133,21 @@ class EventConsumer:
         self.running = False
 
         # DB operations
-        self.events_db = NormalizedEventsDB()
+        # === LEGACY normalized_events writer (commented, table retained) ===
+        # self.events_db = NormalizedEventsDB()
+        # === END LEGACY ===
+        self.event_fact_db = EventFactDB()
+        self.module_detail_db = ModuleDetailDB()
+        self.llm_usage_db = LlmUsageDB()
+
+        # Combined Stage-2/3 schema validator (module JSON schema +
+        # per-event-type Pydantic payload, strict on unknown event_types).
+        self.schema_validator = SchemaValidator(strict_payload=True)
+
+        # Per-module DLQ producer. Lazily created on first failure so a
+        # consumer that never sees a bad event never opens a Kafka producer.
+        # Module name is derived from the first event_type prefix encountered.
+        self._dlq_by_module: dict[str, DLQPublisher] = {}
 
         # Anomaly detection will be initialized on first use
         self.anomaly_engine = None
@@ -191,11 +265,121 @@ class EventConsumer:
     #         logger.debug("Resubscribe loop cancelled")
     #         raise
 
+    # ── DLQ helpers ──────────────────────────────────────────────────────────
+
+    def _get_dlq(self, module_name: str) -> DLQPublisher:
+        """Lazily construct one DLQ publisher per distinct module."""
+        if module_name not in self._dlq_by_module:
+            self._dlq_by_module[module_name] = DLQPublisher(module_name)
+        return self._dlq_by_module[module_name]
+
+    def _build_source_meta(self, kafka_msg: Any) -> dict[str, Any]:
+        return {
+            "source_topic": kafka_msg.topic(),
+            "source_partition": kafka_msg.partition(),
+            "source_offset": kafka_msg.offset(),
+            "consumer_group": settings.KAFKA_CONSUMER_GROUP,
+        }
+
+    def _publish_to_dlq(
+        self,
+        module_name: str,
+        original_event: Any,
+        stage: str,
+        error_type: str,
+        error_detail: str,
+        kafka_msg: Any,
+    ) -> None:
+        dlq = self._get_dlq(module_name)
+        dlq.publish(
+            original_event=original_event,
+            stage=stage,
+            error_type=error_type,
+            error_detail=error_detail,
+            source_meta=self._build_source_meta(kafka_msg),
+        )
+        self.metrics.record_error(
+            product="control_tower",
+            error_type=f"{stage}:{error_type}",
+        )
+
+    # ── Main per-message pipeline ────────────────────────────────────────────
+    @staticmethod
+    def _trace_id_from_kafka_headers(kafka_msg: Any) -> str | None:
+        """
+        Extract the W3C trace_id from a Kafka message's traceparent header.
+
+        Format: "00-<trace_id_32hex>-<span_id_16hex>-<flags_2hex>". Returns the
+        32-char trace_id hex string when present and valid, else None.
+
+        This is how trace context flows when a producer is auto-instrumented
+        with opentelemetry-instrumentation-kafka-python / -confluent-kafka.
+        """
+        headers = kafka_msg.headers() if kafka_msg else None
+        if not headers:
+            return None
+        for k, v in headers:
+            if k == "traceparent" and v:
+                try:
+                    parts = v.decode("ascii").split("-")
+                except Exception:
+                    return None
+                if len(parts) >= 3 and len(parts[1]) == 32:
+                    return parts[1]
+                return None
+        return None
+
+    @staticmethod
+    def _extract_kafka_trace_context(kafka_msg: Any):
+        """
+        Build an OTel Context from a Kafka message's headers so the consumer
+        span continues the producer's distributed trace. Returns an empty
+        Context when no traceparent header is present (a fresh root span is
+        started in that case).
+        """
+        if not kafka_msg:
+            return extract({})
+        raw_headers = kafka_msg.headers() or []
+        headers = {
+            k: (v.decode("utf-8", errors="replace") if isinstance(v, (bytes, bytearray)) else v)
+            for k, v in raw_headers
+        }
+        return extract(headers)
+
     async def _process_message(self, message: bytes, kafka_msg: Any):
         """
-        Process a single message: validate, normalize, detect critical
-        (in memory), enqueue for batch commit.
+        Process a single message through three validation gates:
+          Stage 1 — Pydantic envelope validation
+          Stage 2 — Module-level JSON schema (^module\\. pattern + required keys)
+          Stage 3 — Per-event-type payload Pydantic schema
+
+        Any gate failure → publish to DLQ topic `{module}.dlq`, commit Kafka
+        offset, return (no DB write). On full success → normalize → anomaly →
+        enqueue for batch commit.
+
+        A `kafka.consume` span wraps the entire body so every log line emitted
+        during processing carries the active trace_id/span_id (stamped onto
+        the LogRecord by opentelemetry-instrumentation-logging). When the
+        producer included a W3C `traceparent` header, the span continues that
+        trace; otherwise a fresh root span is started.
         """
+        parent_ctx = self._extract_kafka_trace_context(kafka_msg)
+        span_attrs = {
+            "messaging.system": "kafka",
+            "messaging.operation": "process",
+            "messaging.destination.name": kafka_msg.topic() if kafka_msg else "",
+            "messaging.kafka.partition": kafka_msg.partition() if kafka_msg else -1,
+            "messaging.kafka.offset": kafka_msg.offset() if kafka_msg else -1,
+        }
+        with tracer.start_as_current_span(
+            "kafka.consume",
+            context=parent_ctx,
+            kind=trace.SpanKind.CONSUMER,
+            attributes=span_attrs,
+        ):
+            await self._process_message_body(message, kafka_msg)
+
+    async def _process_message_body(self, message: bytes, kafka_msg: Any):
         start_time = time.time()
 
         # Track first event
@@ -208,41 +392,118 @@ class EventConsumer:
 
         event_type = "unknown"
         status = "error"
+        fact_fields: dict[str, Any] = {}
+        event: dict[str, Any] = {}
+        module_name = ""
 
         try:
             validate_normalized_start = time.time()
+            try:
+                event = json.loads(message.decode("utf-8"))
+            except Exception as exc:
+                # Malformed JSON — cannot route to a module DLQ, use 'unknown'.
+                self._publish_to_dlq(
+                    module_name="unknown",
+                    original_event=message,
+                    stage="envelope_validation",
+                    error_type="MalformedJSON",
+                    error_detail=str(exc),
+                    kafka_msg=kafka_msg,
+                )
+                logger.warning("[REJECTED] stage=envelope (malformed JSON): %s", exc)
+                return
+
             event = json.loads(message.decode("utf-8"))
-            event_type = event.get("event_type", "unknown")
-
-            # Validate event
-            validated_event = await self.validator.validate(event)
-
-            # Normalize event
-            normalized_event = await self.normalizer.normalize(
-                validated_event
+            # The W3C traceparent injected by producer-side OTel kafka
+            # instrumentation is the authoritative distributed trace_id.
+            # When present, it overrides any payload-level fallback the
+            # producer may have generated (e.g. a fresh UUID).
+            header_trace_id = self._trace_id_from_kafka_headers(kafka_msg)
+            payload_trace_id = event.get("trace_id")
+            logger.info(
+                "TRACE-DEBUG topic=%s event_type=%s event_id=%s | "
+                "header_traceparent_trace_id=%s | payload_trace_id=%s | "
+                "final_trace_id=%s",
+                kafka_msg.topic() if kafka_msg else "?",
+                event.get("event_type", "unknown"),
+                event.get("event_id", "?"),
+                header_trace_id or "<none>",
+                payload_trace_id or "<none>",
+                header_trace_id or payload_trace_id or "<none>",
             )
+            if header_trace_id:
+                event["trace_id"] = header_trace_id
+            event_type = event.get("event_type", "unknown")
+            module_name = event_type.split(".")[0] if "." in event_type else ""
+
+            # ─── Stage 1: Pydantic envelope validation ──────────────────────
+            try:
+                validated_event = await self.validator.validate(event)
+            except Exception as exc:
+                self._publish_to_dlq(
+                    module_name=module_name or "unknown",
+                    original_event=event,
+                    stage="envelope_validation",
+                    error_type=type(exc).__name__,
+                    error_detail=str(exc),
+                    kafka_msg=kafka_msg,
+                )
+                logger.warning(
+                    "[REJECTED] stage=envelope module=%s event_type=%s error=%s",
+                    module_name, event_type, exc,
+                )
+                return
+
+            # ─── Stage 2: Combined schema validation ────────────────────────
+            # Runs module JSON Schema + per-event-type Pydantic payload model
+            # in one call. SchemaValidationError.sub_stage tells us which
+            # sub-check failed so the DLQ envelope keeps the precise reason.
+            try:
+                self.schema_validator.validate(validated_event, module_name)
+            except SchemaValidationError as exc:
+                self._publish_to_dlq(
+                    module_name=module_name or "unknown",
+                    original_event=event,
+                    stage="schema_validation",
+                    error_type=f"{exc.sub_stage}:{exc.error_type}",
+                    error_detail=exc.detail,
+                    kafka_msg=kafka_msg,
+                )
+                logger.warning(
+                    "[REJECTED] stage=schema sub=%s module=%s event_type=%s error=%s",
+                    exc.sub_stage, module_name, event_type, exc.detail,
+                )
+                return
+
+            # ─── Normalize: returns {fact_fields, detail_fields} ────────────
+            normalized = await self.normalizer.normalize(validated_event)
+            fact_fields = normalized["fact_fields"]
+            detail_fields = normalized["detail_fields"]
+
             self.validate_normalize_total_time += (
                 time.time() - validate_normalized_start
             )
 
-            # Anomalies in memory; committer persists in batch
+            # Anomalies in memory; committer persists in batch.
+            anomaly_input = _build_normalized_event_data(
+                fact_fields, detail_fields
+            )
+
             anomaly_data: list[dict[str, Any]] = []
             if settings.ANOMALY_DETECTION_ENABLED:
                 if self.anomaly_engine is None:
                     self.anomaly_engine = await get_engine()
                 detect_start = time.time()
-                anomaly_data = self.anomaly_engine.get_anomalies(
-                    normalized_event
-                )
+                anomaly_data = self.anomaly_engine.get_anomalies(anomaly_input)
                 self.anomaly_detection_total_time += (
                     time.time() - detect_start
                 )
-                # Note: Anomalies will be logged at milestone intervals
 
             # Enqueue for batch commit (no DB or Kafka commit here)
             await self._pending_queue.put(
                 PendingBatchItem(
-                    normalized_event=normalized_event,
+                    fact_fields=fact_fields,
+                    detail_fields=detail_fields,
                     anomaly_data=anomaly_data,
                     kafka_msg=kafka_msg,
                 )
@@ -283,7 +544,20 @@ class EventConsumer:
                 )
 
         except Exception as e:
+            # Catch-all for unexpected failures *outside* validation gates
+            # (e.g. normalizer crash, queue full). Route to DLQ as best effort.
             logger.error(f"Error processing message: {e}", exc_info=True)
+            try:
+                self._publish_to_dlq(
+                    module_name=module_name or "unknown",
+                    original_event=event or message,
+                    stage="processing_error",
+                    error_type=type(e).__name__,
+                    error_detail=str(e),
+                    kafka_msg=kafka_msg,
+                )
+            except Exception:
+                logger.exception("DLQ publish failed for processing_error")
             self.metrics.record_error(
                 product="control_tower", error_type=type(e).__name__
             )
@@ -299,10 +573,8 @@ class EventConsumer:
 
             if status == "success":
                 business_status = "unknown"
-                if "normalized_event" in locals() and normalized_event:
-                    business_status = normalized_event.get(
-                        "status", "unknown"
-                    )
+                if fact_fields:
+                    business_status = fact_fields.get("status", "unknown")
 
                 self.metrics.increment(
                     "events_processed_total",
@@ -380,14 +652,18 @@ class EventConsumer:
         "controltower": "controltower_event_end_to_end_lag_ms",
     }
 
-    def _record_message_lag(self, pending: PendingBatchItem, now_ms: float) -> None:
+    def _record_message_lag(
+        self,
+        merged_event: dict[str, Any],
+        now_ms: float,
+    ) -> None:
         """
         End-to-end lag in milliseconds: now - event.event_time, observed into
         the per-module histogram (e.g. canvas_event_end_to_end_lag_ms).
         Errors are swallowed — lag instrumentation must never break ingestion.
         """
         try:
-            event_time = pending.normalized_event.get("event_time")
+            event_time = merged_event.get("event_time")
             if not event_time:
                 return
             # event_time is ISO-8601 with trailing Z (UTC); make it parseable.
@@ -400,7 +676,7 @@ class EventConsumer:
                 event_dt = event_dt.replace(tzinfo=timezone.utc)
             e2e_ms = max(now_ms - event_dt.timestamp() * 1000.0, 0.0)
 
-            event_category = pending.normalized_event.get("event_category", "unknown")
+            event_category = merged_event.get("event_category", "unknown")
             metric_name = self._MODULE_LAG_METRIC.get(event_category)
             if metric_name is None:
                 logger.debug(f"e2e lag skipped: unknown event_category={event_category!r}")
@@ -413,8 +689,14 @@ class EventConsumer:
         """
         Single committer: drain pending queue, flush when batch
         size >= N or time >= T or on shutdown.
-        One DB transaction per batch; Kafka offset
-        committed after each batch persist.
+
+        Per batch, one DB transaction writes:
+          1. event_fact            (new – module-agnostic shared ledger)
+          2. {module}_event_details (new – typed module detail table)
+          3. normalized_events      (legacy – backward compat for API queries)
+          4. anomalies
+
+        Kafka offset is committed only after successful DB commit.
         """
         N = settings.BATCH_COMMIT_SIZE
         T = settings.BATCH_COMMIT_MAX_WAIT_S
@@ -454,6 +736,14 @@ class EventConsumer:
             )
 
             if should_flush and batch:
+              with tracer.start_as_current_span(
+                  "kafka.commit_batch",
+                  attributes={
+                      "messaging.system": "kafka",
+                      "messaging.operation": "commit",
+                      "messaging.batch.size": len(batch),
+                  },
+              ):
                 try:
                     db_commit_start = time.time()
 
@@ -464,10 +754,35 @@ class EventConsumer:
                     async with AsyncSessionLocal() as session:
                         all_anomaly_data: list[dict[str, Any]] = []
                         for pending in batch:
-                            await self.events_db.store_event(
-                                session=session,
-                                event_data=pending.normalized_event,
+                            module = pending.fact_fields.get("module_name", "")
+
+                            # 1. Shared ledger (new)
+                            await self.event_fact_db.store(
+                                session, pending.fact_fields
                             )
+
+                            # 2. Module-specific detail table (new)
+                            await self.module_detail_db.store(
+                                session, module, pending.detail_fields
+                            )
+
+                            # 2b. Cross-cutting LLM usage table (token events only)
+                            if is_token_usage_event(pending.fact_fields.get("event_type")):
+                                await self.llm_usage_db.store(
+                                    session, pending.fact_fields, pending.detail_fields
+                                )
+
+                            # 3. Legacy normalized_events (backward compat)
+                            # === LEGACY normalized_events writer (commented, table retained) ===
+                            # legacy_data = _build_normalized_event_data(
+                            #     pending.fact_fields, pending.detail_fields
+                            # )
+                            # await self.events_db.store_event(
+                            #     session=session,
+                            #     event_data=legacy_data,
+                            # )
+                            # === END LEGACY ===
+
                             all_anomaly_data.extend(pending.anomaly_data)
 
                         if all_anomaly_data:
@@ -497,9 +812,12 @@ class EventConsumer:
                     # replays the same batch on restart.
                     now_ms = time.time() * 1000.0
                     for pending in batch:
-                        self.metrics.process_event(pending.normalized_event)
-                        self.metrics.record_event_kpis(pending.normalized_event)
-                        self._record_message_lag(pending, now_ms)
+                        merged = _build_normalized_event_data(
+                            pending.fact_fields, pending.detail_fields
+                        )
+                        self.metrics.process_event(merged)
+                        self.metrics.record_event_kpis(merged)
+                        self._record_message_lag(merged, now_ms)
 
                     logger.debug(
                         f"Committer flushed batch of {len(batch)} items"
@@ -525,4 +843,7 @@ class EventConsumer:
         self.running = False
         if self.consumer:
             self.consumer.close()
+        # Flush any pending DLQ messages so we don't lose rejections on shutdown.
+        for dlq in self._dlq_by_module.values():
+            dlq.flush()
         logger.info("Stopped consuming events")

@@ -14,10 +14,78 @@ class BaseProcessor(abc.ABC):
     """Base class for all event processors"""
 
     async def normalize(self, event: Dict[str, Any]) -> Dict[str, Any]:
-        """Normalize event to Ops Event Model. Must be implemented by subclasses."""
+        """
+        Normalize event into module-specific split format.
+
+        Returns:
+            {
+                "fact_fields":   dict of common/envelope fields → event_fact table,
+                "detail_fields": dict of module-specific fields → {module}_event_details,
+            }
+        Subclasses must implement this method.
+        """
         raise NotImplementedError
 
+    def _extract_fact_fields(
+        self, event: Dict[str, Any], module_name: str
+    ) -> Dict[str, Any]:
+        """
+        Build the fact_fields dict that goes into the event_fact table.
 
+        Contains fields common to all modules: identity, correlation, actor,
+        outcome summary, and key metrics.
+        """
+        actor = self._extract_actor(event)
+        correlation = event.get("correlation", {})
+        payload = event.get("payload", {}) or {}
+
+        # sub_topic = portion of event_type after the module prefix
+        # (e.g. "tools.tool.invoked" -> "tool.invoked")
+        sub_topic = event.get("sub_topic")
+        if not sub_topic:
+            event_type = event.get("event_type", "")
+            if "." in event_type:
+                sub_topic = event_type.split(".", 1)[1] or None
+
+        return {
+            "event_id": event.get("event_id"),
+            "event_time": event.get("event_time"),
+            "tenant_id": event.get("tenant_id"),
+            "region": event.get("region"),
+            "module_name": module_name,
+            "event_type": event.get("event_type"),
+            "sub_topic": sub_topic,
+            "schema_version": event.get("schema_version"),
+            # Annotation
+            "description": event.get("description"),
+            "severity": event.get("severity"),
+            # Correlation
+            "trace_id": event.get("trace_id") or correlation.get("trace_id"),
+            "run_id": event.get("run_id") or correlation.get("run_id"),
+            "step_id": event.get("step_id") or correlation.get("step_id"),
+            "invocation_id": (
+                event.get("invocation_id") or correlation.get("invocation_id")
+            ),
+            # Actor
+            "user_id": actor["user_id"],
+            "actor_type": actor["actor_type"],
+            # Outcome
+            "status": event.get("status") or self._extract_status(event),
+            "error_code": event.get("error_code") or payload.get("error_code"),
+            # Key metrics
+            "latency_ms": event.get("latency_ms") or payload.get("latency_ms"),
+            "token_count": (
+                payload.get("token_usage", {}).get("total_tokens")
+                if isinstance(payload.get("token_usage"), dict)
+                else None
+            )
+            or payload.get("total_tokens")
+            or (
+                (payload.get("input_tokens", 0) + payload.get("output_tokens", 0))
+                if (payload.get("input_tokens") or payload.get("output_tokens"))
+                else None
+            ),
+        }
 
     def _extract_status(self, event: Dict[str, Any]) -> str:
         """Extract status from event - checks root level first, then payload, then infers from event type"""

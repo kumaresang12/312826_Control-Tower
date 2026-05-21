@@ -3,14 +3,20 @@ Correlation Engine - Cross-product event correlation
 """
 
 from typing import List, Dict, Any
-from reinvention_ai_control_tower.db_operations.normalized_events_db import NormalizedEventsDB
+# === LEGACY normalized_events (commented for module-routing migration) ===
+# from reinvention_ai_control_tower.db_operations.normalized_events_db import NormalizedEventsDB
+# === END LEGACY ===
+from reinvention_ai_control_tower.db_operations.event_fact_db import EventFactDB
 
 
 class CorrelationEngine:
     """Engine for correlating events across products"""
-    
+
     def __init__(self):
-        self.events_db = NormalizedEventsDB()
+        # === LEGACY normalized_events (commented for module-routing migration) ===
+        # self.events_db = NormalizedEventsDB()
+        # === END LEGACY ===
+        self.events_db = EventFactDB()
     
     async def correlate_by_run_id(
         self,

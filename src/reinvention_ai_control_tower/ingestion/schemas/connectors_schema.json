@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Connectors Event Schema",
+  "description": "Validates module-specific structure for connectors.* events",
+  "type": "object",
+  "required": ["event_type", "tenant_id", "region", "trace_id"],
+  "properties": {
+    "event_type": {
+      "type": "string",
+      "pattern": "^connectors\\."
+    },
+    "tenant_id": { "type": "string", "minLength": 1 },
+    "region": { "type": "string", "minLength": 1 },
+    "trace_id": { "type": "string", "minLength": 1 },
+    "connector_id": { "type": ["string", "null"] },
+    "payload": {
+      "type": ["object", "null"],
+      "properties": {
+        "connector_id": { "type": ["string", "null"] },
+        "operation": {
+          "type": ["string", "null"],
+          "enum": [
+            "sync", "auth", "query", "ingest", "export",
+            "connect", "disconnect", "health_check",
+            null
+          ]
+        },
+        "auth_method": { "type": ["string", "null"] },
+        "latency_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "byte_count": { "type": ["integer", "null"], "minimum": 0 },
+        "error_code": { "type": ["string", "null"] },
+        "error_message": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

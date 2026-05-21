@@ -50,3 +50,12 @@ data:
   HUB_API_URL: ${ENVIRONMENT_URL}/riai/hub
   TOOLS_API_URL: ${ENVIRONMENT_URL}/riai/tools
   CONNECTORS_API_URL: ${ENVIRONMENT_URL}/riai/connectors
+
+  # ─── LLM SQL Framework (cross-namespace LiteLLM proxy) ─────────────────────
+  LITELLM_API_BASE: "http://litellm.litellm.svc.cluster.local:4000"
+  LITELLM_MODEL: "azure-claude-sonnet-4-5"
+  ENABLE_PROMPT_CACHING: "true"
+  ENABLE_REQUEST_DEDUP: "true"
+  ENABLE_SQL_FAST_PATH: "false"
+  ENABLE_REDIS_LLM_CACHE: "true"
+  LLM_SQL_CACHE_TTL_SECONDS: "300"

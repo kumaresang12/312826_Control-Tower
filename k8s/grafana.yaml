@@ -248,20 +248,34 @@ spec:
 
               mountPath: /etc/grafana/provisioning/dashboards
 
-            # Dashboards split into three ConfigMaps to stay under the 1MB
-            # CM limit; Grafana's file provisioner reads recursively, so
-            # mounting each at its own sub-path is fine.
+            # Dashboards are split across six ConfigMaps to stay under the
+            # 256KB `last-applied-configuration` annotation limit enforced
+            # by `kubectl apply`. Grafana's file provisioner reads
+            # /var/lib/grafana/dashboards recursively, so mounting each CM
+            # at its own sub-path works transparently.
             - name: grafana-dashboards-ct
 
               mountPath: /var/lib/grafana/dashboards/ct
 
-            - name: grafana-dashboards-community-large
+            - name: grafana-dashboards-elasticsearch
 
-              mountPath: /var/lib/grafana/dashboards/community-large
+              mountPath: /var/lib/grafana/dashboards/community/elasticsearch
 
-            - name: grafana-dashboards-community-small
+            - name: grafana-dashboards-k8s-views
 
-              mountPath: /var/lib/grafana/dashboards/community-small
+              mountPath: /var/lib/grafana/dashboards/community/k8s-views
+
+            - name: grafana-dashboards-datastores
+
+              mountPath: /var/lib/grafana/dashboards/community/datastores
+
+            - name: grafana-dashboards-auth-ingress
+
+              mountPath: /var/lib/grafana/dashboards/community/auth-ingress
+
+            - name: grafana-dashboards-misc
+
+              mountPath: /var/lib/grafana/dashboards/community/misc
 
           livenessProbe:
 
@@ -335,12 +349,24 @@ spec:
           configMap:
             name: grafana-dashboards-ct
 
-        - name: grafana-dashboards-community-large
+        - name: grafana-dashboards-elasticsearch
           configMap:
-            name: grafana-dashboards-community-large
+            name: grafana-dashboards-elasticsearch
 
-        - name: grafana-dashboards-community-small
+        - name: grafana-dashboards-k8s-views
           configMap:
-            name: grafana-dashboards-community-small
+            name: grafana-dashboards-k8s-views
+
+        - name: grafana-dashboards-datastores
+          configMap:
+            name: grafana-dashboards-datastores
+
+        - name: grafana-dashboards-auth-ingress
+          configMap:
+            name: grafana-dashboards-auth-ingress
+
+        - name: grafana-dashboards-misc
+          configMap:
+            name: grafana-dashboards-misc
 
  

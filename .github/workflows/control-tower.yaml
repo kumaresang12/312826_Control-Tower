@@ -48,6 +48,46 @@ permissions:
 
 jobs:
   # ============================================
+  # JOB: BUILD ONLY (NO DEPLOY)
+  # ============================================
+  # Runs when workflow_dispatch input deploy=false.
+  # Builds and pushes the app image once, skips all Kubernetes deployment jobs.
+  # ============================================
+  build-control-tower-image-only:
+    name: Build control tower image only
+    if: ${{ !inputs.deploy }}
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
+    with:
+      working-directory: "."
+      environment: ${{ inputs.environment }}
+      skip-tests: true
+      python-version: "3.12"
+      install-method: editable
+      requirements-file: requirements.txt
+      lint-paths: "src tests"
+      coverage-threshold: "0"
+      ecr-repository: "reinvention-ai/control-tower-api"
+      dockerfile: Dockerfile
+      docker-context: "."
+      image-tag: ${{ github.sha }}
+      deploy: false
+      k8s-namespace: "control-tower"
+      k8s-manifests-path: k8s/app-runtime
+      k8s-deployment-name: control-tower-api
+      image-placeholder: reinvention-ai/control-tower-api:latest
+      use-kustomize: true
+      ssm-parameters: |
+        ENVIRONMENT_URL=/riai/environment/base_url
+        KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
+        MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
+        REDIS_URL=/riai/redis/url
+        ENVIRONMENT=/riai/environment/name
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+        TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+      dry-run: ${{ inputs.dry-run }}
+
+  # ============================================
   # JOB: BUILD AND DEPLOY control tower API
   # ============================================
   # Invokes the centralized reusable workflow from the CI/CD repository.
@@ -58,6 +98,8 @@ jobs:
   # ============================================
   build-and-deploy-control-tower-api:
     name: Build & Deploy control tower API
+    if: ${{ inputs.deploy }}
+    needs: deploy-observability-stack
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
     with:
       # Working directory where the application source code is located.
@@ -111,6 +153,7 @@ jobs:
   # ============================================
   deploy-app-workers:
     name: Deploy App Workers
+    if: ${{ inputs.deploy }}
     needs: build-and-deploy-control-tower-api
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
     with:
@@ -148,6 +191,7 @@ jobs:
   # ============================================
   deploy-platform-exporters:
     name: Deploy Platform Exporters
+    if: ${{ inputs.deploy }}
     needs: deploy-app-workers
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
     with:
@@ -185,7 +229,7 @@ jobs:
   # ============================================
   deploy-observability-core:
     name: Deploy Observability Core
-    needs: deploy-platform-exporters
+    if: ${{ inputs.deploy }}
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
     with:
       working-directory: "."
@@ -222,6 +266,7 @@ jobs:
   # ============================================
   deploy-observability-stack:
     name: Deploy Observability Stack
+    if: ${{ inputs.deploy }}
     needs: deploy-observability-core
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
     with:

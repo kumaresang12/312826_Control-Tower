@@ -85,7 +85,7 @@ jobs:
       # Kubernetes deployment config for API workload.
       deploy: ${{ inputs.deploy }}
       k8s-namespace: "control-tower"
-      k8s-manifests-path: k8s/
+      k8s-manifests-path: k8s/app-runtime
       k8s-deployment-name: control-tower-api
       image-placeholder: reinvention-ai/control-tower-api:latest
       use-kustomize: true
@@ -104,6 +104,154 @@ jobs:
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
 
       # Preview deployment without applying resources when true.
+      dry-run: ${{ inputs.dry-run }}
+
+  # ============================================
+  # JOB: DEPLOY APP WORKERS
+  # ============================================
+  deploy-app-workers:
+    name: Deploy App Workers
+    needs: build-and-deploy-control-tower-api
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
+    with:
+      working-directory: "."
+      environment: ${{ inputs.environment }}
+      skip-tests: true
+      python-version: "3.12"
+      install-method: editable
+      requirements-file: requirements.txt
+      lint-paths: "src tests"
+      coverage-threshold: "0"
+      ecr-repository: "reinvention-ai/control-tower-api"
+      dockerfile: Dockerfile
+      docker-context: "."
+      image-tag: ${{ github.sha }}
+      deploy: ${{ inputs.deploy }}
+      k8s-namespace: "control-tower"
+      k8s-manifests-path: k8s/app-workers
+      k8s-deployment-name: hub-consumer
+      image-placeholder: reinvention-ai/control-tower-api:latest
+      use-kustomize: true
+      ssm-parameters: |
+        ENVIRONMENT_URL=/riai/environment/base_url
+        KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
+        MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
+        REDIS_URL=/riai/redis/url
+        ENVIRONMENT=/riai/environment/name
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+        TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+      dry-run: ${{ inputs.dry-run }}
+
+  # ============================================
+  # JOB: DEPLOY PLATFORM EXPORTERS
+  # ============================================
+  deploy-platform-exporters:
+    name: Deploy Platform Exporters
+    needs: deploy-app-workers
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
+    with:
+      working-directory: "."
+      environment: ${{ inputs.environment }}
+      skip-tests: true
+      python-version: "3.12"
+      install-method: editable
+      requirements-file: requirements.txt
+      lint-paths: "src tests"
+      coverage-threshold: "0"
+      ecr-repository: "reinvention-ai/control-tower-api"
+      dockerfile: Dockerfile
+      docker-context: "."
+      image-tag: ${{ github.sha }}
+      deploy: ${{ inputs.deploy }}
+      k8s-namespace: "control-tower"
+      k8s-manifests-path: k8s/platform-exporters
+      k8s-deployment-name: postgres-exporter
+      image-placeholder: reinvention-ai/control-tower-api:latest
+      use-kustomize: true
+      ssm-parameters: |
+        ENVIRONMENT_URL=/riai/environment/base_url
+        KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
+        MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
+        REDIS_URL=/riai/redis/url
+        ENVIRONMENT=/riai/environment/name
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+        TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+      dry-run: ${{ inputs.dry-run }}
+
+  # ============================================
+  # JOB: DEPLOY OBSERVABILITY CORE
+  # ============================================
+  deploy-observability-core:
+    name: Deploy Observability Core
+    needs: deploy-platform-exporters
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
+    with:
+      working-directory: "."
+      environment: ${{ inputs.environment }}
+      skip-tests: true
+      python-version: "3.12"
+      install-method: editable
+      requirements-file: requirements.txt
+      lint-paths: "src tests"
+      coverage-threshold: "0"
+      ecr-repository: "reinvention-ai/control-tower-api"
+      dockerfile: Dockerfile
+      docker-context: "."
+      image-tag: ${{ github.sha }}
+      deploy: ${{ inputs.deploy }}
+      k8s-namespace: "observability"
+      k8s-manifests-path: k8s/observability-core
+      k8s-deployment-name: otel-collector
+      image-placeholder: reinvention-ai/control-tower-api:latest
+      use-kustomize: true
+      ssm-parameters: |
+        ENVIRONMENT_URL=/riai/environment/base_url
+        KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
+        MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
+        REDIS_URL=/riai/redis/url
+        ENVIRONMENT=/riai/environment/name
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+        TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+      dry-run: ${{ inputs.dry-run }}
+
+  # ============================================
+  # JOB: DEPLOY OBSERVABILITY STACK
+  # ============================================
+  deploy-observability-stack:
+    name: Deploy Observability Stack
+    needs: deploy-observability-core
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
+    with:
+      working-directory: "."
+      environment: ${{ inputs.environment }}
+      skip-tests: true
+      python-version: "3.12"
+      install-method: editable
+      requirements-file: requirements.txt
+      lint-paths: "src tests"
+      coverage-threshold: "0"
+      ecr-repository: "reinvention-ai/control-tower-api"
+      dockerfile: Dockerfile
+      docker-context: "."
+      image-tag: ${{ github.sha }}
+      deploy: ${{ inputs.deploy }}
+      k8s-namespace: "observability"
+      k8s-manifests-path: k8s/observability-stack
+      k8s-deployment-name: prometheus
+      image-placeholder: reinvention-ai/control-tower-api:latest
+      use-kustomize: true
+      ssm-parameters: |
+        ENVIRONMENT_URL=/riai/environment/base_url
+        KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
+        MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
+        REDIS_URL=/riai/redis/url
+        ENVIRONMENT=/riai/environment/name
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+        TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================

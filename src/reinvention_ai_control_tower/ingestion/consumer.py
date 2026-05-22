@@ -27,7 +27,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 from confluent_kafka import Consumer, KafkaError
+from opentelemetry import context as otel_context
 from opentelemetry import trace
+from opentelemetry.context import Context
 from opentelemetry.propagate import extract
 
 from reinvention_ai_control_tower.anomaly import get_engine
@@ -105,12 +107,16 @@ class PendingBatchItem:
     detail_fields → {module}_event_details table (+ NormalizedEvent merge)
     anomaly_data  → anomalies table
     kafka_msg     → Kafka offset commit handle
+    parent_ctx    → OTel context captured during _process_message_body so
+                    DB INSERTs done later in the committer loop become
+                    children of the originating producer's trace.
     """
 
     fact_fields: dict[str, Any]
     detail_fields: dict[str, Any]
     anomaly_data: list[dict[str, Any]]
     kafka_msg: Any  # confluent_kafka.Message
+    parent_ctx: Context | None = None
 
 
 class EventConsumer:
@@ -499,13 +505,16 @@ class EventConsumer:
                     time.time() - detect_start
                 )
 
-            # Enqueue for batch commit (no DB or Kafka commit here)
+            # Enqueue for batch commit (no DB or Kafka commit here).
+            # Capture the current OTel context so the committer loop can
+            # re-attach this item's DB writes to the producer's trace.
             await self._pending_queue.put(
                 PendingBatchItem(
                     fact_fields=fact_fields,
                     detail_fields=detail_fields,
                     anomaly_data=anomaly_data,
                     kafka_msg=kafka_msg,
+                    parent_ctx=otel_context.get_current(),
                 )
             )
 
@@ -756,21 +765,38 @@ class EventConsumer:
                         for pending in batch:
                             module = pending.fact_fields.get("module_name", "")
 
-                            # 1. Shared ledger (new)
-                            await self.event_fact_db.store(
-                                session, pending.fact_fields
-                            )
-
-                            # 2. Module-specific detail table (new)
-                            await self.module_detail_db.store(
-                                session, module, pending.detail_fields
-                            )
-
-                            # 2b. Cross-cutting LLM usage table (token events only)
-                            if is_token_usage_event(pending.fact_fields.get("event_type")):
-                                await self.llm_usage_db.store(
-                                    session, pending.fact_fields, pending.detail_fields
+                            # Re-attach this item's DB writes to its originating
+                            # producer trace. Falls back to the surrounding
+                            # kafka.commit_batch span when no parent was captured.
+                            persist_attrs = {
+                                "messaging.system": "kafka",
+                                "messaging.operation": "persist",
+                                "ct.module_name": module,
+                                "ct.event_type": pending.fact_fields.get("event_type", ""),
+                                "ct.event_id": str(pending.fact_fields.get("event_id", "")),
+                                "ct.trace_id": str(pending.fact_fields.get("trace_id", "") or ""),
+                            }
+                            with tracer.start_as_current_span(
+                                "ct.persist",
+                                context=pending.parent_ctx,
+                                kind=trace.SpanKind.CONSUMER,
+                                attributes=persist_attrs,
+                            ):
+                                # 1. Shared ledger (new)
+                                await self.event_fact_db.store(
+                                    session, pending.fact_fields
                                 )
+
+                                # 2. Module-specific detail table (new)
+                                await self.module_detail_db.store(
+                                    session, module, pending.detail_fields
+                                )
+
+                                # 2b. Cross-cutting LLM usage table (token events only)
+                                if is_token_usage_event(pending.fact_fields.get("event_type")):
+                                    await self.llm_usage_db.store(
+                                        session, pending.fact_fields, pending.detail_fields
+                                    )
 
                             # 3. Legacy normalized_events (backward compat)
                             # === LEGACY normalized_events writer (commented, table retained) ===

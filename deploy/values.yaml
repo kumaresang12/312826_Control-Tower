@@ -1,0 +1,28 @@
+apiVersion: riai.accenture.com/v1
+kind: PlaceholderValues
+metadata:
+  name: control-tower
+
+values:
+  # ── Environment (from env config files in 312826_ci-cd) ───────────
+  ENVIRONMENT: "env://ENVIRONMENT"
+
+  # ── From SSM Parameter Store ──────────────────────────────────────
+  ENVIRONMENT_URL:               "ssm:///${ENVIRONMENT}/riai/environment/base_url"
+  KAFKA_BOOTSTRAP_SERVERS:       "ssm:///${ENVIRONMENT}/riai/kafka/bootstrap_servers"
+  MINIO_ENDPOINT_URL:            "ssm:///${ENVIRONMENT}/riai/minio/endpoint"
+  REDIS_URL:                     "ssm:///${ENVIRONMENT}/riai/redis/url"
+  MINIO_ACCESS_KEY:              "ssm:///${ENVIRONMENT}/riai/minio/access_key"
+  MINIO_SECRET_KEY:              "ssm:///${ENVIRONMENT}/riai/minio/secret_key"
+  TIMESCALEDB_CONNECTION_STRING: "ssm:///${ENVIRONMENT}/riai/timescaledb/connection_string"
+
+# Optional: suggested values for local development
+localDefaults:
+  ENVIRONMENT: "local"
+  ENVIRONMENT_URL: "http://localhost"
+  KAFKA_BOOTSTRAP_SERVERS: "localhost:9092"
+  MINIO_ENDPOINT_URL: "http://localhost:9000"
+  MINIO_ACCESS_KEY: "minioadmin"
+  MINIO_SECRET_KEY: "minioadmin"
+  REDIS_URL: "redis://localhost:6379"
+  TIMESCALEDB_CONNECTION_STRING: "postgresql://postgres:postgres@localhost:5432/control_tower"

@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - namespace.yaml
+  - ci-image-placeholder.yaml
   - rbac.yaml
   - networkpolicy.yaml
   - otel-collector.yaml

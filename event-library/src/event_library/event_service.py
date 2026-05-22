@@ -12,6 +12,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
+from opentelemetry import trace as _otel_trace
 from pydantic import UUID4, BaseModel, Field
 from event_library.publish_service import KafkaPublishService
 
@@ -28,8 +29,8 @@ class EventContext(BaseModel):
     Pass whatever your module has. Missing required fields are filled with
     safe defaults before the event is emitted.
 
-    If ``jwt_token`` is provided, tenant_id / region / user_id / trace_id /
-    run_id are extracted from it to fill any fields that are still None.
+    If ``jwt_token`` is provided, tenant_id / region / user_id are extracted
+    from it to fill any fields that are still None.
     """
 
     model_config = {"str_strip_whitespace": True}
@@ -128,8 +129,6 @@ def _enrich_from_jwt(ctx: EventContext) -> EventContext:
         "tenant_id": ctx.tenant_id is None and _pick_claim(claims, "tenant_id"),
         "region":    ctx.region    is None and _pick_claim(claims, "region", "rgn"),
         "user_id":   ctx.user_id   is None and _pick_claim(claims, "user_id", "sub", "uid", "upn", "preferred_username"),
-        "trace_id":  ctx.trace_id  is None and _pick_claim(claims, "trace_id", "x_trace_id"),
-        "run_id":    ctx.run_id    is None and _pick_claim(claims, "run_id", "jti"),
     }.items() if v}
     return ctx.model_copy(update=patch) if patch else ctx
 
@@ -157,13 +156,7 @@ def _sanitise_context(ctx: EventContext) -> EventContext:
         else:
             logger.debug("run_id not set — generated fallback run_id=%s", data["run_id"])
 
-    if not _is_valid_uuid(data.get("trace_id")):
-        original = data.get("trace_id")
-        data["trace_id"] = str(uuid.uuid4())
-        if original:
-            logger.warning("trace_id '%s' is not a valid UUID — replaced with generated UUID %s", original, data["trace_id"])
-        else:
-            logger.debug("trace_id not set — generated fallback trace_id=%s", data["trace_id"])
+    data["trace_id"] = _current_otel_trace_id() or data.get("trace_id") or ""
 
     if data.get("artifact_id") and not _is_valid_uuid(data.get("artifact_id")):
         original = data["artifact_id"]
@@ -180,6 +173,17 @@ def _sanitise_context(ctx: EventContext) -> EventContext:
     if data.get("status") not in _VALID_STATUSES:
         data["status"] = None
     return EventContext.model_construct(**data)
+
+
+def _current_otel_trace_id() -> Optional[str]:
+    """Return the active OpenTelemetry trace ID as lowercase hex, if present."""
+    try:
+        span_context = _otel_trace.get_current_span().get_span_context()
+        if span_context and span_context.is_valid:
+            return format(span_context.trace_id, "032x")
+    except Exception:
+        return None
+    return None
 
 
 # ── Service ───────────────────────────────────────────────────────────────────
@@ -199,17 +203,13 @@ class KafkaEventService:
     @staticmethod
     def _build_headers(context: EventContext, event_id: str, event_type: str) -> Dict[str, str]:
         """Build Kafka message headers for routing/correlation without deserialising the payload."""
-        trace_hex = (context.trace_id or "").replace("-", "").lower().zfill(32)[:32]
-        span_hex  = event_id.replace("-", "").lower()[-16:]
         parts     = event_type.split(".", 1)
         event_cat = parts[0] if parts else event_type
         sub_topic = parts[1] if len(parts) == 2 else ""
         return {
-            "traceparent":    f"00-{trace_hex}-{span_hex}-01",
             "event_id":       event_id,
             "event_type":     event_type,
             "sub_topic":      sub_topic,
-            "trace_id":       context.trace_id      or "",
             "run_id":         context.run_id         or "",
             "tenant_id":      context.tenant_id      or "",
             "user_id":        context.user_id        or "",
@@ -284,8 +284,6 @@ def event_context_from_jwt(token: str, **overrides: Any) -> EventContext:
         "tenant_id": _pick_claim(claims, "tenant_id"),
         "region":    _pick_claim(claims, "region", "rgn"),
         "user_id":   _pick_claim(claims, "user_id", "sub", "uid", "upn", "preferred_username"),
-        "trace_id":  _pick_claim(claims, "trace_id", "x_trace_id"),
-        "run_id":    _pick_claim(claims, "run_id", "jti"),
     }
     # Drop None JWT values, then apply overrides (skip None overrides)
     fields = {k: v for k, v in fields.items() if v is not None}

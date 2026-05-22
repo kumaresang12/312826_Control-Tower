@@ -32,7 +32,7 @@ data:
   # hand-written counters do not.
   OTEL_SERVICE_NAME: "control-tower"
   OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.control-tower.svc.cluster.local:4317"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4317"
   OTEL_TRACES_EXPORTER: "otlp"
   OTEL_LOGS_EXPORTER: "otlp"
   OTEL_METRICS_EXPORTER: "otlp"

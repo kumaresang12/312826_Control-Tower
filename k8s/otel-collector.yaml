@@ -56,14 +56,14 @@ data:
     exporters:
       # Export traces to Jaeger
       otlp/jaeger:
-        endpoint: jaeger:4317
+        endpoint: jaeger.control-tower.svc.cluster.local:4317
         tls:
           insecure: true
 
       # Export logs to Loki using OTLP HTTP exporter
       # Note: Loki accepts OTLP format via its OTLP endpoint
       otlphttp/loki:
-        endpoint: http://loki:3100/otlp
+        endpoint: http://loki.control-tower.svc.cluster.local:3100/otlp
         tls:
           insecure: true
 

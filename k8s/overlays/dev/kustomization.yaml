@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../namespaces
+  - ../../app-runtime
+  - ../../app-workers
+  - ../../observability-core
+  - ../../observability-stack
+  - ../../platform-exporters
+
+commonLabels:
+  app.kubernetes.io/environment: dev

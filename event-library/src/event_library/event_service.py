@@ -18,19 +18,16 @@ from event_library.publish_service import KafkaPublishService
 
 logger = logging.getLogger(__name__)
 
-_VALID_ACTOR_TYPES = {"user", "system", "agent"}
-_VALID_STATUSES    = {"success", "failure", "denied", "pending"}
-
 
 # ── Models ────────────────────────────────────────────────────────────────────
 
 class EventContext(BaseModel):
     """
-    Pass whatever your module has. Missing required fields are filled with
-    safe defaults before the event is emitted.
+    Pass whatever your module has.
 
-    If ``jwt_token`` is provided, tenant_id / region / user_id are extracted
-    from it to fill any fields that are still None.
+    Values are forwarded to the Kafka event as provided. ``jwt_token`` is only
+    used by explicit helper APIs such as ``event_context_from_jwt`` and is not
+    applied implicitly during publish.
     """
 
     model_config = {"str_strip_whitespace": True}
@@ -65,12 +62,12 @@ class KafkaEvent(BaseModel):
     event_category: str
     sub_topic:      str      = ""   # everything after the first dot, e.g. "tool.invoked"
     event_time:     datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    schema_version: str
-    tenant_id:      str
-    region:         str
-    trace_id:       str
-    run_id:         str
-    user_id:        str
+    schema_version: Optional[str] = None
+    tenant_id:      Optional[str] = None
+    region:         Optional[str] = None
+    trace_id:       Optional[str] = None
+    run_id:         Optional[str] = None
+    user_id:        Optional[str] = None
     actor_type:     Optional[str] = None
     step_id:        Optional[str] = None
     workflow_id:    Optional[str] = None
@@ -115,7 +112,7 @@ def _pick_claim(claims: dict, *keys: str) -> Optional[str]:
 
 
 def _enrich_from_jwt(ctx: EventContext) -> EventContext:
-    """Back-fill any None context fields from the jwt_token claims."""
+    """Back-fill tenant, region, and user from jwt_token only when they are missing."""
     if not ctx.jwt_token:
         logger.debug("JWT not found in context — skipping JWT enrichment")
         return ctx
@@ -125,53 +122,30 @@ def _enrich_from_jwt(ctx: EventContext) -> EventContext:
     if not claims:
         logger.warning("JWT found but claims are empty — context will not be enriched from JWT")
         return ctx
-    patch = {k: v for k, v in {
-        "tenant_id": ctx.tenant_id is None and _pick_claim(claims, "tenant_id"),
-        "region":    ctx.region    is None and _pick_claim(claims, "region", "rgn"),
-        "user_id":   ctx.user_id   is None and _pick_claim(claims, "user_id", "sub", "uid", "upn", "preferred_username"),
-    }.items() if v}
+
+    patch = {
+        k: v
+        for k, v in {
+            "tenant_id": ctx.tenant_id is None and _pick_claim(claims, "tenant_id"),
+            "region": ctx.region is None and _pick_claim(claims, "region", "rgn"),
+            "user_id": ctx.user_id is None and _pick_claim(
+                claims,
+                "user_id",
+                "sub",
+                "uid",
+                "upn",
+                "preferred_username",
+            ),
+        }.items()
+        if v is not None
+    }
     return ctx.model_copy(update=patch) if patch else ctx
 
 
-def _is_valid_uuid(value: Optional[str]) -> bool:
-    """Return True if value is a well-formed UUID string."""
-    if not value:
-        return False
-    try:
-        uuid.UUID(str(value))
-        return True
-    except ValueError:
-        return False
-
-
 def _sanitise_context(ctx: EventContext) -> EventContext:
-    """Replace any missing or invalid required fields with safe defaults."""
+    """Apply only trace-id precedence before publishing the event."""
     data = ctx.model_dump()
-
-    if not _is_valid_uuid(data.get("run_id")):
-        original = data.get("run_id")
-        data["run_id"] = str(uuid.uuid4())
-        if original:
-            logger.warning("run_id '%s' is not a valid UUID — replaced with generated UUID %s", original, data["run_id"])
-        else:
-            logger.debug("run_id not set — generated fallback run_id=%s", data["run_id"])
-
-    data["trace_id"] = _current_otel_trace_id() or data.get("trace_id") or ""
-
-    if data.get("artifact_id") and not _is_valid_uuid(data.get("artifact_id")):
-        original = data["artifact_id"]
-        data["artifact_id"] = str(uuid.uuid5(uuid.NAMESPACE_URL, original))
-        logger.warning("artifact_id '%s' is not a valid UUID — converted to deterministic UUID %s", original, data["artifact_id"])
-
-    data["user_id"]        = data.get("user_id")        or "unknown"
-    data["schema_version"] = data.get("schema_version") or "1.0.0"
-    data["tenant_id"]      = data.get("tenant_id")      or "unknown-tenant"
-    region = (data.get("region") or "").lower().strip().replace(" ", "-")
-    data["region"]         = region or "unknown-region"
-    if data.get("actor_type") not in _VALID_ACTOR_TYPES:
-        data["actor_type"] = "system"
-    if data.get("status") not in _VALID_STATUSES:
-        data["status"] = None
+    data["trace_id"] = _current_otel_trace_id() or data.get("trace_id")
     return EventContext.model_construct(**data)
 
 
@@ -210,14 +184,14 @@ class KafkaEventService:
             "event_id":       event_id,
             "event_type":     event_type,
             "sub_topic":      sub_topic,
-            "run_id":         context.run_id         or "",
-            "tenant_id":      context.tenant_id      or "",
-            "user_id":        context.user_id        or "",
-            "region":         context.region         or "",
-            "schema_version": context.schema_version or "",
+            "run_id":         context.run_id if context.run_id is not None else "",
+            "tenant_id":      context.tenant_id if context.tenant_id is not None else "",
+            "user_id":        context.user_id if context.user_id is not None else "",
+            "region":         context.region if context.region is not None else "",
+            "schema_version": context.schema_version if context.schema_version is not None else "",
             "ce_specversion": "1.0",
             "ce_type":        event_type,
-            "ce_source":      context.source or "unknown",
+            "ce_source":      context.source if context.source is not None else "",
             "ce_subject":     event_cat,
         }
 
@@ -230,9 +204,9 @@ class KafkaEventService:
         key: Optional[str] = None,
         error_code: Optional[str] = None,
     ) -> None:
-        """Enrich context from JWT (if present), sanitise, build envelope, and publish."""
+        """Build the Kafka envelope from the provided context and publish it as-is."""
         logger.debug("emit: jwt_token %s for event_type=%s", "present" if context.jwt_token else "not present", event_type)
-        safe_ctx  = _sanitise_context(_enrich_from_jwt(context))
+        safe_ctx = _sanitise_context(_enrich_from_jwt(context))
         parts     = event_type.split(".", 1)
         event_cat = parts[0]
         sub_topic = parts[1] if len(parts) == 2 else ""
@@ -249,7 +223,8 @@ class KafkaEventService:
 
         event_dict = event.model_dump(mode="json")
         logger.info(
-            "KafkaEvent dispatching | type=%s | event=%s",
+            "KafkaEvent dispatching | event_id=%s | type=%s | event=%s",
+            event.event_id,
             event_type,
             json.dumps(event_dict, default=str),
         )
@@ -257,10 +232,10 @@ class KafkaEventService:
         await self.kafka_service.publish(
             event_type=event_type,
             event=event_dict,
-            key=key or safe_ctx.run_id,
+            key=key,
             headers=self._build_headers(safe_ctx, str(event.event_id), event_type),
         )
-        logger.info("KafkaEvent published: %s | type=%s", event.event_id, event_type)
+        logger.info("KafkaEvent published | event_id=%s | type=%s", event.event_id, event_type)
 
 
 # ── Public helpers ────────────────────────────────────────────────────────────

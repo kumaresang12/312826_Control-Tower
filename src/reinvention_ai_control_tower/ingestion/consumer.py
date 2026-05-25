@@ -287,6 +287,14 @@ class EventConsumer:
             "consumer_group": settings.KAFKA_CONSUMER_GROUP,
         }
 
+    @staticmethod
+    def _extract_event_id(original_event: Any) -> str:
+        """Return a readable event identifier for logging and DLQ tracing."""
+        if isinstance(original_event, dict):
+            event_id = original_event.get("event_id")
+            return str(event_id) if event_id is not None else "unknown"
+        return "unknown"
+
     def _publish_to_dlq(
         self,
         module_name: str,
@@ -296,6 +304,14 @@ class EventConsumer:
         error_detail: str,
         kafka_msg: Any,
     ) -> None:
+        event_id = self._extract_event_id(original_event)
+        logger.warning(
+            "[REJECTED] event_id=%s module=%s stage=%s error_type=%s -> dlq",
+            event_id,
+            module_name,
+            stage,
+            error_type,
+        )
         dlq = self._get_dlq(module_name)
         dlq.publish(
             original_event=original_event,

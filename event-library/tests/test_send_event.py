@@ -57,9 +57,9 @@ async def test_send_event_preserves_explicit_null_fields_in_kafka_event():
 
 
 @pytest.mark.asyncio
-async def test_send_event_enriches_from_jwt_implicitly_for_missing_fields_only():
+async def test_send_event_enriches_tenant_and_region_from_jwt():
     claims = {
-        "tenant_id": "tenant-1",
+        "iss": "https://dev01.riai-le.accenture.com/keycloak/realms/riai-sec",
         "region": "us-east-1",
         "user_id": "user-1",
     }
@@ -72,19 +72,23 @@ async def test_send_event_enriches_from_jwt_implicitly_for_missing_fields_only()
     ) as mock_publish:
         await send_event(
             event_type="tools.tool.invoked",
-            context=EventContext(jwt_token=token, region="eu-west-1"),
+            context=EventContext(
+                jwt_token=token,
+                tenant_id="unknown-tenant",
+                region="unknown-region",
+            ),
             payload={"tool": "test_tool"},
         )
 
     _, kwargs = mock_publish.call_args
-    assert kwargs["event"]["tenant_id"] == "tenant-1"
-    assert kwargs["event"]["region"] == "eu-west-1"
+    assert kwargs["event"]["tenant_id"] == "riai-sec"
+    assert kwargs["event"]["region"] == "us-east-1"
     assert kwargs["event"]["user_id"] == "user-1"
 
 
 def test_event_context_from_jwt_does_not_fill_trace_or_run_id():
     claims = {
-        "tenant_id": "tenant-1",
+        "iss": "https://dev01.riai-le.accenture.com/keycloak/realms/riai-sec",
         "region": "us-east-1",
         "user_id": "user-1",
         "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
@@ -95,11 +99,19 @@ def test_event_context_from_jwt_does_not_fill_trace_or_run_id():
 
     ctx = event_service.event_context_from_jwt(token)
 
-    assert ctx.tenant_id == "tenant-1"
+    assert ctx.tenant_id is None
     assert ctx.region == "us-east-1"
     assert ctx.user_id == "user-1"
     assert ctx.trace_id is None
     assert ctx.run_id is None
+
+
+def test_tenant_id_from_jwt_uses_issuer_realm_when_claim_missing():
+    claims = {
+        "iss": "https://dev01.riai-le.accenture.com/keycloak/realms/riai-sec",
+    }
+
+    assert event_service._tenant_id_from_jwt(claims) == "riai-sec"
 
 
 @pytest.mark.asyncio

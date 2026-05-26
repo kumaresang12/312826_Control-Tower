@@ -50,3 +50,25 @@ class HubWorkflowStepFailed(BasePayload):
     step_name: str
     error_code: Optional[str] = None
     error_message: Optional[str] = None
+
+
+class HubStreamStarted(BasePayload):
+    """hub.stream.started"""
+    model: str
+    timestamp: float
+    status: str
+    description: Optional[str] = None
+    severity: Optional[str] = None
+
+
+class HubStreamCompleted(BasePayload):
+    """hub.stream.completed"""
+    timestamp: float
+    is_task_complete: bool
+    task_name: str
+    task_response: str
+    latency_ms: int
+    total_characters: int
+    total_chunks: int
+    description: Optional[str] = None
+    severity: Optional[str] = None

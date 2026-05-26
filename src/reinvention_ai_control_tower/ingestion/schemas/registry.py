@@ -123,6 +123,8 @@ from .hub import (
     HubWorkflowStepStarted,
     HubWorkflowStepCompleted,
     HubWorkflowStepFailed,
+    HubStreamStarted,
+    HubStreamCompleted,
 )
 from .connectors import (
     ConnectorsConnectorInvoked,
@@ -296,6 +298,8 @@ PAYLOAD_REGISTRY: dict[str, Type[BasePayload]] = {
     "hub.workflow.step.started": HubWorkflowStepStarted,
     "hub.workflow.step.completed": HubWorkflowStepCompleted,
     "hub.workflow.step.failed": HubWorkflowStepFailed,
+    "hub.stream.started": HubStreamStarted,
+    "hub.stream.completed": HubStreamCompleted,
 
     # ── Connectors — Lifecycle ────────────────────────────────────────────────
     "connectors.connector.invoked": ConnectorsConnectorInvoked,

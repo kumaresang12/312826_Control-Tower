@@ -96,7 +96,7 @@ class MemoryIngestionRequestReceived(BasePayload):
     classification_context: str
     language: str
     file_count: int
-    transaction_id: str
+    transaction_id: Optional[str] = None
     product_caller: Optional[str] = None
 
     @field_validator("file_count", mode="before")
@@ -258,7 +258,7 @@ class MemoryIngestionAmendmentDetected(BasePayload):
     """memory.ingestion.amendment.detected"""
     ingestion_id: str
     document_id: str
-    new_version: str
+    new_version: int | str
 
 
 class MemoryIngestionMappingJson(BasePayload):
@@ -352,7 +352,8 @@ class MemoryRetrievalResultCached(BasePayload):
     """memory.retrieval.result.cached"""
     query_hash: str
     result_count: int
-    ttl_seconds: int
+    ttl_seconds: Optional[int] = None
+    cache_store_latency_ms: Optional[int] = None
 
 
 class MemoryRetrievalCompleted(BasePayload):
@@ -383,7 +384,7 @@ class MemoryProjectInitRequested(BasePayload):
 
 class MemoryProjectDuplicateDetected(BasePayload):
     """memory.project.duplicate.detected"""
-    project_name: str
+    project_name: Optional[str] = None
     classification_context: str
 
 
@@ -402,8 +403,8 @@ class MemoryProjectMetadataPersisted(BasePayload):
 
 class MemoryProjectInitFailed(BasePayload):
     """memory.project.init.failed"""
-    project_name: str
-    failed_step: str
+    project_name: Optional[str] = None
+    failed_step: Optional[str] = None
     error: str
 
 
@@ -426,19 +427,26 @@ class MemoryProjectMilvusCollectionDropped(BasePayload):
 
 class MemoryMethodOneRetrievalStarted(BasePayload):
     """memory.method_one.retrieval.started"""
-    candidate_count: int
+    product_caller: Optional[str] = None
+    transaction_id: Optional[str] = None
+    candidate_count: Optional[int] = None
 
 
 class MemoryMethodOneSaSelected(BasePayload):
     """memory.method_one.sa.selected"""
-    selected_sa_ids: list[str]
-    selection_latency_ms: int
+    product_caller: Optional[str] = None
+    transaction_id: Optional[str] = None
+    selected_sa_ids: Optional[list[str]] = None
+    selection_latency_ms: Optional[int] = None
 
 
 class MemoryMethodOneRetrievalCompleted(BasePayload):
     """memory.method_one.retrieval.completed"""
     result_count: int
-    total_latency_ms: int
+    product_caller: Optional[str] = None
+    transaction_id: Optional[str] = None
+    retrieval_latency_ms: Optional[float] = None
+    total_latency_ms: Optional[int] = None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -513,20 +521,11 @@ class MemoryArcQueryOptimizerTokenUsage(TokenUsagePayload):
 
 class MemoryArcEntitySelectorTokenUsage(TokenUsagePayload):
     """memory.arc.entity_selector.token_usage"""
-    candidate_count: int
-    selected_count: int
 
 
 class MemoryMethodOneSaTokenUsage(TokenUsagePayload):
     """memory.method_one.sa.token_usage"""
 
 
-class MemoryLlmEmbeddingTokenUsage(BasePayload):
-    """memory.llm.embedding.token_usage — embeddings don't have completion_tokens"""
-    purpose: str
-    embedding_model: str
-    prompt_tokens: int
-    total_tokens: int
-    batch_count: int
-    chunk_count: int
-    latency_ms: int
+class MemoryLlmEmbeddingTokenUsage(TokenUsagePayload):
+    """memory.llm.embedding.token_usage"""

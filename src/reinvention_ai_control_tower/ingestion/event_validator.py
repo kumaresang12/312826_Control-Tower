@@ -32,6 +32,7 @@ class ActorType(str, Enum):
 class EventStatus(str, Enum):
     """Outcome status of the event"""
 
+    ACTIVE = "active"
     SUCCESS = "success"
     FAILURE = "failure"
     DENIED = "denied"

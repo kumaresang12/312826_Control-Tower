@@ -171,7 +171,7 @@ ROUTING GUIDANCE — PREFER NO-JOIN QUERIES (follow strictly):
 - For run/trace timelines, cross-module counts → use event_fact alone.
 
 VALID VALUES: event_fact.module_name=[hub,tools,connectors,memory,canvas,marketplace,admin],
-status=[success,failure,denied,pending,completed], actor_type=[user,system,agent]
+status=[active,success,failure,denied,pending,completed], actor_type=[user,system,agent]
 
 CRITICAL OUTPUT FORMAT:
 - Return ONLY the SQL query after "sql:" prefix, NO notes or explanations after

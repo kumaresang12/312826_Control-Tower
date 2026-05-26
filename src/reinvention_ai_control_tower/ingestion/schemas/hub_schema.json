@@ -3,7 +3,7 @@
   "title": "Hub Event Schema",
   "description": "Validates module-specific structure for hub.* events",
   "type": "object",
-  "required": ["event_type", "tenant_id", "region", "trace_id", "run_id"],
+  "required": ["event_type", "tenant_id", "region", "trace_id"],
   "properties": {
     "event_type": {
       "type": "string",
@@ -12,13 +12,14 @@
     "tenant_id": { "type": "string", "minLength": 1 },
     "region": { "type": "string", "minLength": 1 },
     "trace_id": { "type": "string", "minLength": 1 },
-    "run_id": { "type": "string", "format": "uuid" },
-    "step_id": { "type": ["string", "null"], "format": "uuid" },
-    "workflow_id": { "type": ["string", "null"], "format": "uuid" },
+    "run_id": { "type": ["string", "null"], "minLength": 1 },
+    "step_id": { "type": ["string", "null"], "minLength": 1 },
+    "workflow_id": { "type": ["string", "null"], "minLength": 1 },
     "payload": {
       "description": "Stage 2 only enforces that hub payloads are JSON objects. Detailed event-specific payload validation happens in Stage 3.",
       "type": ["object", "null"],
       "additionalProperties": true
     }
-  }
+  },
+  "additionalProperties": true
 }

@@ -3850,7 +3850,7 @@
     {
       "type": "row",
       "collapsed": false,
-      "title": "Hub — Streams / Throughput / Latency / Active",
+      "title": "Hub — Streams / Journey / Steps",
       "gridPos": {
         "w": 24,
         "h": 1,
@@ -3885,11 +3885,11 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Streams Started",
+      "title": "Hub Streams Completed",
       "targets": [
         {
-          "expr": "sum(reinvention_ai_hub_stream_started_total)",
-          "legendFormat": "started",
+          "expr": "sum(increase(reinvention_ai_hub_stream_completed_total[$__range]))",
+          "legendFormat": "completed",
           "refId": "A"
         }
       ],
@@ -3906,11 +3906,11 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Streams Completed",
+      "title": "Journey Executions Completed",
       "targets": [
         {
-          "expr": "sum(reinvention_ai_hub_stream_completed_total)",
-          "legendFormat": "completed",
+          "expr": "sum(increase(reinvention_ai_hub_journey_execution_total{status=\"completed\"}[$__range]))",
+          "legendFormat": "journeys",
           "refId": "A"
         }
       ],
@@ -3927,11 +3927,11 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Output Chunks",
+      "title": "Step Executions Completed",
       "targets": [
         {
-          "expr": "sum(reinvention_ai_hub_stream_output_chunks_total)",
-          "legendFormat": "chunks",
+          "expr": "sum(increase(reinvention_ai_hub_step_execution_total{status=\"completed\"}[$__range]))",
+          "legendFormat": "steps",
           "refId": "A"
         }
       ],
@@ -3969,11 +3969,11 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Stream Completions by Task",
+      "title": "Journey Step Outcomes",
       "targets": [
         {
-          "expr": "sum by(task_name) (rate(reinvention_ai_hub_stream_completed_total[5m]))",
-          "legendFormat": "{{task_name}}",
+          "expr": "sum by(outcome) (rate(reinvention_ai_hub_journey_steps_total[5m]))",
+          "legendFormat": "{{outcome}}",
           "refId": "A"
         }
       ],
@@ -4021,12 +4021,22 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Output Characters by Task",
+      "title": "Hub Step Latency (p50/p95/p99)",
       "targets": [
         {
-          "expr": "sum by(task_name) (rate(reinvention_ai_hub_stream_output_characters_total[5m]))",
-          "legendFormat": "{{task_name}} chars/s",
+          "expr": "histogram_quantile(0.50, sum by(le) (rate(reinvention_ai_hub_step_execution_latency_ms_bucket[5m])))",
+          "legendFormat": "p50",
           "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by(le) (rate(reinvention_ai_hub_step_execution_latency_ms_bucket[5m])))",
+          "legendFormat": "p95",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by(le) (rate(reinvention_ai_hub_step_execution_latency_ms_bucket[5m])))",
+          "legendFormat": "p99",
+          "refId": "C"
         }
       ],
       "gridPos": {

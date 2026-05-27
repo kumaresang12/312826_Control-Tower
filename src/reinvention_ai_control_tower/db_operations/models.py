@@ -20,6 +20,7 @@ from sqlalchemy import (
     ARRAY,
     Index,
     CheckConstraint,
+    ForeignKey,
 )
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID, JSONB, TIMESTAMP
 from sqlalchemy.orm import declarative_base
@@ -783,4 +784,102 @@ class LlmUsageDetail(Base):
         Index("idx_llm_usage_module", "module_name", "event_time",
               postgresql_ops={"event_time": "DESC"},
               postgresql_where=Column("module_name").isnot(None)),
+    )
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Monitor dashboard tables (see docs/MONITORING_DASHBOARD_ARCHITECTURE.md §6.4)
+#
+# These back the SRE monitor dashboard's data layer. Today the monitor catalog
+# still lives in `api_endpoints/monitors/catalog.py` (Python dict) — these
+# tables exist so the assembler can be migrated to read from the DB without
+# another schema change later.
+#
+# FK ordering: `users` must exist before `monitor_metadata` (owner_user_id
+# references it). SQLAlchemy's create_all() resolves the dependency
+# automatically by inspecting ForeignKey columns, so declaration order in
+# this file doesn't matter at runtime.
+# ────────────────────────────────────────────────────────────────────────────
+
+
+class User(Base):
+    """
+    A person who owns or operates a monitor. Today owner is two literal
+    strings (owner_name, owner_short) embedded in each Monitor dataclass in
+    catalog.py. When the catalog migrates to the DB, this table becomes the
+    join target for `monitor_metadata.owner_user_id`.
+    """
+    __tablename__ = "users"
+
+    id           = Column(Text, primary_key=True)         # e.g. "tomas.castro"
+    name         = Column(Text)                            # "Tomás Castro"
+    short_name   = Column(Text)                            # "Tomás"
+    avatar_url   = Column(Text)
+    slack_handle = Column(Text)                            # "@tomas"
+
+
+class MonitorMetadata(Base):
+    """
+    Operational metadata for a monitor — the bits Prometheus alone doesn't
+    carry. Joined at API-assembly time with live Prometheus values to produce
+    a MonitorListItem / MonitorDetailResponse.
+
+    Per the design doc §6.4 this table is intentionally NOT yet wired into
+    the runtime read path. The assembler still imports MONITORS from
+    catalog.py. The migration is a separate step (Phase 2: change one import
+    + ~30 lines in assembler.py to switch to a SELECT).
+    """
+    __tablename__ = "monitor_metadata"
+
+    rule_id        = Column(Text, primary_key=True)        # matches catalog dict key
+    description    = Column(Text)
+    team           = Column(Text)                          # "Platform" / "Data" / "Infra" / ...
+    priority       = Column(Text)                          # "P1" / "P2" / "P3" / "P4"
+    category       = Column(Text)                          # "Latency" / "Errors" / ...
+
+    owner_user_id  = Column(Text, ForeignKey("users.id", ondelete="SET NULL"))
+    runbook_url    = Column(Text)
+
+    created_at     = Column(
+        TIMESTAMP(timezone=True), nullable=False,
+        server_default=func.now(),
+    )
+    updated_at     = Column(
+        TIMESTAMP(timezone=True), nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    __table_args__ = (
+        Index("idx_monitor_metadata_team",     "team"),
+        Index("idx_monitor_metadata_priority", "priority"),
+        Index("idx_monitor_metadata_category", "category"),
+    )
+
+
+class Deploy(Base):
+    """
+    Deployment / config-change event for one service. Powers the "Recent
+    deploys / changes" panel in the monitor detail view. Today the API
+    returns a hard-coded stub list ([a4bb, b769]) — once this table is
+    populated (via GitHub Actions webhook → POST /v1/webhooks/deploy),
+    the stub in assembler.assemble_insights() can be replaced with a real
+    SELECT.
+    """
+    __tablename__ = "deploys"
+
+    id           = Column(Text, primary_key=True)          # short SHA or release ID
+    service      = Column(Text, nullable=False)            # which service was deployed
+    version      = Column(Text)                            # semver / tag / branch ref
+    deployed_by  = Column(Text)                            # username or "ci-bot"
+    deployed_at  = Column(TIMESTAMP(timezone=True), nullable=False)
+
+    __table_args__ = (
+        # Dominant access pattern: "what was deployed on service X in the
+        # last hour?" → service first, then deployed_at DESC.
+        Index(
+            "idx_deploys_service_time",
+            "service", "deployed_at",
+            postgresql_ops={"deployed_at": "DESC"},
+        ),
     )

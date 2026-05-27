@@ -778,6 +778,14 @@ class EventConsumer:
                                         session, pending.fact_fields, pending.detail_fields
                                     )
 
+                                # Force SQLAlchemy to flush the INSERTs to the DB
+                                # while THIS span is still active, so the auto-
+                                # instrumented INSERT spans become children of
+                                # ct.persist and join the producer's trace. The
+                                # outer session.commit() below only commits the
+                                # transaction (no extra SQL).
+                                await session.flush()
+
                             # 3. Legacy normalized_events (backward compat)
                             # === LEGACY normalized_events writer (commented, table retained) ===
                             # legacy_data = _build_normalized_event_data(

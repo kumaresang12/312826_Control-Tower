@@ -147,7 +147,7 @@ jobs:
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
-
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
       # Preview deployment without applying resources when true.
       dry-run: ${{ inputs.dry-run }}
 
@@ -188,6 +188,7 @@ jobs:
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================
@@ -227,6 +228,7 @@ jobs:
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================
@@ -265,6 +267,7 @@ jobs:
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================
@@ -304,6 +307,7 @@ jobs:
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================

@@ -53,7 +53,6 @@ data:
 
   # ─── LLM SQL Framework (cross-namespace LiteLLM proxy) ─────────────────────
   LITELLM_API_BASE: "http://litellm.litellm.svc.cluster.local:4000"
-  LITELLM_API_KEY_SSM_PARAMETER: "/riai/litellm/keys/key-tools-tenant1"
   LITELLM_MODEL: "azure-claude-sonnet-4-5"
   ENABLE_PROMPT_CACHING: "true"
   ENABLE_REQUEST_DEDUP: "true"

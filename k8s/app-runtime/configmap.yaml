@@ -16,6 +16,11 @@ data:
 
   # ─── Application ───────────────────────────────────────────────────
   APP_ENV: ${ENVIRONMENT}
+  AUTH_DEV_MODE: "false"
+  KEYCLOAK_EXTERNAL_URL: ${KEYCLOAK_EXTERNAL_URL}
+  KEYCLOAK_REALM_NAME: ${KEYCLOAK_REALM_NAME}
+  KEYCLOAK_ISSUER: "${KEYCLOAK_EXTERNAL_URL}/realms/${KEYCLOAK_REALM_NAME}"
+  KEYCLOAK_AUDIENCE: "control-tower-web-core"
   LOG_LEVEL: "INFO"
   TENANT_ID: "all"
 

@@ -128,8 +128,6 @@ spec:
         app: grafana
         component: monitoring
     spec:
-      nodeSelector:
-        topology.kubernetes.io/zone: us-east-1a
       initContainers:
         - name: fix-permissions
           image: busybox

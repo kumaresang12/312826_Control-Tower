@@ -105,8 +105,6 @@ spec:
         app: loki
         component: observability
     spec:
-      nodeSelector:
-        topology.kubernetes.io/zone: us-east-1a
       containers:
         - name: loki
           image: grafana/loki:3.0.0

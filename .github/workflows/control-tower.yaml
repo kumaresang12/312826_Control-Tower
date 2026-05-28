@@ -83,6 +83,8 @@ jobs:
         REDIS_URL=/riai/redis/url
         REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
@@ -145,6 +147,8 @@ jobs:
         REDIS_URL=/riai/redis/url
         REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
@@ -187,6 +191,8 @@ jobs:
         REDIS_URL=/riai/redis/url
         REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
@@ -228,6 +234,8 @@ jobs:
         REDIS_URL=/riai/redis/url
         REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
@@ -268,6 +276,8 @@ jobs:
         REDIS_URL=/riai/redis/url
         REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
@@ -309,6 +319,8 @@ jobs:
         REDIS_URL=/riai/redis/url
         REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string

@@ -8,13 +8,14 @@ Default (no flags) — import / re-import all dashboards into a live Grafana:
     python provision_grafana.py
 
 --generate-k8s — download community dashboards from grafana.com and append
-    them to k8s/grafana-dashboards.yaml as ConfigMaps so future deploys load
+    them to k8s/observability-stack/grafana-dashboards.yaml as ConfigMaps so future deploys load
     them automatically (no manual import needed):
     python provision_grafana.py --generate-k8s
 
 Prerequisites for default mode:
-    kubectl port-forward svc/grafana 3000:3000 -n control-tower
+    kubectl port-forward svc/grafana 3000:3000 -n observability
 """
+
 import glob
 import json
 import sys
@@ -29,7 +30,9 @@ GRAFANA_URL = "http://localhost:3000"
 GRAFANA_USER = "admin"
 GRAFANA_PASS = "admin"
 GRAFANA_COM = "https://grafana.com/api/dashboards"
-K8S_DASHBOARDS_YAML = Path(__file__).parent / "k8s" / "grafana-dashboards.yaml"
+K8S_DASHBOARDS_YAML = (
+    Path(__file__).parent / "k8s" / "observability-stack" / "grafana-dashboards.yaml"
+)
 
 # Map plugin type → datasource name in this cluster
 DS_NAME = {
@@ -45,23 +48,24 @@ DS_NAME = {
 # them into Grafana automatically. This list only matters for the manual
 # port-forward import flow below and for `--generate-k8s` regeneration.
 COMMUNITY_DASHBOARDS = [
-    ("Elasticsearch",                 14191),
-    ("MinIO",                         13502),
-    ("NGINX Ingress",                  9614),
-    ("PostgreSQL / TimescaleDB",       9628),
+    ("Elasticsearch", 14191),
+    ("MinIO", 13502),
+    ("NGINX Ingress", 9614),
+    ("PostgreSQL / TimescaleDB", 9628),
     # Milvus (19034) was unpublished from grafana.com — import manually
     # if/when a replacement is chosen.
-    ("cert-manager",                  20842),
-    ("Keycloak",                      10441),
-    ("DCGM (NVIDIA GPU)",             12239),
-    ("Kubernetes / Views / Nodes",    15759),
-    ("Kubernetes / Views / Pods",     15760),
+    ("cert-manager", 20842),
+    ("Keycloak", 10441),
+    ("DCGM (NVIDIA GPU)", 12239),
+    ("Kubernetes / Views / Nodes", 15759),
+    ("Kubernetes / Views / Pods", 15760),
     ("Kubernetes / Views / Namespaces", 15761),
-    ("Node Exporter Full",             1860),
+    ("Node Exporter Full", 1860),
 ]
 
 
 # ─── HTTP helpers ─────────────────────────────────────────────────────────────
+
 
 def _headers():
     creds = base64.b64encode(f"{GRAFANA_USER}:{GRAFANA_PASS}".encode()).decode()
@@ -117,12 +121,14 @@ def _build_inputs(dashboard):
             continue
         uid = get_ds_uid(inp.get("pluginId", ""))
         if uid:
-            inputs.append({
-                "name": inp["name"],
-                "type": "datasource",
-                "pluginId": inp["pluginId"],
-                "value": uid,
-            })
+            inputs.append(
+                {
+                    "name": inp["name"],
+                    "type": "datasource",
+                    "pluginId": inp["pluginId"],
+                    "value": uid,
+                }
+            )
     return inputs
 
 
@@ -161,6 +167,7 @@ def _patch_panels(dashboard):
 
 # ─── Import into live Grafana ─────────────────────────────────────────────────
 
+
 def import_dashboard(dashboard, label):
     uid = dashboard.get("uid", "")
     if uid:
@@ -168,7 +175,12 @@ def import_dashboard(dashboard, label):
     dashboard.pop("id", None)
     inputs = _build_inputs(dashboard)
     _patch_panels(dashboard)
-    payload = {"dashboard": dashboard, "inputs": inputs, "overwrite": True, "folderId": 0}
+    payload = {
+        "dashboard": dashboard,
+        "inputs": inputs,
+        "overwrite": True,
+        "folderId": 0,
+    }
     try:
         result = _post(f"{GRAFANA_URL}/api/dashboards/import", payload)
         url = result.get("importedUrl", result.get("url", ""))
@@ -215,6 +227,7 @@ def wait_for_grafana():
 
 # ─── --generate-k8s: download + append community dashboards to YAML ──────────
 
+
 def _configmap_block(name, dashboards_dict):
     """Return a YAML ConfigMap string with each key being a .json file."""
     data_lines = []
@@ -227,7 +240,7 @@ def _configmap_block(name, dashboards_dict):
         f"kind: ConfigMap\n"
         f"metadata:\n"
         f"  name: {name}\n"
-        f"  namespace: control-tower\n"
+        f"  namespace: observability\n"
         f"  labels:\n"
         f"    app: grafana\n"
         f"    component: monitoring\n"
@@ -239,7 +252,7 @@ def _configmap_block(name, dashboards_dict):
 def generate_k8s():
     """
     Download community dashboards from grafana.com and append them as
-    ConfigMaps to k8s/grafana-dashboards.yaml, split into groups of 4
+    ConfigMaps to k8s/observability-stack/grafana-dashboards.yaml, split into groups of 4
     to stay well under the 1MB ConfigMap limit.
     """
     print("Downloading community dashboards from grafana.com …")
@@ -263,14 +276,14 @@ def generate_k8s():
 
     # Split into groups of 4 to stay under 1MB per ConfigMap
     items = list(downloaded.items())
-    groups = [items[i:i+4] for i in range(0, len(items), 4)]
+    groups = [items[i : i + 4] for i in range(0, len(items), 4)]
 
     # Strip any existing community ConfigMaps from the YAML file
     existing = K8S_DASHBOARDS_YAML.read_text()
     # Remove everything after the last custom-dashboards ConfigMap separator
     marker = "# --- community dashboards (auto-generated) ---"
     if marker in existing:
-        existing = existing[:existing.index(marker)]
+        existing = existing[: existing.index(marker)]
 
     new_blocks = [marker]
     for idx, group in enumerate(groups, 1):
@@ -285,15 +298,20 @@ def generate_k8s():
 
     # Print the volume names so the user knows what to mount
     print(f"\nUpdated: {K8S_DASHBOARDS_YAML}")
-    print("\nAdd these to the Grafana Deployment volumeMounts + volumes in grafana.yaml:")
+    print(
+        "\nAdd these to the Grafana Deployment volumeMounts + volumes in grafana.yaml:"
+    )
     for idx in range(1, len(groups) + 1):
         print(f"  volume name: grafana-community-dashboards-{idx}")
         print(f"  configMap:   grafana-community-dashboards-{idx}")
         print(f"  mountPath:   /var/lib/grafana/dashboards/community-{idx}")
-    print("\nThen run: kubectl apply -k k8s/ && kubectl rollout restart deployment/grafana -n control-tower")
+    print(
+        "\nThen run: kubectl apply -k k8s/ && kubectl rollout restart deployment/grafana -n observability"
+    )
 
 
 # ─── Main ─────────────────────────────────────────────────────────────────────
+
 
 def main():
     if "--generate-k8s" in sys.argv:

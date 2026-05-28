@@ -1091,7 +1091,7 @@
           "refId": "A"
         },
         {
-          "expr": "sum by (realm) (increase(keycloak_failed_login_attempts{provider=\"keycloak\",realm=\"dialog-test\"} [30m]))",
+          "expr": "sum by (realm) (increase(keycloak_failed_login_attempts{provider=\"keycloak\",realm=\"$realm\"} [30m]))",
           "interval": "",
           "legendFormat": "{{sum by $realm}}",
           "refId": "B"
@@ -2344,8 +2344,8 @@
       {
         "current": {
           "selected": false,
-          "text": "Prometheus-DevTest",
-          "value": "Prometheus-DevTest"
+          "text": "Prometheus",
+          "value": "Prometheus"
         },
         "hide": 0,
         "includeAll": false,

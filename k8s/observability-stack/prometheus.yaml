@@ -266,7 +266,7 @@ data:
           - source_labels: [__meta_kubernetes_endpoint_node_name]
             target_label: node
           - target_label: cluster
-            replacement: dev01-riai-eks
+            replacement: ${ENVIRONMENT}-riai-eks
 
       # kube-state-metrics: object-state metrics (Deployment replicas, Pod
       # phase, PVC capacity, container restarts, etc.).
@@ -275,13 +275,13 @@ data:
           - targets:
               - 'kube-state-metrics.control-tower.svc.cluster.local:8080'
             labels:
-              cluster: dev01-riai-eks
+              cluster: ${ENVIRONMENT}-riai-eks
       - job_name: 'kube-state-metrics-self'
         static_configs:
           - targets:
               - 'kube-state-metrics.control-tower.svc.cluster.local:8081'
             labels:
-              cluster: dev01-riai-eks
+              cluster: ${ENVIRONMENT}-riai-eks
 
       # cAdvisor (built into kubelet): per-container CPU/mem/network/fs.
       # Scraped through the kubelet API proxy on the kube-apiserver — needs
@@ -305,7 +305,7 @@ data:
             target_label: __metrics_path__
             replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor
           - target_label: cluster
-            replacement: dev01-riai-eks
+            replacement: ${ENVIRONMENT}-riai-eks
 
       # Kubelet's own metrics (volume stats, pod count, runtime ops).
       - job_name: 'kubelet'
@@ -326,7 +326,7 @@ data:
             target_label: __metrics_path__
             replacement: /api/v1/nodes/${1}/proxy/metrics
           - target_label: cluster
-            replacement: dev01-riai-eks
+            replacement: ${ENVIRONMENT}-riai-eks
 ---
 apiVersion: v1
 kind: Service
@@ -369,8 +369,6 @@ spec:
         app: prometheus
         component: monitoring
     spec:
-      nodeSelector:
-        topology.kubernetes.io/zone: us-east-1a
       containers:
         - name: prometheus
           image: prom/prometheus:v2.54.1

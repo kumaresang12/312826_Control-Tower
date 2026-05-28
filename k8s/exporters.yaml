@@ -38,11 +38,13 @@ spec:
                 secretKeyRef:
                   name: control-tower-secrets
                   key: TIMESCALEDB_EXPORTER_DSN
+            - name: PGSSLMODE
+              value: disable
             - name: PG_EXPORTER_CONSTANT_LABELS
               value: "release=14"
           resources:
             requests: { memory: "64Mi", cpu: "50m" }
-            limits:   { memory: "128Mi", cpu: "100m" }
+            limits: { memory: "128Mi", cpu: "100m" }
           livenessProbe:
             httpGet: { path: /metrics, port: 9187 }
             initialDelaySeconds: 15
@@ -99,11 +101,13 @@ spec:
                 secretKeyRef:
                   name: control-tower-secrets
                   key: LITELLM_PG_EXPORTER_DSN
+            - name: PGSSLMODE
+              value: disable
             - name: PG_EXPORTER_CONSTANT_LABELS
               value: "release=14"
           resources:
             requests: { memory: "64Mi", cpu: "50m" }
-            limits:   { memory: "128Mi", cpu: "100m" }
+            limits: { memory: "128Mi", cpu: "100m" }
           livenessProbe:
             httpGet: { path: /metrics, port: 9187 }
             initialDelaySeconds: 15
@@ -161,7 +165,7 @@ spec:
                   key: REDIS_PASSWORD
           resources:
             requests: { memory: "32Mi", cpu: "25m" }
-            limits:   { memory: "64Mi", cpu: "50m" }
+            limits: { memory: "64Mi", cpu: "50m" }
           livenessProbe:
             httpGet: { path: /metrics, port: 9121 }
             initialDelaySeconds: 10
@@ -213,7 +217,7 @@ spec:
             - "--kafka.server=kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
           resources:
             requests: { memory: "64Mi", cpu: "50m" }
-            limits:   { memory: "128Mi", cpu: "100m" }
+            limits: { memory: "128Mi", cpu: "100m" }
           livenessProbe:
             httpGet: { path: /metrics, port: 9308 }
             initialDelaySeconds: 20
@@ -269,7 +273,7 @@ spec:
             - "--es.shards"
           resources:
             requests: { memory: "64Mi", cpu: "50m" }
-            limits:   { memory: "128Mi", cpu: "100m" }
+            limits: { memory: "128Mi", cpu: "100m" }
           livenessProbe:
             httpGet: { path: /metrics, port: 9114 }
             initialDelaySeconds: 15

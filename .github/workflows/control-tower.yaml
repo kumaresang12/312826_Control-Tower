@@ -81,10 +81,12 @@ jobs:
         KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
         MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
         REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================
@@ -140,6 +142,7 @@ jobs:
         KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
         MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
         REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
@@ -180,6 +183,7 @@ jobs:
         KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
         MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
         REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
@@ -218,6 +222,7 @@ jobs:
         KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
         MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
         REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
@@ -255,6 +260,7 @@ jobs:
         KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
         MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
         REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
@@ -293,6 +299,7 @@ jobs:
         KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
         MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
         REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key

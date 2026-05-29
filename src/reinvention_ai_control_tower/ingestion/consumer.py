@@ -312,6 +312,17 @@ class EventConsumer:
             stage,
             error_type,
         )
+
+        # Stamp the active kafka.consume span with rejection metadata so the
+        # gate that failed is visible directly in Jaeger (no log dive needed).
+        span = trace.get_current_span()
+        if span and span.is_recording():
+            span.set_attribute("ct.reject.stage", stage)
+            span.set_attribute("ct.reject.error_type", error_type)
+            span.set_attribute("ct.reject.detail", (error_detail or "")[:500])
+            span.set_attribute("ct.reject.module", module_name)
+            span.set_status(trace.Status(trace.StatusCode.ERROR, f"{stage}:{error_type}"))
+
         dlq = self._get_dlq(module_name)
         dlq.publish(
             original_event=original_event,

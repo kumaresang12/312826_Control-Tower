@@ -1,20 +1,20 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ci-image-placeholder
+  name: ci-image-placeholder-stack
   namespace: observability
   labels:
-    app: ci-image-placeholder
+    app: ci-image-placeholder-stack
     component: ci
 spec:
   replicas: 0
   selector:
     matchLabels:
-      app: ci-image-placeholder
+      app: ci-image-placeholder-stack
   template:
     metadata:
       labels:
-        app: ci-image-placeholder
+        app: ci-image-placeholder-stack
         component: ci
     spec:
       containers:

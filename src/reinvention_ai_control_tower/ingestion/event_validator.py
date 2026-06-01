@@ -57,7 +57,7 @@ class EventEnvelope(BaseModel):
 
     # Correlation Keys (REQUIRED)
     trace_id: str = Field(..., min_length=1, max_length=64)
-    run_id: UUID
+    run_id: UUID | None = None
     step_id: UUID | None = None
 
     # Entity References (OPTIONAL)

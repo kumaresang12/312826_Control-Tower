@@ -115,6 +115,29 @@ async def test_validator_with_nested_actor():
 
 
 @pytest.mark.asyncio
+async def test_validator_allows_hub_event_without_run_id():
+    validator = EventValidator()
+    event = {
+        "event_id": str(uuid4()),
+        "event_type": "hub.run.created",
+        "event_time": datetime.now(timezone.utc).isoformat(),
+        "schema_version": "v1.0.0",
+        "tenant_id": "tenant-123",
+        "region": "us-west-2",
+        "trace_id": str(uuid4()),
+        "actor": {
+            "user_id": "user-456",
+            "actor_type": "user"
+        },
+        "payload": {"workflow_id": "wf-1"}
+    }
+
+    validated = await validator.validate(event)
+    assert validated["event_type"] == "hub.run.created"
+    assert "run_id" not in validated
+
+
+@pytest.mark.asyncio
 async def test_validator_accepts_active_status():
     validator = EventValidator()
     event = {

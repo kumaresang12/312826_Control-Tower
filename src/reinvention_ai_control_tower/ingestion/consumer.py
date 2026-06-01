@@ -31,6 +31,7 @@ from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.context import Context
 from opentelemetry.propagate import extract
+from opentelemetry.trace import Status, StatusCode
 
 from reinvention_ai_control_tower.anomaly import get_engine
 from reinvention_ai_control_tower.config import settings
@@ -321,7 +322,12 @@ class EventConsumer:
             span.set_attribute("ct.reject.error_type", error_type)
             span.set_attribute("ct.reject.detail", (error_detail or "")[:500])
             span.set_attribute("ct.reject.module", module_name)
-            span.set_status(trace.Status(trace.StatusCode.ERROR, f"{stage}:{error_type}"))
+            span.set_status(
+                Status(
+                    StatusCode.ERROR,
+                    description=f"{stage}:{error_type}",
+                )
+            )
 
         dlq = self._get_dlq(module_name)
         dlq.publish(

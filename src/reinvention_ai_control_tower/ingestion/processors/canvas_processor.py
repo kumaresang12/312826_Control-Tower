@@ -38,7 +38,7 @@ class CanvasProcessor(BaseProcessor):
             return None
 
     async def normalize(self, event: Dict[str, Any]) -> Dict[str, Any]:
-        payload = event.get("payload") or {}
+        payload = self._event_payload(event)
 
         fact_fields = self._extract_fact_fields(event, "canvas")
 
@@ -114,10 +114,13 @@ class CanvasProcessor(BaseProcessor):
             # Outcome / metrics tail
             "byte_count": payload.get("byte_count"),
             "error_code": fact_fields.get("error_code"),
-            "error_message": payload.get("error_message"),
+            "error_message": self._first_present(
+                self._mapping_value(event, "error_message"),
+                self._mapping_value(payload, "error_message"),
+            ),
 
             # Tail payload — full payload kept for fields not promoted
-            "payload": payload or None,
+            "payload": self._stored_payload(event),
             "payload_summary": payload_summary,
         }
 

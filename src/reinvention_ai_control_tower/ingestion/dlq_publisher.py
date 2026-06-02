@@ -93,8 +93,15 @@ class DLQPublisher:
         else:
             original = original_event
 
+        event_id = "unknown"
+        if isinstance(original, dict):
+            original_event_id = original.get("event_id")
+            if original_event_id is not None:
+                event_id = str(original_event_id)
+
         envelope = {
             "original_event": original,
+            "event_id": event_id,
             "rejection_stage": stage,
             "error_type": error_type,
             "error_detail": error_detail,
@@ -111,7 +118,8 @@ class DLQPublisher:
             )
             self._producer.poll(0)  # serve delivery callbacks without blocking
             logger.warning(
-                "[DLQ] published rejection to %s stage=%s error_type=%s",
+                "[DLQ] published rejection event_id=%s to %s stage=%s error_type=%s",
+                event_id,
                 self._topic,
                 stage,
                 error_type,

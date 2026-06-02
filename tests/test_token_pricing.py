@@ -142,6 +142,26 @@ async def test_tools_processor_enriches_token_cost():
     assert summary["cost_usd"] == round(1000 * 0.00000125, 8)
 
 
+@pytest.mark.asyncio
+async def test_tools_processor_skips_cost_when_total_tokens_explicit_null():
+    processor = ToolsProcessor()
+    event = {
+        "event_type": "llm.usage.recorded",
+        "event_time": datetime.now(timezone.utc).isoformat(),
+        "tenant_id": "tenant-1",
+        "region": "us-east-1",
+        "payload": {
+            "model_name": "anthropic.claude-3-haiku",
+            "total_tokens": None,
+            "input_tokens": 800,
+            "output_tokens": 200,
+        },
+    }
+    normalized = await processor.normalize(event)
+    summary = normalized["payload_summary"]
+    assert "cost_usd" not in summary
+
+
 def test_metrics_collector_registers_cost_counters():
     collector = MetricsCollector(namespace="test_pricing")
     assert "platform_token_amount_total" in collector._counters

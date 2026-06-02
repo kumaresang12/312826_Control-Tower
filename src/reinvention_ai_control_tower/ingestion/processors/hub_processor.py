@@ -23,22 +23,23 @@ class HubProcessor(BaseProcessor):
         Normalize a hub.* event into fact_fields + detail_fields.
         Also triggers reactive logic via HubClient.
         """
-        payload = event.get("payload", {}) or {}
+        payload = self._event_payload(event)
 
         fact_fields = self._extract_fact_fields(event, "hub")
 
         # Token usage (may be nested or flat)
-        token_usage = payload.get("token_usage", {}) or {}
-        input_tokens = token_usage.get("input_tokens") or payload.get("input_tokens")
-        output_tokens = token_usage.get("output_tokens") or payload.get("output_tokens")
-        total_tokens = (
-            token_usage.get("total_tokens")
-            or payload.get("total_tokens")
-            or (
-                (input_tokens + output_tokens)
-                if (input_tokens is not None and output_tokens is not None)
-                else None
-            )
+        token_usage = payload.get("token_usage") if isinstance(payload.get("token_usage"), dict) else {}
+        input_tokens = self._first_present(
+            self._mapping_value(token_usage, "input_tokens"),
+            self._mapping_value(payload, "input_tokens"),
+        )
+        output_tokens = self._first_present(
+            self._mapping_value(token_usage, "output_tokens"),
+            self._mapping_value(payload, "output_tokens"),
+        )
+        total_tokens = self._first_present(
+            self._mapping_value(token_usage, "total_tokens"),
+            self._mapping_value(payload, "total_tokens"),
         )
 
         # Backward-compat summary consumed by NormalizedEventsDB.
@@ -78,17 +79,24 @@ class HubProcessor(BaseProcessor):
             "region": fact_fields["region"],
             "event_type": fact_fields.get("event_type"),
             # Hub-specific
-            "workflow_id": payload.get("workflow_id") or event.get("workflow_id"),
+            "workflow_id": self._first_present(
+                self._mapping_value(payload, "workflow_id"),
+                self._mapping_value(event, "workflow_id"),
+            ),
             "model_name": payload.get("model_name"),
             "input_tokens": input_tokens,
             "output_tokens": output_tokens,
             "total_tokens": total_tokens,
-            "byte_count": event.get("byte_count") or payload.get("byte_count"),
-            "error_code": fact_fields.get("error_code"),
-            "error_message": (
-                event.get("error_message") or payload.get("error_message")
+            "byte_count": self._first_present(
+                self._mapping_value(event, "byte_count"),
+                self._mapping_value(payload, "byte_count"),
             ),
-            "payload": payload or None,
+            "error_code": fact_fields.get("error_code"),
+            "error_message": self._first_present(
+                self._mapping_value(event, "error_message"),
+                self._mapping_value(payload, "error_message"),
+            ),
+            "payload": self._stored_payload(event),
             "payload_summary": payload_summary,
         }
 

@@ -14,7 +14,7 @@ class MemoryProcessor(BaseProcessor):
         """
         Normalize a memory.* event into fact_fields + detail_fields.
         """
-        payload = event.get("payload", {}) or {}
+        payload = self._event_payload(event)
 
         fact_fields = self._extract_fact_fields(event, "memory")
 
@@ -60,16 +60,26 @@ class MemoryProcessor(BaseProcessor):
             "event_type": fact_fields.get("event_type"),
             # Memory-specific
             "operation": payload.get("operation"),
-            "memory_id": event.get("memory_id") or payload.get("memory_id"),
+            "memory_id": self._first_present(
+                self._mapping_value(event, "memory_id"),
+                self._mapping_value(payload, "memory_id"),
+            ),
             "query_text": payload.get("query"),
             "result_count": payload.get("result_count"),
-            "latency_ms": event.get("latency_ms") or payload.get("latency_ms"),
-            "byte_count": event.get("byte_count") or payload.get("byte_count"),
-            "error_code": fact_fields.get("error_code"),
-            "error_message": (
-                event.get("error_message") or payload.get("error_message")
+            "latency_ms": self._first_present(
+                self._mapping_value(event, "latency_ms"),
+                self._mapping_value(payload, "latency_ms"),
             ),
-            "payload": payload or None,
+            "byte_count": self._first_present(
+                self._mapping_value(event, "byte_count"),
+                self._mapping_value(payload, "byte_count"),
+            ),
+            "error_code": fact_fields.get("error_code"),
+            "error_message": self._first_present(
+                self._mapping_value(event, "error_message"),
+                self._mapping_value(payload, "error_message"),
+            ),
+            "payload": self._stored_payload(event),
             "payload_summary": payload_summary,
         }
 

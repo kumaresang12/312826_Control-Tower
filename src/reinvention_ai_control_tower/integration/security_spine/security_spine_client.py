@@ -1,49 +1,82 @@
-"""
-Security Spine API Client
-"""
-
-from typing import Dict, Any, Optional
 import httpx
+from typing import Dict, Any, Optional
 from reinvention_ai_control_tower.config import settings
+import logging
+import uuid
+import json
 
+logger = logging.getLogger(__name__)
 
 class SecuritySpineClient:
-    """Client for Security Spine API"""
-    
+    """
+    Client for the OPA-backed Authorization Decision API.
+    Calls POST /v1/policies/decide and returns allow/deny.
+    """
+
     def __init__(self):
-        self.base_url = settings.SECURITY_SPINE_URL
-    
-    async def validate_token(
-        self,
-        token: str,
-    ) -> Optional[Dict[str, Any]]:
-        """
-        Validate JWT token and extract user context.
-        
-        TODO: Implement token validation:
-        1. Call Security Spine token validation endpoint
-        2. Extract tenant_id, user_id, roles
-        3. Return token data
-        """
-        # TODO: Implement token validation
-        return {
-            "tenant_id": "",
-            "user_id": "",
-            "roles": [],
-        }
-    
+        self.base_url = settings.SECURITY_SPINE_URL.rstrip("/")
+        self.timeout = settings.DECISION_API_TIMEOUT_SECONDS  # add to config.py
+
     async def evaluate_policy(
         self,
-        policy_input: Dict[str, Any],
+        user_token: str,
+        api_uri: str,
+        api_verb: str,
+        request_context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """
-        Evaluate OPA policy.
-        
-        TODO: Implement policy evaluation
+        Evaluate OPA RBAC policy for a given API call.
+        Fails closed (deny) if Decision API is unreachable or errors.
+
+        Security: Never fails open. Timeout and connection errors → deny.
         """
-        # TODO: Implement policy evaluation
-        return {
-            "allowed": True,
-            "decision_id": "",
+        data: Dict[str, Any] = {
+            "api": {
+                "uri": api_uri,
+                "verb": api_verb,
+            }
+        }
+        if request_context:
+            data["resource"] = request_context  # piggyback on existing resource field
+        payload = {"data": data}
+        logger.info("Decision API request body: %s", json.dumps(payload, default=str))
+        # headers = {
+        #     "Authorization": f"Bearer {user_token}",
+        #     "Content-Type": "application/json",
+        # }
+        
+
+        headers = {
+            "Authorization": f"Bearer {user_token}",
+            "Content-Type": "application/json",
+            "x-trace-id": str(uuid.uuid4()),
+            "x-request-id": str(uuid.uuid4()),
         }
 
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.post(
+                    f"{self.base_url}/v1/policies/decide",
+                    json=payload,
+                    headers=headers,
+                )
+                response.raise_for_status()
+                return response.json().get("result", {"decision": "deny"})
+
+        except httpx.TimeoutException:
+            logger.error(
+                "Decision API timeout for %s %s — failing closed",
+                api_verb, api_uri
+            )
+            return {"decision": "deny", "reasons": [{"code": "DECISION_API_TIMEOUT"}]}
+
+        except httpx.HTTPStatusError as exc:
+            logger.error(
+                "Decision API HTTP error %s for %s %s",
+                exc.response.status_code, api_verb, api_uri
+            )
+            return {"decision": "deny", "reasons": [{"code": "DECISION_API_ERROR"}]}
+
+        except Exception:
+            logger.exception("Unexpected error calling Decision API — failing closed")
+            return {"decision": "deny", "reasons": [{"code": "DECISION_API_UNAVAILABLE"}]}

@@ -1,7 +1,5 @@
 """
-Authentication service. Validates JWTs using JWT_SECRET_KEY (symmetric,
-configured via JWT_ALGORITHM). Issuer and audience are verified against
-KEYCLOAK_ISSUER and KEYCLOAK_AUDIENCE settings.
+Authentication service. Uses JWKS-based validation — no static key.
 Dev mode: when AUTH_DEV_MODE=true + non-prod env + KEYCLOAK_ISSUER not set.
 """
 import logging
@@ -32,16 +30,11 @@ _DEV_USER: dict = {
 
 
 def _is_dev_mode() -> bool:
-    """Return True only for explicitly enabled non-production auth bypass."""
-    env = settings.APP_ENV.lower()
-    non_prod = any(
-        env == name.lower() or env.startswith(name.lower() + "-")
-        for name in settings.NON_PROD_ENVS
-    )
+    non_prod_envs = {"dev", "local", "test"}
     return (
         settings.AUTH_DEV_MODE
-        and non_prod
-        and not settings.JWT_SECRET_KEY
+        and settings.APP_ENV.lower() in non_prod_envs
+        and not settings.KEYCLOAK_ISSUER
     )
 
 
@@ -92,3 +85,4 @@ async def get_tenant_db(
         region=current_user.get("region"),
     ):
         yield session
+

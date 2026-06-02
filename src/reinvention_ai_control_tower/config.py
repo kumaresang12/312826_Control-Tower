@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     SECURITY_SPINE_URL: str = "https://security-spine.example.com"
     OPA_URL: str = "http://localhost:8181"
     OPA_TIMEOUT: int = 5
+    DECISION_API_TIMEOUT_SECONDS: float = 2.0
 
     # Vault
     VAULT_URL: str = "http://localhost:8200"
@@ -69,6 +70,7 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     KEYCLOAK_ISSUER: str = ""
+    KEYCLOAK_JWKS_BASE_URL: str = ""
     KEYCLOAK_AUDIENCE: str = ""
     ALLOWED_ORIGINS: list[str] = ["*"]
     # Environment names that qualify as non-production for the dev-mode auth bypass.
@@ -121,3 +123,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+

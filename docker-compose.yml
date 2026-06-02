@@ -221,14 +221,17 @@ services:
     container_name: control-tower-api
     ports:
       - "8005:8005"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       - APP_ENV=dev
       - AUTH_DEV_MODE=false
       - LITELLM_API_BASE=http://litellm:4000
       - LITELLM_API_KEY=
       - SECURITY_SPINE_URL=http://host.docker.internal:8003
-      - KEYCLOAK_ISSUER=https://reinventionai-sandbox.accenture.com/keycloak/realms/eng-sandbox1
-      - KEYCLOAK_AUDIENCE=control-tower-web-core
+      - DECISION_API_TIMEOUT_SECONDS=10
+      - KEYCLOAK_ISSUER=https://dev01.riai-le.accenture.com/keycloak/realms/riai-sec
+      - KEYCLOAK_AUDIENCE=control-tower-backend-core
       - KAFKA_BOOTSTRAP_SERVERS=control-tower-kafka:9092
       - DATABASE_URL=postgresql+asyncpg://user:pass@timescaledb:5432/control_tower_db
       - S3_ENDPOINT_URL=http://minio:9000

@@ -427,14 +427,19 @@ class EventConsumer:
                 logger.warning("[REJECTED] stage=envelope (malformed JSON): %s", exc)
                 return
 
-            event = json.loads(message.decode("utf-8"))
             payload_trace_id = event.get("trace_id")
             logger.info(
-                "TRACE-DEBUG topic=%s event_type=%s event_id=%s | payload_trace_id=%s",
-                kafka_msg.topic() if kafka_msg else "?",
-                event.get("event_type", "unknown"),
+                "[EVENT-RECEIVED] event_id=%s event_type=%s tenant=%s region=%s "
+                "run_id=%s trace_id=%s | kafka topic=%s partition=%s offset=%s",
                 event.get("event_id", "?"),
+                event.get("event_type", "unknown"),
+                event.get("tenant_id", "?"),
+                event.get("region", "?"),
+                event.get("run_id", "?"),
                 payload_trace_id or "<none>",
+                kafka_msg.topic() if kafka_msg else "?",
+                kafka_msg.partition() if kafka_msg else -1,
+                kafka_msg.offset() if kafka_msg else -1,
             )
             event_type = event.get("event_type", "unknown")
             module_name = event_type.split(".")[0] if "." in event_type else ""

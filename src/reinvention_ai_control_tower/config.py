@@ -114,6 +114,9 @@ class Settings(BaseSettings):
     PROMETHEUS_PORT: int = 9090
     JAEGER_ENDPOINT: str = ""
 
+    # Logs UI Configuration
+    LOKI_URL: str = "http://loki:3100"
+
     class Config:
         env_file = ".env"
         case_sensitive = True

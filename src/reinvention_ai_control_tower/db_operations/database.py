@@ -123,6 +123,22 @@ async def init_db():
         ("hub_event_details",          "event_type", "VARCHAR(128)"),
         ("connectors_event_details",   "event_type", "VARCHAR(128)"),
         ("marketplace_event_details",  "event_type", "VARCHAR(128)"),
+        # monitor_metadata: query-definition columns added when the monitor
+        # catalog moved from catalog.py into Postgres (Option A). The table
+        # pre-exists with only the operational-metadata columns, and
+        # create_all() never ALTERs an existing table — so add them here.
+        ("monitor_metadata", "title",                "TEXT"),
+        ("monitor_metadata", "owner_name",           "TEXT"),
+        ("monitor_metadata", "owner_short",          "TEXT"),
+        ("monitor_metadata", "expr",                 "TEXT"),
+        ("monitor_metadata", "unit",                 "TEXT"),
+        ("monitor_metadata", "service",              "TEXT"),
+        ("monitor_metadata", "env",                  "TEXT"),
+        ("monitor_metadata", "region",               "TEXT"),
+        ("monitor_metadata", "cluster",              "TEXT"),
+        ("monitor_metadata", "threshold_value",      "DOUBLE PRECISION"),
+        ("monitor_metadata", "threshold_comparator", "TEXT"),
+        ("monitor_metadata", "evaluated_every_ms",   "INTEGER NOT NULL DEFAULT 60000"),
     ]
     for table, col, defn in _ADD_COLUMNS:
         async with engine.begin() as conn:

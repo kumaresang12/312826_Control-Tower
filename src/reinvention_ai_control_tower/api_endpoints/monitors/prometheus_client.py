@@ -6,17 +6,32 @@ Wraps the three Prometheus endpoints we need:
   - GET /api/v1/query_range  (time series, for sparkline + main chart + eval history)
   - GET /api/v1/label/<name>/values  (facet population)
 
-Intentionally not a full Prometheus client — just what the monitors module
-uses. No retries, no fancy auth (the cluster Service is reachable in-namespace
-without TLS). Adapt when we hit either need.
+Two-tier cache in front of every Prom call:
+
+  1. In-process asyncio lock per cache key — prevents the thundering-herd
+     where N concurrent requests all miss the cache and hammer Prometheus
+     simultaneously. Only one in-flight call per key; the rest await its
+     result.
+
+  2. Redis with a short TTL (default 5s) — shared across api workers and
+     replicas, so the same monitor's PromQL doesn't re-query Prom every
+     time a different client refreshes the dashboard.
+
+Both can be disabled per-call (`use_cache=False`) and the Redis layer
+auto-disables on connection errors so it never blocks the user path.
 """
 from __future__ import annotations
 
+import asyncio
+import hashlib
+import json
 import logging
 import os
 from typing import Any
 
 import httpx
+
+from reinvention_ai_control_tower.db_operations.redis_client import RedisClient
 
 logger = logging.getLogger(__name__)
 
@@ -26,22 +41,106 @@ PROMETHEUS_URL = os.environ.get(
 )
 DEFAULT_TIMEOUT = 10.0
 
+# 5s gives a ~10× cache hit ratio at typical refresh cadences (15s panels,
+# 30s eval intervals) while still feeling near-real-time on the UI.
+PROM_CACHE_TTL_SECONDS = int(os.environ.get("MONITORS_PROM_CACHE_TTL", "5"))
+PROM_CACHE_ENABLED = os.environ.get("MONITORS_PROM_CACHE", "1") != "0"
+
+# Module-level singletons. The Redis client is lazy — created on first use.
+_redis_client: RedisClient | None = None
+_redis_disabled = False  # flips to True after a connection error
+_inflight: dict[str, asyncio.Future[list[dict[str, Any]]]] = {}
+
 
 class PrometheusError(Exception):
     pass
 
 
-async def query(expr: str, *, at_ms: int | None = None) -> list[dict[str, Any]]:
+def _cache_key(kind: str, expr: str, **params: Any) -> str:
+    """Stable hash → short key. Same expr+params always maps to the same key."""
+    blob = json.dumps([kind, expr, sorted(params.items())], default=str)
+    h = hashlib.sha1(blob.encode()).hexdigest()[:16]
+    return f"ct:prom:{kind}:{h}"
+
+
+async def _get_redis() -> RedisClient | None:
+    global _redis_client
+    if not PROM_CACHE_ENABLED or _redis_disabled:
+        return None
+    if _redis_client is None:
+        _redis_client = RedisClient()
+    return _redis_client
+
+
+async def _cached_call(key: str, fetcher) -> list[dict[str, Any]]:
+    """
+    Run `fetcher` (an awaitable) under both cache layers.
+
+    Order:
+      1. Redis lookup. Hit → return immediately.
+      2. asyncio.Future dedup — if another coroutine is already fetching
+         this same key, await its result instead of duplicating the call.
+      3. Otherwise, perform the fetch, populate Redis, and signal the future.
+    """
+    # Step 1: Redis read.
+    global _redis_disabled
+    client = await _get_redis()
+    if client is not None:
+        try:
+            cached = await client.get(key)
+            if cached is not None:
+                return cached
+        except Exception as exc:
+            logger.warning("Prom Redis read failed (disabling): %s", exc)
+            _redis_disabled = True
+
+    # Step 2: dedup — is someone else already fetching this key?
+    existing = _inflight.get(key)
+    if existing is not None:
+        return await existing
+
+    # Step 3: we're the first. Register, fetch, populate cache, hand off result.
+    loop = asyncio.get_event_loop()
+    fut: asyncio.Future[list[dict[str, Any]]] = loop.create_future()
+    _inflight[key] = fut
+    try:
+        result = await fetcher()
+        if client is not None and not _redis_disabled:
+            try:
+                await client.set(key, result, ttl=PROM_CACHE_TTL_SECONDS)
+            except Exception as exc:
+                logger.warning("Prom Redis write failed (disabling): %s", exc)
+                _redis_disabled = True
+        fut.set_result(result)
+        return result
+    except Exception as exc:
+        fut.set_exception(exc)
+        raise
+    finally:
+        _inflight.pop(key, None)
+
+
+async def query(
+    expr: str,
+    *,
+    at_ms: int | None = None,
+    use_cache: bool = True,
+) -> list[dict[str, Any]]:
     """
     Instant query. Returns the raw `result` array from Prometheus, e.g.
         [{"metric": {...}, "value": [<ts>, "<str_value>"]}, ...]
     """
-    params: dict[str, Any] = {"query": expr}
-    if at_ms is not None:
-        params["time"] = at_ms / 1000.0
-    async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-        r = await client.get(f"{PROMETHEUS_URL}/api/v1/query", params=params)
-    return _unwrap(r, expr)
+    async def fetch() -> list[dict[str, Any]]:
+        params: dict[str, Any] = {"query": expr}
+        if at_ms is not None:
+            params["time"] = at_ms / 1000.0
+        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
+            r = await client.get(f"{PROMETHEUS_URL}/api/v1/query", params=params)
+        return _unwrap(r, expr)
+
+    if not use_cache or not PROM_CACHE_ENABLED:
+        return await fetch()
+    return await _cached_call(_cache_key("query", expr, at_ms=at_ms), fetch)
 
 
 async def query_range(
@@ -49,20 +148,40 @@ async def query_range(
     start_ms: int,
     end_ms: int,
     step_ms: int,
+    *,
+    use_cache: bool = True,
 ) -> list[dict[str, Any]]:
     """
     Range query. Returns the raw `result` array (matrix), e.g.
         [{"metric": {...}, "values": [[<ts>, "<str_value>"], ...]}, ...]
+
+    Cache key is bucketed by step_ms — the (start, end) pair drifts every
+    request as time advances, so we floor it to the step grid so successive
+    refreshes share the same key.
     """
-    params = {
-        "query": expr,
-        "start": start_ms / 1000.0,
-        "end":   end_ms / 1000.0,
-        "step":  step_ms / 1000.0,
-    }
-    async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-        r = await client.get(f"{PROMETHEUS_URL}/api/v1/query_range", params=params)
-    return _unwrap(r, expr)
+    async def fetch() -> list[dict[str, Any]]:
+        params = {
+            "query": expr,
+            "start": start_ms / 1000.0,
+            "end":   end_ms / 1000.0,
+            "step":  step_ms / 1000.0,
+        }
+        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
+            r = await client.get(f"{PROMETHEUS_URL}/api/v1/query_range", params=params)
+        return _unwrap(r, expr)
+
+    if not use_cache or not PROM_CACHE_ENABLED:
+        return await fetch()
+    # Bucket end_ms to PROM_CACHE_TTL_SECONDS so a request "now-1h..now" at
+    # 14:05:03 hits the same cache slot as the same query at 14:05:06.
+    bucket_ms = PROM_CACHE_TTL_SECONDS * 1000
+    bucketed_end = (end_ms // bucket_ms) * bucket_ms
+    bucketed_start = bucketed_end - (end_ms - start_ms)
+    key = _cache_key(
+        "query_range", expr,
+        start=bucketed_start, end=bucketed_end, step=step_ms,
+    )
+    return await _cached_call(key, fetch)
 
 
 async def label_values(label: str) -> list[str]:

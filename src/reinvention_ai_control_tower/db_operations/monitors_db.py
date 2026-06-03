@@ -6,9 +6,11 @@ focused. All methods take an `AsyncSession` so the caller controls
 transaction scope (matches the pattern used by `AnomaliesDB`, `EventFactDB`,
 etc.).
 
-These tables are created by `init_db()` via SQLAlchemy's `create_all()`,
-but **nothing reads them yet** — the monitor assembler still uses the Python
-catalog. Wire these in when migrating per the design doc §6.4.
+These tables are created by `init_db()` via SQLAlchemy's `create_all()`.
+`monitor_metadata` is now the runtime source of truth for the monitor
+catalog (Option A): the assembler reads it through
+`api_endpoints/monitors/catalog_store.py`, and the write endpoints use
+`upsert` / `insert_if_absent` / `delete` here.
 """
 from __future__ import annotations
 
@@ -81,28 +83,69 @@ class MonitorMetadataDB:
         session: AsyncSession,
         *,
         rule_id: str,
+        title: str | None = None,
         description: str | None = None,
         team: str | None = None,
         priority: str | None = None,
         category: str | None = None,
         owner_user_id: str | None = None,
+        owner_name: str | None = None,
+        owner_short: str | None = None,
         runbook_url: str | None = None,
+        expr: str | None = None,
+        unit: str | None = None,
+        service: str | None = None,
+        env: str | None = None,
+        region: str | None = None,
+        cluster: str | None = None,
+        threshold_value: float | None = None,
+        threshold_comparator: str | None = None,
+        evaluated_every_ms: int = 60_000,
     ) -> None:
         """Insert or update on conflict (rule_id). `updated_at` auto-refreshes."""
         values = {
             "rule_id": rule_id,
+            "title": title,
             "description": description,
             "team": team,
             "priority": priority,
             "category": category,
             "owner_user_id": owner_user_id,
+            "owner_name": owner_name,
+            "owner_short": owner_short,
             "runbook_url": runbook_url,
+            "expr": expr,
+            "unit": unit,
+            "service": service,
+            "env": env,
+            "region": region,
+            "cluster": cluster,
+            "threshold_value": threshold_value,
+            "threshold_comparator": threshold_comparator,
+            "evaluated_every_ms": evaluated_every_ms,
         }
         stmt = pg_insert(MonitorMetadata).values(**values).on_conflict_do_update(
             index_elements=["rule_id"],
             set_={k: v for k, v in values.items() if k != "rule_id"},
         )
         await session.execute(stmt)
+
+    async def insert_if_absent(
+        self, session: AsyncSession, **values: Any,
+    ) -> bool:
+        """
+        Create-only insert. Returns True if a row was inserted, False if a row
+        with this rule_id already existed (so POST can return 409). Backs the
+        POST /v1/monitors create endpoint, vs. upsert() for PUT.
+        """
+        values.setdefault("evaluated_every_ms", 60_000)
+        stmt = (
+            pg_insert(MonitorMetadata)
+            .values(**values)
+            .on_conflict_do_nothing(index_elements=["rule_id"])
+        )
+        result = await session.execute(stmt)
+        return (result.rowcount or 0) > 0
 
     async def get(
         self, session: AsyncSession, rule_id: str

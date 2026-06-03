@@ -184,6 +184,37 @@ async def query_range(
     return await _cached_call(key, fetch)
 
 
+async def validate_promql(expr: str) -> tuple[bool, str | None]:
+    """
+    Check that `expr` is valid PromQL that Prometheus accepts, by issuing an
+    instant query and inspecting the response. Returns (ok, error_message).
+
+    Used by the write endpoints before persisting a user-supplied monitor —
+    a syntactically broken or unparseable expr is rejected with the
+    Prometheus error rather than being stored and failing later on every
+    dashboard load. Note: a valid expr that simply matches no series returns
+    (True, None) — "no data" is not an error.
+
+    The Prometheus query API is read-only (PromQL cannot mutate data), so
+    this validates correctness/cost-surface, not write-injection.
+    """
+    expr = (expr or "").strip()
+    if not expr:
+        return False, "expr is empty"
+    try:
+        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
+            r = await client.get(
+                f"{PROMETHEUS_URL}/api/v1/query", params={"query": expr},
+            )
+        body = r.json()
+    except Exception as exc:
+        return False, f"could not reach Prometheus to validate expr: {exc}"
+    if r.status_code == 200 and body.get("status") == "success":
+        return True, None
+    # 400 bad_data → parse/type error; body carries the human-readable reason.
+    return False, body.get("error") or f"prometheus returned {r.status_code}"
+
+
 async def label_values(label: str) -> list[str]:
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
         r = await client.get(f"{PROMETHEUS_URL}/api/v1/label/{label}/values")

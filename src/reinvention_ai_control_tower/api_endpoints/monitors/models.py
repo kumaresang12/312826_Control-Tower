@@ -191,3 +191,47 @@ class FacetsResponse(BaseModel):
     env:      list[FacetOption] = Field(default_factory=list)
     region:   list[FacetOption] = Field(default_factory=list)
     category: list[FacetOption] = Field(default_factory=list)
+
+
+# ─── Write contract (create / update a monitor) ──────────────────────────
+
+Comparator = Literal[">", "<", ">=", "<=", "=="]
+
+
+class MonitorUpsertRequest(BaseModel):
+    """
+    Body for POST /v1/monitors (create) and PUT /v1/monitors/{id} (update).
+
+    `expr` is validated against Prometheus before the row is persisted (see
+    routes), so a broken query is rejected at write time rather than failing
+    on every dashboard load. `threshold_value` + `threshold_comparator` are
+    optional — omit both for an informational monitor.
+    """
+    id: str = Field(..., min_length=1, max_length=128, description="Stable rule_id / dict key")
+    title: str
+    expr: str = Field(..., min_length=1, description="PromQL — a single instant/range value")
+    description: str = ""
+    unit: str = "short"
+    priority: str = "P3"
+    category: str = "Infra"
+    service: str = ""
+    env: str = "prod"
+    region: str = ""
+    cluster: str | None = None
+    team: str = ""
+    owner_name: str = ""
+    owner_short: str = ""
+    owner_user_id: str | None = None
+    runbook_url: str | None = None
+    threshold_value: float | None = None
+    threshold_comparator: Comparator | None = None
+    evaluated_every_ms: int = Field(60_000, ge=1_000)
+    # NOTE: no related_monitor_ids field — correlated monitors are discovered
+    # dynamically at read time (shared service tag, ranked by live Pearson
+    # correlation), never set by hand. See assembler._build_correlated_monitors.
+
+
+class MonitorWriteResult(BaseModel):
+    """Returned by the create/update/delete endpoints."""
+    id: str
+    action: Literal["created", "updated", "deleted"]

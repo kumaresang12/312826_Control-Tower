@@ -26,8 +26,8 @@ from typing import AsyncIterator, Iterable
 import httpx
 
 from reinvention_ai_control_tower.api_endpoints.monitors import prometheus_client as prom
+from reinvention_ai_control_tower.api_endpoints.monitors import catalog_store
 from reinvention_ai_control_tower.api_endpoints.monitors.catalog import (
-    MONITORS,
     Monitor,
     Threshold,
 )
@@ -182,8 +182,9 @@ async def assemble_list() -> MonitorListResponse:
     now_ms = int(time.time() * 1000)
     range_ms = 60 * 60 * 1000               # sparkline = last 1h
     history_ms = 24 * 60 * 60 * 1000        # eval history = last 24h
+    catalog = await catalog_store.get_catalog()
     items = await asyncio.gather(
-        *[_assemble_list_item(m, now_ms, range_ms, history_ms) for m in MONITORS.values()]
+        *[_assemble_list_item(m, now_ms, range_ms, history_ms) for m in catalog.values()]
     )
     summary = MonitorListSummary()
     for item in items:
@@ -231,7 +232,7 @@ async def _assemble_list_item(
 # ─── Detail view ──────────────────────────────────────────────────────────
 
 async def assemble_detail(monitor_id: str, range_seconds: int = 3600) -> MonitorDetailResponse | None:
-    m = MONITORS.get(monitor_id)
+    m = await catalog_store.get_monitor(monitor_id)
     if not m:
         return None
     now_ms = int(time.time() * 1000)
@@ -330,7 +331,8 @@ async def assemble_insights(monitor_id: str) -> dict:
       - ai_summary: send monitor context + correlations + deploys to LiteLLM,
         ask for a likely-cause string and a list of suggested actions
     """
-    m = MONITORS.get(monitor_id)
+    catalog = await catalog_store.get_catalog()
+    m = catalog.get(monitor_id)
     if not m:
         return {"correlated_monitors": [], "recent_changes": [], "ai_summary": None}
 
@@ -342,7 +344,7 @@ async def assemble_insights(monitor_id: str) -> dict:
     )
 
     correlated, recent_changes = await asyncio.gather(
-        _build_correlated_monitors(m, primary_points, window_start_ms, now_ms),
+        _build_correlated_monitors(m, catalog, primary_points, window_start_ms, now_ms),
         _build_recent_changes(m.service, now_ms),
     )
 
@@ -373,7 +375,8 @@ async def stream_insights(monitor_id: str) -> AsyncIterator[str]:
     Each event body is the JSON-serialized value of that field. The frontend
     appends to its monitor object as events arrive.
     """
-    m = MONITORS.get(monitor_id)
+    catalog = await catalog_store.get_catalog()
+    m = catalog.get(monitor_id)
     if not m:
         yield _sse_event("error", {"message": f"monitor not found: {monitor_id}"})
         yield _sse_event("done", {})
@@ -391,7 +394,7 @@ async def stream_insights(monitor_id: str) -> AsyncIterator[str]:
 
     # Fire correlated + recent_changes in parallel — neither blocks the other.
     correlated_task = asyncio.create_task(
-        _build_correlated_monitors(m, primary_points, window_start_ms, now_ms)
+        _build_correlated_monitors(m, catalog, primary_points, window_start_ms, now_ms)
     )
     changes_task = asyncio.create_task(_build_recent_changes(m.service, now_ms))
 
@@ -434,25 +437,26 @@ def _sse_event(event_name: str, payload) -> str:
 
 async def _build_correlated_monitors(
     m: Monitor,
+    catalog: dict[str, Monitor],
     primary_points: list[tuple[int, float]],
     window_start_ms: int,
     now_ms: int,
 ) -> list[CorrelatedMonitor]:
-    # Dynamic peer discovery: all monitors sharing the same service tag.
-    # No hand-curated related_monitor_ids needed — the service tag is enough.
-    # Fall back to related_monitor_ids if defined (overrides auto-discovery).
-    if m.related_monitor_ids:
-        peer_ids = m.related_monitor_ids
-    else:
-        peer_ids = [
-            mid for mid, peer in MONITORS.items()
-            if peer.service == m.service and mid != m.id
-        ]
+    # Peer discovery is ALWAYS dynamic — candidates are the monitors sharing
+    # this monitor's service tag, then ranked below by live Pearson
+    # correlation. We deliberately do NOT consult a hand-curated
+    # related_monitor_ids list: monitors created at runtime (POST /v1/monitors)
+    # have no such list, so correlation must derive from tags + live data and
+    # never be maintained by hand.
+    peer_ids = [
+        mid for mid, peer in catalog.items()
+        if peer.service == m.service and mid != m.id
+    ]
     if not peer_ids:
         return []
 
     results = await asyncio.gather(*[
-        _build_correlation(related_id, primary_points, window_start_ms, now_ms)
+        _build_correlation(related_id, catalog, primary_points, window_start_ms, now_ms)
         for related_id in peer_ids
     ])
     correlated = [c for c in results if c is not None]
@@ -466,11 +470,12 @@ async def _build_correlated_monitors(
 
 async def _build_correlation(
     related_id: str,
+    catalog: dict[str, Monitor],
     primary_points: list[tuple[int, float]],
     window_start_ms: int,
     now_ms: int,
 ) -> CorrelatedMonitor | None:
-    related = MONITORS.get(related_id)
+    related = catalog.get(related_id)
     if not related:
         return None
     current_value, related_points = await asyncio.gather(
@@ -822,10 +827,11 @@ async def assemble_facets() -> FacetsResponse:
     move), so we re-use the assembled list to count correctly.
     """
     # ── Static facets — O(n) walk over the catalog ──
+    catalog = await catalog_store.get_catalog()
     static_facets: dict[str, list[FacetOption]] = {}
     for attr in ("service", "team", "env", "region", "priority", "category"):
         counts: dict[str, int] = {}
-        for m in MONITORS.values():
+        for m in catalog.values():
             value = getattr(m, attr)
             counts[value] = counts.get(value, 0) + 1
         # Sorted alphabetically so the dropdown order is stable across requests.
@@ -861,5 +867,5 @@ async def assemble_facets() -> FacetsResponse:
 
 # ─── Iteration utility for the routes layer ───────────────────────────────
 
-def all_monitor_ids() -> Iterable[str]:
-    return MONITORS.keys()
+async def all_monitor_ids() -> Iterable[str]:
+    return (await catalog_store.get_catalog()).keys()

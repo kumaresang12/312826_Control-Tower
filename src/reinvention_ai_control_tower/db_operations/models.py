@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     Column,
     Numeric,
+    Float,
     String,
     Integer,
     BigInteger,
@@ -820,25 +821,49 @@ class User(Base):
 
 class MonitorMetadata(Base):
     """
-    Operational metadata for a monitor — the bits Prometheus alone doesn't
-    carry. Joined at API-assembly time with live Prometheus values to produce
-    a MonitorListItem / MonitorDetailResponse.
+    Full monitor definition — both the operational metadata (owner, team,
+    priority) AND the query definition (PromQL expr, threshold, unit) that
+    Prometheus alone doesn't carry. Joined at API-assembly time with live
+    Prometheus values to produce a MonitorListItem / MonitorDetailResponse.
 
-    Per the design doc §6.4 this table is intentionally NOT yet wired into
-    the runtime read path. The assembler still imports MONITORS from
-    catalog.py. The migration is a separate step (Phase 2: change one import
-    + ~30 lines in assembler.py to switch to a SELECT).
+    This is the runtime source of truth (Option A): the assembler reads
+    monitors from this table via `catalog_store.get_catalog()`, and the
+    write endpoints (POST/PUT/DELETE /v1/monitors) let users add monitors at
+    runtime without a code deploy. The Python `catalog.py` dict is retained
+    only as the backfill seed and as a fallback when the table is empty.
+
+    Column ↔ catalog.Monitor field mapping is 1:1: rule_id↔id, plus the
+    query-definition columns added below (expr, unit, threshold_*, …).
     """
     __tablename__ = "monitor_metadata"
 
-    rule_id        = Column(Text, primary_key=True)        # matches catalog dict key
+    rule_id        = Column(Text, primary_key=True)        # matches catalog dict key / Monitor.id
+
+    # ── Operational metadata ──
+    title          = Column(Text)                          # human-readable monitor name
     description    = Column(Text)
     team           = Column(Text)                          # "Platform" / "Data" / "Infra" / ...
     priority       = Column(Text)                          # "P1" / "P2" / "P3" / "P4"
     category       = Column(Text)                          # "Latency" / "Errors" / ...
 
     owner_user_id  = Column(Text, ForeignKey("users.id", ondelete="SET NULL"))
+    owner_name     = Column(Text)                          # denormalized for the hot list path
+    owner_short    = Column(Text)
     runbook_url    = Column(Text)
+
+    # ── Query definition (the bits that used to live only in catalog.py) ──
+    expr                 = Column(Text)                    # PromQL — single instant/range value
+    unit                 = Column(Text)                    # "rps" / "ms" / "percent" / "bytes" / "short"
+    service              = Column(Text)
+    env                  = Column(Text)
+    region               = Column(Text)
+    cluster              = Column(Text)
+    threshold_value      = Column(Float)                   # NULL → informational monitor
+    threshold_comparator = Column(Text)                    # ">" / "<" / ">=" / "<=" / "=="
+    evaluated_every_ms   = Column(Integer, nullable=False, server_default="60000")
+    # NOTE: no related_monitor_ids column. Correlated monitors are discovered
+    # dynamically at read time (shared service tag, ranked by live Pearson
+    # correlation) — never stored per-row. See assembler._build_correlated_monitors.
 
     created_at     = Column(
         TIMESTAMP(timezone=True), nullable=False,

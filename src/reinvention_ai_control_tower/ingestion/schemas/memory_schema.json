@@ -14,24 +14,9 @@
     "trace_id": { "type": "string", "minLength": 1 },
     "memory_id": { "type": ["string", "null"] },
     "payload": {
+      "description": "Stage 2 only enforces that memory payloads are JSON objects. Detailed event-specific payload validation happens in Stage 3.",
       "type": ["object", "null"],
-      "properties": {
-        "operation": {
-          "type": ["string", "null"],
-          "enum": [
-            "search", "retrieve", "store", "delete",
-            "index", "reindex", "query", "bulk_store",
-            null
-          ]
-        },
-        "memory_id": { "type": ["string", "null"] },
-        "query": { "type": ["string", "null"] },
-        "result_count": { "type": ["integer", "null"], "minimum": 0 },
-        "latency_ms": { "type": ["integer", "null"], "minimum": 0 },
-        "byte_count": { "type": ["integer", "null"], "minimum": 0 },
-        "error_code": { "type": ["string", "null"] },
-        "error_message": { "type": ["string", "null"] }
-      }
+      "additionalProperties": true
     }
   }
 }

@@ -3850,7 +3850,7 @@
     {
       "type": "row",
       "collapsed": false,
-      "title": "Hub — Runs / Steps / Latency / Active",
+      "title": "Hub — Streams / Journey / Steps",
       "gridPos": {
         "w": 24,
         "h": 1,
@@ -3864,10 +3864,10 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Active Runs",
+      "title": "Hub Active Streams",
       "targets": [
         {
-          "expr": "reinvention_ai_hub_active_runs",
+          "expr": "reinvention_ai_hub_active_streams",
           "legendFormat": "active",
           "refId": "A"
         }
@@ -3885,11 +3885,11 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Policy Denials",
+      "title": "Hub Streams Completed",
       "targets": [
         {
-          "expr": "sum(reinvention_ai_hub_policy_denials_total)",
-          "legendFormat": "denials",
+          "expr": "sum(increase(reinvention_ai_hub_stream_completed_total[$__range]))",
+          "legendFormat": "completed",
           "refId": "A"
         }
       ],
@@ -3906,11 +3906,11 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Budget Exceeded",
+      "title": "Journey Executions Completed",
       "targets": [
         {
-          "expr": "sum(reinvention_ai_hub_budget_exceeded_total)",
-          "legendFormat": "events",
+          "expr": "sum(increase(reinvention_ai_hub_journey_execution_total{status=\"completed\"}[$__range]))",
+          "legendFormat": "journeys",
           "refId": "A"
         }
       ],
@@ -3927,11 +3927,11 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Runs (Total)",
+      "title": "Step Executions Completed",
       "targets": [
         {
-          "expr": "sum(reinvention_ai_hub_runs_total)",
-          "legendFormat": "runs",
+          "expr": "sum(increase(reinvention_ai_hub_step_execution_total{status=\"completed\"}[$__range]))",
+          "legendFormat": "steps",
           "refId": "A"
         }
       ],
@@ -3948,11 +3948,11 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Runs by Status",
+      "title": "Hub Stream Starts by Model",
       "targets": [
         {
-          "expr": "sum by(status) (rate(reinvention_ai_hub_runs_total[5m]))",
-          "legendFormat": "{{status}}",
+          "expr": "sum by(model) (rate(reinvention_ai_hub_stream_started_total[5m]))",
+          "legendFormat": "{{model}}",
           "refId": "A"
         }
       ],
@@ -3969,11 +3969,11 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Steps by Status",
+      "title": "Journey Step Outcomes",
       "targets": [
         {
-          "expr": "sum by(status) (rate(reinvention_ai_hub_steps_total[5m]))",
-          "legendFormat": "{{status}}",
+          "expr": "sum by(outcome) (rate(reinvention_ai_hub_journey_steps_total[5m]))",
+          "legendFormat": "{{outcome}}",
           "refId": "A"
         }
       ],
@@ -3990,20 +3990,20 @@
       "datasource": {
         "type": "prometheus"
       },
-      "title": "Hub Run Latency (p50/p95/p99)",
+      "title": "Hub Stream Latency (p50/p95/p99)",
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum by(le) (rate(reinvention_ai_hub_run_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.50, sum by(le) (rate(reinvention_ai_hub_stream_latency_ms_bucket[5m])))",
           "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum by(le) (rate(reinvention_ai_hub_run_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by(le) (rate(reinvention_ai_hub_stream_latency_ms_bucket[5m])))",
           "legendFormat": "p95",
           "refId": "B"
         },
         {
-          "expr": "histogram_quantile(0.99, sum by(le) (rate(reinvention_ai_hub_run_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by(le) (rate(reinvention_ai_hub_stream_latency_ms_bucket[5m])))",
           "legendFormat": "p99",
           "refId": "C"
         }
@@ -4024,17 +4024,17 @@
       "title": "Hub Step Latency (p50/p95/p99)",
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum by(le) (rate(reinvention_ai_hub_step_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.50, sum by(le) (rate(reinvention_ai_hub_step_execution_latency_ms_bucket[5m])))",
           "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum by(le) (rate(reinvention_ai_hub_step_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by(le) (rate(reinvention_ai_hub_step_execution_latency_ms_bucket[5m])))",
           "legendFormat": "p95",
           "refId": "B"
         },
         {
-          "expr": "histogram_quantile(0.99, sum by(le) (rate(reinvention_ai_hub_step_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by(le) (rate(reinvention_ai_hub_step_execution_latency_ms_bucket[5m])))",
           "legendFormat": "p99",
           "refId": "C"
         }

@@ -43,7 +43,7 @@ data:
   OTEL_METRICS_EXPORTER: "otlp"
   OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "true"
   OTEL_PYTHON_LOG_LEVEL: "info"
-  OTEL_PYTHON_INSTRUMENTATIONS: "fastapi,httpx,sqlalchemy,redis"
+  OTEL_PYTHON_INSTRUMENTATIONS: "fastapi,httpx,confluent_kafka,sqlalchemy,asyncpg,redis,logging"
   OTEL_RESOURCE_ATTRIBUTES: "service.namespace=reinvention-ai,deployment.environment=${ENVIRONMENT}"
 
   # ─── Upstream platform URLs (used by individual domain consumers) ──

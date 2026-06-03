@@ -22,7 +22,7 @@ class ConnectorsProcessor(BaseProcessor):
         """
         Normalize a connectors.* event into fact_fields + detail_fields.
         """
-        payload = event.get("payload", {}) or {}
+        payload = self._event_payload(event)
 
         fact_fields = self._extract_fact_fields(event, "connectors")
 
@@ -50,15 +50,22 @@ class ConnectorsProcessor(BaseProcessor):
             "region": fact_fields["region"],
             "event_type": fact_fields.get("event_type"),
             # Connectors-specific
-            "connector_id": event.get("connector_id") or payload.get("connector_id"),
+            "connector_id": self._first_present(
+                self._mapping_value(event, "connector_id"),
+                self._mapping_value(payload, "connector_id"),
+            ),
             "operation": payload.get("operation"),
             "auth_method": payload.get("auth_method"),
-            "byte_count": event.get("byte_count") or payload.get("byte_count"),
-            "error_code": fact_fields.get("error_code"),
-            "error_message": (
-                event.get("error_message") or payload.get("error_message")
+            "byte_count": self._first_present(
+                self._mapping_value(event, "byte_count"),
+                self._mapping_value(payload, "byte_count"),
             ),
-            "payload": payload or None,
+            "error_code": fact_fields.get("error_code"),
+            "error_message": self._first_present(
+                self._mapping_value(event, "error_message"),
+                self._mapping_value(payload, "error_message"),
+            ),
+            "payload": self._stored_payload(event),
             "payload_summary": payload_summary,
         }
 

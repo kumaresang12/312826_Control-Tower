@@ -23,6 +23,7 @@ class EventCategory(str, Enum):
 class EventStatus(str, Enum):
     """Event status"""
 
+    ACTIVE = "active"
     SUCCESS = "success"
     FAILURE = "failure"
     DENIED = "denied"

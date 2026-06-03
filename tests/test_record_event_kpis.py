@@ -348,94 +348,131 @@ class TestLatencyHistogram:
 
 
 # ===========================================================================
-# 4. Hub KPIs — run counters and active-run gauge
+# 4. Hub KPIs — streams, journeys, and steps
 # ===========================================================================
 
-class TestHubRunKpis:
-    def test_hub_runs_total_on_completed(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.run.completed"))
-        mc.increment.assert_any_call("hub_runs_total", labels={"status": "success"})
+class TestHubKpis:
+    def test_hub_stream_started_increments_and_updates_active_gauge(self, mc):
+        mc.record_event_kpis(
+            _ev(
+                event_type="hub.stream.started",
+                run_id="stream-1",
+                payload_summary={"model": "bedrock-claude-sonnet-4-5"},
+            )
+        )
+        mc.increment.assert_any_call(
+            "hub_stream_started_total",
+            labels={"tenant_id": "unknown", "region": "us-east-1", "model": "bedrock-claude-sonnet-4-5"},
+        )
+        mc.set_gauge.assert_any_call("hub_active_streams", 1.0)
 
-    def test_hub_runs_total_on_failed(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.run.failed"))
-        mc.increment.assert_any_call("hub_runs_total", labels={"status": "failure"})
+    def test_hub_stream_completed_records_completion_and_latency(self, mc):
+        mc._active_runs["stream-1"] = time.time()
+        mc.record_event_kpis(
+            _ev(
+                event_type="hub.stream.completed",
+                run_id="stream-1",
+                payload_summary={
+                    "task_name": "execution",
+                    "is_task_complete": True,
+                    "latency_ms": 1309971,
+                    "total_characters": 0,
+                    "total_chunks": 0,
+                },
+            )
+        )
+        mc.increment.assert_any_call(
+            "hub_stream_completed_total",
+            labels={
+                "tenant_id": "unknown",
+                "region": "us-east-1",
+                "task_name": "execution",
+                "completion_state": "complete",
+            },
+        )
+        mc.observe.assert_any_call(
+            "hub_stream_latency_ms",
+            1309971.0,
+            labels={"tenant_id": "unknown", "region": "us-east-1", "task_name": "execution"},
+        )
+        mc.set_gauge.assert_any_call("hub_active_streams", 0.0)
 
-    def test_hub_runs_total_on_cancelled(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.run.cancelled"))
-        mc.increment.assert_any_call("hub_runs_total", labels={"status": "cancelled"})
+    def test_hub_journey_started_increments_and_observes_total_steps(self, mc):
+        mc.record_event_kpis(
+            _ev(
+                event_type="hub.journey.execution.started",
+                payload_summary={"total_steps": 18},
+            )
+        )
+        mc.increment.assert_any_call(
+            "hub_journey_execution_total",
+            labels={"tenant_id": "unknown", "region": "us-east-1", "status": "started"},
+        )
+        mc.observe.assert_any_call(
+            "hub_journey_total_steps",
+            18.0,
+            labels={"tenant_id": "unknown", "region": "us-east-1"},
+        )
 
-    def test_hub_runs_total_on_timed_out(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.run.timed_out"))
-        mc.increment.assert_any_call("hub_runs_total", labels={"status": "failure"})
+    def test_hub_journey_completed_records_step_outcomes(self, mc):
+        mc.record_event_kpis(
+            _ev(
+                event_type="hub.journey.execution.completed",
+                payload_summary={
+                    "total_steps": 18,
+                    "steps_completed": 18,
+                    "steps_failed": 0,
+                    "steps_skipped": 0,
+                },
+            )
+        )
+        mc.increment.assert_any_call(
+            "hub_journey_execution_total",
+            labels={"tenant_id": "unknown", "region": "us-east-1", "status": "completed"},
+        )
+        mc.increment.assert_any_call(
+            "hub_journey_steps_total",
+            value=18.0,
+            labels={"tenant_id": "unknown", "region": "us-east-1", "outcome": "completed"},
+        )
 
-    def test_hub_run_created_adds_to_active_set_and_sets_gauge(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.run.created", run_id="run-abc"))
-        assert "run-abc" in mc._active_runs
-        mc.set_gauge.assert_any_call("hub_active_runs", 1.0)
+    def test_hub_step_completed_records_total_latency_and_output(self, mc):
+        mc.record_event_kpis(
+            _ev(
+                event_type="hub.step.execution.completed",
+                payload_summary={"duration_ms": 81901, "output_length": 28759},
+            )
+        )
+        mc.increment.assert_any_call(
+            "hub_step_execution_total",
+            labels={"tenant_id": "unknown", "region": "us-east-1", "status": "completed"},
+        )
+        mc.observe.assert_any_call(
+            "hub_step_execution_latency_ms",
+            81901.0,
+            labels={"tenant_id": "unknown", "region": "us-east-1"},
+        )
+        mc.observe.assert_any_call(
+            "hub_step_output_length",
+            28759.0,
+            labels={"tenant_id": "unknown", "region": "us-east-1"},
+        )
 
-    def test_hub_run_completed_removes_from_active_set(self, mc):
-        mc._active_runs.add("run-abc")
-        mc.record_event_kpis(_ev(event_type="hub.run.completed", run_id="run-abc"))
-        assert "run-abc" not in mc._active_runs
-        mc.set_gauge.assert_any_call("hub_active_runs", 0.0)
-
-    def test_hub_run_completed_ignores_unknown_run_id(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.run.completed", run_id="nonexistent"))
-        mc.set_gauge.assert_not_called()
-
-    def test_hub_run_created_without_run_id_does_not_update_gauge(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.run.created"))
-        mc.set_gauge.assert_not_called()
-
-    def test_hub_run_latency_observed_on_completed(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.run.completed", latency_ms=250))
-        mc.observe.assert_any_call("hub_run_latency_ms", 250.0)
-
-    def test_hub_run_latency_not_observed_without_latency(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.run.completed"))
-        observed_names = [c.args[0] for c in mc.observe.call_args_list]
-        assert "hub_run_latency_ms" not in observed_names
-
-    def test_active_runs_gauge_tracks_multiple_concurrent_runs(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.run.created", run_id="r1"))
-        mc.record_event_kpis(_ev(event_type="hub.run.created", run_id="r2"))
-        assert set(mc._active_runs) == {"r1", "r2"}
-        mc.set_gauge.assert_any_call("hub_active_runs", 2.0)
-
-
-# ===========================================================================
-# 5. Hub KPIs — step counters
-# ===========================================================================
-
-class TestHubStepKpis:
-    def test_hub_steps_total_on_completed(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.step.completed"))
-        mc.increment.assert_any_call("hub_steps_total", labels={"status": "success"})
-
-    def test_hub_steps_total_on_failed(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.step.failed"))
-        mc.increment.assert_any_call("hub_steps_total", labels={"status": "failure"})
-
-    def test_hub_steps_total_on_skipped(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.step.skipped"))
-        mc.increment.assert_any_call("hub_steps_total", labels={"status": "skipped"})
-
-    def test_hub_step_latency_observed_on_completed(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.step.completed", latency_ms=80))
-        mc.observe.assert_any_call("hub_step_latency_ms", 80.0)
-
-    def test_hub_step_latency_not_observed_on_failed(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.step.failed", latency_ms=50))
-        observed_names = [c.args[0] for c in mc.observe.call_args_list]
-        assert "hub_step_latency_ms" not in observed_names
-
-    def test_hub_policy_denied_incremented(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.policy.denied"))
-        mc.increment.assert_any_call("hub_policy_denials_total")
-
-    def test_hub_budget_exceeded_incremented(self, mc):
-        mc.record_event_kpis(_ev(event_type="hub.budget.exceeded"))
-        mc.increment.assert_any_call("hub_budget_exceeded_total")
+    def test_hub_step_retry_records_retry_type(self, mc):
+        mc.record_event_kpis(
+            _ev(
+                event_type="hub.step.execution.retry",
+                payload_summary={"retry_type": "automatic"},
+            )
+        )
+        mc.increment.assert_any_call(
+            "hub_step_execution_total",
+            labels={"tenant_id": "unknown", "region": "us-east-1", "status": "retry"},
+        )
+        mc.increment.assert_any_call(
+            "hub_step_retry_total",
+            labels={"tenant_id": "unknown", "region": "us-east-1", "retry_type": "automatic"},
+        )
 
 
 # ===========================================================================

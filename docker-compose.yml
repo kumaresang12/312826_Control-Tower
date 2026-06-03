@@ -252,7 +252,7 @@ services:
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=reinvention-ai,deployment.environment=dev
       - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
       - OTEL_PYTHON_LOG_LEVEL=info
-      - OTEL_PYTHON_INSTRUMENTATIONS=fastapi,httpx,sqlalchemy,redis
+      - OTEL_PYTHON_INSTRUMENTATIONS=fastapi,httpx,confluent_kafka,sqlalchemy,asyncpg,redis,logging
     depends_on:
       kafka:
         condition: service_healthy
@@ -311,6 +311,17 @@ services:
       - KAFKA_CONSUMER_GROUP=ct-tools-group
       - TOOLS_API_URL=${TOOLS_API_URL:-http://mock-platform:8080/tools}
       - DOMAIN=tools
+      # OpenTelemetry Auto-Instrumentation
+      - OTEL_SERVICE_NAME=control-tower-tools-consumer
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=otlp
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_RESOURCE_ATTRIBUTES=service.namespace=reinvention-ai,deployment.environment=dev
+      - OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true
+      - OTEL_PYTHON_LOG_LEVEL=info
+      - OTEL_PYTHON_INSTRUMENTATIONS=fastapi,httpx,confluent_kafka,sqlalchemy,asyncpg,redis,logging
     depends_on:
       kafka:
         condition: service_healthy

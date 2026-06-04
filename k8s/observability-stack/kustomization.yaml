@@ -10,6 +10,10 @@ resources:
   - grafana-dashboards.yaml
   - grafana-ingress.yaml
 
+commonLabels:
+  app.kubernetes.io/part-of: control-tower
+  app.kubernetes.io/managed-by: kustomize
+
 configMapGenerator:
   - name: grafana-dashboards-ct
     files:

@@ -6,3 +6,7 @@ resources:
   - scheduler.yaml
   - autoscaling-resiliency.yaml
   - networkpolicy.yaml
+
+commonLabels:
+  app.kubernetes.io/part-of: control-tower
+  app.kubernetes.io/managed-by: kustomize

@@ -20,7 +20,8 @@
         "h": 4
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -67,7 +68,8 @@
         "h": 4
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -118,7 +120,8 @@
         "h": 4
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -167,7 +170,8 @@
         "h": 4
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -216,7 +220,8 @@
         "h": 4
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -267,7 +272,8 @@
         "h": 4
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -332,7 +338,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -365,7 +372,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -402,7 +410,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -439,7 +448,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -476,7 +486,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -508,7 +519,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -545,7 +557,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -582,7 +595,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {

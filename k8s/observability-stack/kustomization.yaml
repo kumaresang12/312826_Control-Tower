@@ -22,6 +22,7 @@ configMapGenerator:
       - dashboards/ct/redis.json
       - dashboards/ct/temporal.json
       - dashboards/ct/reinvention-ai-metrics.json
+      - dashboards/ct/litellm.json
   - name: grafana-dashboards-elasticsearch
     files:
       - dashboards/community/elasticsearch/elasticsearch.json

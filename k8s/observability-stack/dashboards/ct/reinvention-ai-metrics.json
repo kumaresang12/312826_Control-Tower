@@ -20,7 +20,8 @@
       "title": "Tool Completions (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -41,7 +42,8 @@
       "title": "Tool Invocations (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -62,7 +64,8 @@
       "title": "Tool Failures (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -103,7 +106,8 @@
       "title": "Tool Success Rate",
       "type": "gauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -147,7 +151,8 @@
       "title": "Tool Failure Rate",
       "type": "gauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -191,7 +196,8 @@
       "title": "Avg Latency (ms)",
       "type": "gauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -233,7 +239,8 @@
       "title": "P99 Latency (ms)",
       "type": "gauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -275,7 +282,8 @@
       "title": "Tool Completions Over Time (by tool)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -296,7 +304,8 @@
       "title": "Tool Latency Histogram (p95)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -322,7 +331,8 @@
       "title": "Tool Latency Histogram (p99)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -348,7 +358,8 @@
       "title": "Top Failing Tools",
       "type": "bargauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -372,7 +383,8 @@
       "title": "Artifacts Created (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -393,7 +405,8 @@
       "title": "Artifact Versions Created (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -414,7 +427,8 @@
       "title": "Artifacts Deleted (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -435,7 +449,8 @@
       "title": "Artifact Version Count (Latest per Artifact)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -468,7 +483,8 @@
       "title": "Canvas Projects Archived (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -489,7 +505,8 @@
       "title": "Canvas Projects Restored (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -510,7 +527,8 @@
       "title": "Canvas Project Details Updated (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -531,7 +549,8 @@
       "title": "Canvas Archived Projects (Active)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -552,7 +571,8 @@
       "title": "Canvas Members Added (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -573,7 +593,8 @@
       "title": "Canvas Members Removed (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -594,7 +615,8 @@
       "title": "Canvas Net Membership Change",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -635,7 +657,8 @@
       "title": "Canvas Tasks Assigned (Active)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -656,7 +679,8 @@
       "title": "Canvas Project Lifecycle Events Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -687,7 +711,8 @@
       "title": "Canvas Membership Events Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -713,7 +738,8 @@
       "title": "Canvas Task Assignments by Type",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -739,7 +765,8 @@
       "title": "Canvas Task Assignments by Type (Distribution)",
       "type": "bargauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -763,7 +790,8 @@
       "title": "Top Users by Project Memberships Added",
       "type": "bargauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -787,7 +815,8 @@
       "title": "Top Users by Task Assignments",
       "type": "bargauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -811,7 +840,8 @@
       "title": "Top Projects by Lifecycle Activity",
       "type": "bargauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -835,7 +865,8 @@
       "title": "Canvas Active Gauges Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -861,7 +892,8 @@
       "title": "Canvas — Project Lifecycle Rate (created vs failed)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -887,7 +919,8 @@
       "title": "Canvas — Projects Created & Failed (Total by Tenant)",
       "type": "bargauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -916,7 +949,8 @@
       "title": "Canvas — Journey Created Rate",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -937,7 +971,8 @@
       "title": "Canvas — Phases per Journey (p50/p95)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 8,
@@ -963,7 +998,8 @@
       "title": "Canvas — Steps per Journey (p50/p95)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 16,
@@ -989,7 +1025,8 @@
       "title": "Canvas — Journey Phase Actions (by action)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1010,7 +1047,8 @@
       "title": "Canvas — Journey Step Actions (by action)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1031,7 +1069,8 @@
       "title": "Canvas — Journey Step Member Changes",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1052,7 +1091,8 @@
       "title": "Canvas — Journey Step Creation Failures",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1089,7 +1129,8 @@
       "title": "Canvas — Task Assignment Failures (by task_type)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1110,7 +1151,8 @@
       "title": "Canvas — Chat Sessions (created/updated by type)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1131,7 +1173,8 @@
       "title": "Canvas — Session Creation Failures (by type)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1180,7 +1223,8 @@
       "title": "Memory — API Request Rate (by path)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1206,7 +1250,8 @@
       "title": "Memory — API Response Duration p95 (by path)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1232,7 +1277,8 @@
       "title": "Memory — Auth Validations (by status)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1253,7 +1299,8 @@
       "title": "Memory — Tenant Config Lookups (by status)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 8,
@@ -1274,7 +1321,8 @@
       "title": "Memory — Health Check Calls (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 16,
@@ -1295,7 +1343,8 @@
       "title": "Memory — Ingestion Requests Rate",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1316,7 +1365,8 @@
       "title": "Memory — Ingestion Pipeline Duration",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1352,7 +1402,8 @@
       "title": "Memory — Ingestion Completed (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1373,7 +1424,8 @@
       "title": "Memory — Ingestion Failed (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -1394,7 +1446,8 @@
       "title": "Memory — Ingestion Duplicates (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1415,7 +1468,8 @@
       "title": "Memory — Ingestion DLQ Routed (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -1436,7 +1490,8 @@
       "title": "Memory — Files Rejected by Reason",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1457,7 +1512,8 @@
       "title": "Memory — Ingestion Failures by Step",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1478,7 +1534,8 @@
       "title": "Memory — Ingestion Pipeline Step Funnel",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1499,7 +1556,8 @@
       "title": "Memory — Embedding Duration p95 (by model)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1525,7 +1583,8 @@
       "title": "Memory — Document Parsing by Status",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1546,7 +1605,8 @@
       "title": "Memory — Kafka Publish Status",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1567,7 +1627,8 @@
       "title": "Memory — MinIO Upload Size (p95/p99)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1598,7 +1659,8 @@
       "title": "Memory — Chunks per Document (p50/p95)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1624,7 +1686,8 @@
       "title": "Memory — Amendments by Mapping Type",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1645,7 +1708,8 @@
       "title": "Memory — Retrieval Requests Rate",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1666,7 +1730,8 @@
       "title": "Memory — Retrieval Pipeline Duration",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1702,7 +1767,8 @@
       "title": "Memory — Retrieval Cache Hit Ratio",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1730,7 +1796,8 @@
       "title": "Memory — Retrieval Cache Outcomes (by result)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1751,7 +1818,8 @@
       "title": "Memory — Vector Search Latency p95 (by method)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1777,7 +1845,8 @@
       "title": "Memory — Reranking Latency p95",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1803,7 +1872,8 @@
       "title": "Memory — LLM Summary Latency p95",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1829,7 +1899,8 @@
       "title": "Memory — Retrieval Failures by Step",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1850,7 +1921,8 @@
       "title": "Memory — Dedup Chunks Removed Rate",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1871,7 +1943,8 @@
       "title": "Memory — Project Init by Status",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1892,7 +1965,8 @@
       "title": "Memory — Project Milvus Rollbacks (by reason)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1913,7 +1987,8 @@
       "title": "Memory — Method One Pipeline Duration",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -1944,7 +2019,8 @@
       "title": "Memory — ARC Step Duration p95 (by step)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -1970,7 +2046,8 @@
       "title": "Memory — ARC End-to-End Pipeline Duration",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -2006,7 +2083,8 @@
       "title": "Memory — LLM Tokens by Purpose (total/sec)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -2027,7 +2105,8 @@
       "title": "Memory — LLM Call Duration p95 (by purpose)",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -2053,7 +2132,8 @@
       "title": "Memory — LLM Tokens by Model & Type",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -2084,7 +2164,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Total Token Cost (USD)",
       "targets": [
@@ -2105,7 +2186,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Total Tokens Consumed",
       "targets": [
@@ -2126,7 +2208,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Token Cost / hr (rate)",
       "targets": [
@@ -2147,7 +2230,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Avg Cost per 1K Tokens",
       "targets": [
@@ -2168,7 +2252,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Token Cost (USD) by Model",
       "targets": [
@@ -2189,7 +2274,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Token Amount by Model",
       "targets": [
@@ -2210,7 +2296,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Token Cost (USD) by Tenant",
       "targets": [
@@ -2231,7 +2318,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Token Cost (USD) by Region",
       "targets": [
@@ -2252,7 +2340,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Distinct Users (last 5m)",
       "targets": [
@@ -2273,7 +2362,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Top User Spend (last 1h, USD)",
       "targets": [
@@ -2294,7 +2384,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Token Cost (USD) by User",
       "targets": [
@@ -2315,7 +2406,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Token Amount by User",
       "targets": [
@@ -2336,7 +2428,8 @@
     {
       "type": "bargauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Top 10 Users by Token Cost (USD)",
       "targets": [
@@ -2360,7 +2453,8 @@
     {
       "type": "bargauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Top 10 Users by Tokens Consumed",
       "targets": [
@@ -2384,7 +2478,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Token Cost (USD) by User × Model",
       "targets": [
@@ -2419,7 +2514,8 @@
       "title": "E2E Lag p95 (last 5m, all modules)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -2461,7 +2557,8 @@
       "title": "E2E Lag p99 (last 5m, all modules)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -2503,7 +2600,8 @@
       "title": "Event Ingestion Rate by Module (events/sec)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -2529,7 +2627,8 @@
       "title": "End-to-End Lag p95 by Module",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -2555,7 +2654,8 @@
       "title": "End-to-End Lag p99 by Module",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -2581,7 +2681,8 @@
       "title": "Top Modules by Current p99 E2E Lag",
       "type": "bargauge",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -2610,7 +2711,8 @@
       "title": "Hub - p99 E2E Lag (5m)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -2652,7 +2754,8 @@
       "title": "Canvas - p99 E2E Lag (5m)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -2694,7 +2797,8 @@
       "title": "Tools - p99 E2E Lag (5m)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -2736,7 +2840,8 @@
       "title": "Connectors - p99 E2E Lag (5m)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -2778,7 +2883,8 @@
       "title": "Memory - p99 E2E Lag (5m)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -2820,7 +2926,8 @@
       "title": "Marketplace - p99 E2E Lag (5m)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -2862,7 +2969,8 @@
       "title": "Control Tower - p99 E2E Lag (5m)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -2904,7 +3012,8 @@
       "title": "Hub - Lag Percentiles Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -2940,7 +3049,8 @@
       "title": "Canvas - Lag Percentiles Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -2976,7 +3086,8 @@
       "title": "Tools - Lag Percentiles Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -3012,7 +3123,8 @@
       "title": "Connectors - Lag Percentiles Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -3048,7 +3160,8 @@
       "title": "Memory - Lag Percentiles Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -3084,7 +3197,8 @@
       "title": "Marketplace - Lag Percentiles Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -3120,7 +3234,8 @@
       "title": "Control Tower - Lag Percentiles Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -3166,7 +3281,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Platform Token Count (legacy)",
       "targets": [
@@ -3187,7 +3303,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Platform Byte Count",
       "targets": [
@@ -3208,7 +3325,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Events by Region",
       "targets": [
@@ -3229,7 +3347,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Correlation Key Coverage",
       "targets": [
@@ -3250,7 +3369,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Events by Region (rate)",
       "targets": [
@@ -3271,7 +3391,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Correlation Coverage by Type",
       "targets": [
@@ -3296,7 +3417,8 @@
       "title": "Tool Timeouts (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -3317,7 +3439,8 @@
       "title": "Export Success Rate",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -3343,7 +3466,8 @@
       "title": "Export Denial Rate",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -3369,7 +3493,8 @@
       "title": "Export Requested (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -3390,7 +3515,8 @@
       "title": "Export Completed (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -3411,7 +3537,8 @@
       "title": "Policy Denials (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -3448,7 +3575,8 @@
       "title": "Tool Retries (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -3469,7 +3597,8 @@
       "title": "Lineage Events Recorded (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -3490,7 +3619,8 @@
       "title": "Canvas Documents Created (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -3511,7 +3641,8 @@
       "title": "Canvas Documents Updated (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -3532,7 +3663,8 @@
       "title": "Canvas Exports Requested (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -3553,7 +3685,8 @@
       "title": "Canvas Collaboration Sessions (Active)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -3574,7 +3707,8 @@
       "title": "Canvas HITL Approvals Requested (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -3595,7 +3729,8 @@
       "title": "Canvas HITL Approvals Completed (Total)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 6,
@@ -3616,7 +3751,8 @@
       "title": "Canvas HITL Pending (Active)",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -3657,7 +3793,8 @@
       "title": "Canvas HITL Approval Backlog Ratio",
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 18,
@@ -3699,7 +3836,8 @@
       "title": "Canvas Document Activity Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
@@ -3730,7 +3868,8 @@
       "title": "Canvas HITL Approvals Over Time",
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
@@ -3766,7 +3905,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Module Events by Module",
       "targets": [
@@ -3787,7 +3927,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Module Errors by Module",
       "targets": [
@@ -3808,7 +3949,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Module Latency p95 (ms)",
       "targets": [
@@ -3829,7 +3971,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Module Errors by Code",
       "targets": [
@@ -3862,12 +4005,13 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Hub Active Runs",
       "targets": [
         {
-          "expr": "reinvention_ai_hub_active_runs",
+          "expr": "reinvention_ai_hub_active_streams",
           "legendFormat": "active",
           "refId": "A"
         }
@@ -3883,13 +4027,14 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
-      "title": "Hub Policy Denials",
+      "title": "Hub Runs (Total)",
       "targets": [
         {
-          "expr": "sum(reinvention_ai_hub_policy_denials_total)",
-          "legendFormat": "denials",
+          "expr": "sum(reinvention_ai_hub_journey_execution_total)",
+          "legendFormat": "runs",
           "refId": "A"
         }
       ],
@@ -3899,59 +4044,18 @@
         "x": 6,
         "y": 380
       },
-      "id": 172
-    },
-    {
-      "type": "stat",
-      "datasource": {
-        "type": "prometheus"
-      },
-      "title": "Hub Budget Exceeded",
-      "targets": [
-        {
-          "expr": "sum(reinvention_ai_hub_budget_exceeded_total)",
-          "legendFormat": "events",
-          "refId": "A"
-        }
-      ],
-      "gridPos": {
-        "w": 6,
-        "h": 4,
-        "x": 12,
-        "y": 380
-      },
-      "id": 173
-    },
-    {
-      "type": "stat",
-      "datasource": {
-        "type": "prometheus"
-      },
-      "title": "Hub Runs (Total)",
-      "targets": [
-        {
-          "expr": "sum(reinvention_ai_hub_runs_total)",
-          "legendFormat": "runs",
-          "refId": "A"
-        }
-      ],
-      "gridPos": {
-        "w": 6,
-        "h": 4,
-        "x": 18,
-        "y": 380
-      },
       "id": 174
     },
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Hub Runs by Status",
       "targets": [
         {
-          "expr": "sum by(status) (rate(reinvention_ai_hub_runs_total[5m]))",
+          "expr": "sum by(status) (rate(reinvention_ai_hub_journey_execution_total[5m]))",
           "legendFormat": "{{status}}",
           "refId": "A"
         }
@@ -3967,12 +4071,13 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Hub Steps by Status",
       "targets": [
         {
-          "expr": "sum by(status) (rate(reinvention_ai_hub_steps_total[5m]))",
+          "expr": "sum by(status) (rate(reinvention_ai_hub_step_execution_total[5m]))",
           "legendFormat": "{{status}}",
           "refId": "A"
         }
@@ -3988,22 +4093,23 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Hub Run Latency (p50/p95/p99)",
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum by(le) (rate(reinvention_ai_hub_run_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.50, sum by(le) (rate(reinvention_ai_hub_stream_latency_ms_bucket[5m])))",
           "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum by(le) (rate(reinvention_ai_hub_run_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by(le) (rate(reinvention_ai_hub_stream_latency_ms_bucket[5m])))",
           "legendFormat": "p95",
           "refId": "B"
         },
         {
-          "expr": "histogram_quantile(0.99, sum by(le) (rate(reinvention_ai_hub_run_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by(le) (rate(reinvention_ai_hub_stream_latency_ms_bucket[5m])))",
           "legendFormat": "p99",
           "refId": "C"
         }
@@ -4019,22 +4125,23 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Hub Step Latency (p50/p95/p99)",
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum by(le) (rate(reinvention_ai_hub_step_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.50, sum by(le) (rate(reinvention_ai_hub_step_execution_latency_ms_bucket[5m])))",
           "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum by(le) (rate(reinvention_ai_hub_step_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by(le) (rate(reinvention_ai_hub_step_execution_latency_ms_bucket[5m])))",
           "legendFormat": "p95",
           "refId": "B"
         },
         {
-          "expr": "histogram_quantile(0.99, sum by(le) (rate(reinvention_ai_hub_step_latency_ms_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by(le) (rate(reinvention_ai_hub_step_execution_latency_ms_bucket[5m])))",
           "legendFormat": "p99",
           "refId": "C"
         }
@@ -4062,7 +4169,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Connector Calls (Total)",
       "targets": [
@@ -4083,7 +4191,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Residency Denied",
       "targets": [
@@ -4104,7 +4213,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Response Filtered",
       "targets": [
@@ -4125,7 +4235,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Rate Limited",
       "targets": [
@@ -4146,7 +4257,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Connector Calls by Status",
       "targets": [
@@ -4167,7 +4279,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Connector Latency (p50/p95/p99)",
       "targets": [
@@ -4210,7 +4323,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Marketplace Installs",
       "targets": [
@@ -4231,7 +4345,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Marketplace Rollbacks",
       "targets": [
@@ -4252,7 +4367,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Marketplace Approvals",
       "targets": [
@@ -4273,7 +4389,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Marketplace Deprecations",
       "targets": [
@@ -4294,7 +4411,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Marketplace Lifecycle (rate)",
       "targets": [
@@ -4342,7 +4460,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Memory API Responses by status_code",
       "targets": [
@@ -4363,7 +4482,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Memory Ingestion Pending",
       "targets": [
@@ -4384,7 +4504,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Ingestion Chunking by Strategy",
       "targets": [
@@ -4405,7 +4526,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Ingestion Embedding by Model",
       "targets": [
@@ -4426,7 +4548,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Ingestion MinIO Uploads",
       "targets": [
@@ -4447,7 +4570,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Topic Assignments by Model",
       "targets": [
@@ -4468,7 +4592,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Versions Marked (Deprecations)",
       "targets": [
@@ -4489,7 +4614,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Zip Files Extracted (p50/p95)",
       "targets": [
@@ -4515,7 +4641,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Retrieval Completed (rate)",
       "targets": [
@@ -4536,7 +4663,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Retrieval Pipeline Steps",
       "targets": [
@@ -4557,7 +4685,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "ARC Completions",
       "targets": [
@@ -4578,7 +4707,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Method One Starts vs Completions",
       "targets": [
@@ -4604,7 +4734,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Method One SA Selection (p50/p95)",
       "targets": [
@@ -4630,7 +4761,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Project Duplicates Detected",
       "targets": [
@@ -4651,7 +4783,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Milvus Collections Created",
       "targets": [
@@ -4684,7 +4817,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "CT Admin Actions",
       "targets": [
@@ -4705,7 +4839,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "CT Evidence Exports",
       "targets": [
@@ -4726,7 +4861,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "CT Anomalies Detected",
       "targets": [
@@ -4747,7 +4883,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Anomaly Detection p95 (s)",
       "targets": [
@@ -4768,7 +4905,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "CT Admin Actions by Status",
       "targets": [
@@ -4789,7 +4927,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "CT Anomalies by Severity",
       "targets": [
@@ -4822,7 +4961,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Active Connections",
       "targets": [
@@ -4843,7 +4983,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Total Requests",
       "targets": [
@@ -4864,7 +5005,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Total Errors",
       "targets": [
@@ -4885,7 +5027,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Events Processed",
       "targets": [
@@ -4906,7 +5049,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Request Latency (s) — p50/p95/p99",
       "targets": [
@@ -4937,7 +5081,8 @@
     {
       "type": "timeseries",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Legacy tokens_total by Model",
       "targets": [
@@ -4958,7 +5103,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Tools Registered (Total)",
       "targets": [
@@ -4979,7 +5125,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Artifact Version Count (gauge)",
       "targets": [
@@ -5000,7 +5147,8 @@
     {
       "type": "stat",
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "title": "Events Processed by Status",
       "targets": [

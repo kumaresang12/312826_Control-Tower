@@ -13,12 +13,20 @@
       "id": 1,
       "title": "Pods Count (current)",
       "type": "stat",
-      "gridPos": {"x": 0, "y": 0, "w": 8, "h": 5},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "sum by (kn_service_name) (kn_revision_pods_count{job=\"knative\"})",
-          "legendFormat": "{{kn_service_name}}",
+          "expr": "sum by (service_name) (autoscaler_actual_pods{job=\"knative\"})",
+          "legendFormat": "{{service_name}}",
           "refId": "A",
           "instant": true
         }
@@ -26,12 +34,26 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {"mode": "thresholds"},
-          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": 0}]}
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          }
         }
       },
       "options": {
-        "reduceOptions": {"calcs": ["lastNotNull"]},
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
         "colorMode": "value"
       }
     },
@@ -39,25 +61,38 @@
       "id": 2,
       "title": "Desired vs Actual Pods",
       "type": "timeseries",
-      "gridPos": {"x": 8, "y": 0, "w": 16, "h": 8},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "sum by (kn_revision_name) (kn_revision_pods_desired{job=\"knative\"})",
-          "legendFormat": "Desired — {{kn_revision_name}}",
+          "expr": "sum by (revision_name) (autoscaler_desired_pods{job=\"knative\"})",
+          "legendFormat": "Desired — {{revision_name}}",
           "refId": "A"
         },
         {
-          "expr": "sum by (kn_revision_name) (kn_revision_pods_count{job=\"knative\"})",
-          "legendFormat": "Actual — {{kn_revision_name}}",
+          "expr": "sum by (revision_name) (autoscaler_actual_pods{job=\"knative\"})",
+          "legendFormat": "Actual — {{revision_name}}",
           "refId": "B"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 2, "fillOpacity": 5}
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 5
+          }
         }
       }
     },
@@ -65,20 +100,32 @@
       "id": 3,
       "title": "Not Ready Pods",
       "type": "timeseries",
-      "gridPos": {"x": 0, "y": 5, "w": 8, "h": 7},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "sum by (kn_revision_name) (kn_revision_pods_not_ready_count{job=\"knative\"})",
-          "legendFormat": "{{kn_revision_name}}",
+          "expr": "sum by (revision_name) (autoscaler_not_ready_pods{job=\"knative\"})",
+          "legendFormat": "{{revision_name}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 2}
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2
+          }
         }
       }
     },
@@ -86,20 +133,32 @@
       "id": 4,
       "title": "Pending Pods",
       "type": "timeseries",
-      "gridPos": {"x": 8, "y": 8, "w": 8, "h": 7},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 8,
+        "y": 8,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "sum by (kn_revision_name) (kn_revision_pods_pending_count{job=\"knative\"})",
-          "legendFormat": "{{kn_revision_name}}",
+          "expr": "sum by (revision_name) (autoscaler_pending_pods{job=\"knative\"})",
+          "legendFormat": "{{revision_name}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 2}
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2
+          }
         }
       }
     },
@@ -107,20 +166,32 @@
       "id": 5,
       "title": "Terminating Pods",
       "type": "timeseries",
-      "gridPos": {"x": 16, "y": 8, "w": 8, "h": 7},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 16,
+        "y": 8,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "sum by (kn_revision_name) (kn_revision_pods_terminating_count{job=\"knative\"})",
-          "legendFormat": "{{kn_revision_name}}",
+          "expr": "sum by (revision_name) (autoscaler_terminating_pods{job=\"knative\"})",
+          "legendFormat": "{{revision_name}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 2}
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2
+          }
         }
       }
     },
@@ -128,20 +199,32 @@
       "id": 6,
       "title": "Stable Concurrency per Revision",
       "type": "timeseries",
-      "gridPos": {"x": 0, "y": 15, "w": 12, "h": 8},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "kn_revision_concurrency_stable{job=\"knative\"}",
-          "legendFormat": "{{kn_revision_name}}",
+          "expr": "autoscaler_stable_request_concurrency{job=\"knative\"}",
+          "legendFormat": "{{revision_name}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 2}
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2
+          }
         }
       }
     },
@@ -149,20 +232,32 @@
       "id": 7,
       "title": "Panic Concurrency per Revision",
       "type": "timeseries",
-      "gridPos": {"x": 12, "y": 15, "w": 12, "h": 8},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "kn_revision_concurrency_panic{job=\"knative\"}",
-          "legendFormat": "{{kn_revision_name}}",
+          "expr": "autoscaler_panic_request_concurrency{job=\"knative\"}",
+          "legendFormat": "{{revision_name}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 2}
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2
+          }
         }
       }
     },
@@ -170,20 +265,32 @@
       "id": 8,
       "title": "Target Concurrency",
       "type": "timeseries",
-      "gridPos": {"x": 0, "y": 23, "w": 12, "h": 7},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "kn_revision_concurrency_target{job=\"knative\"}",
-          "legendFormat": "{{kn_revision_name}}",
+          "expr": "autoscaler_target_concurrency_per_pod{job=\"knative\"}",
+          "legendFormat": "{{revision_name}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 2}
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2
+          }
         }
       }
     },
@@ -191,12 +298,20 @@
       "id": 9,
       "title": "Panic Mode Active",
       "type": "stat",
-      "gridPos": {"x": 12, "y": 23, "w": 12, "h": 7},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 12,
+        "y": 23,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "kn_revision_panic_mode{job=\"knative\"}",
-          "legendFormat": "{{kn_revision_name}}",
+          "expr": "autoscaler_panic_mode{job=\"knative\"}",
+          "legendFormat": "{{revision_name}}",
           "refId": "A",
           "instant": true
         }
@@ -207,23 +322,41 @@
             {
               "type": "value",
               "options": {
-                "0": {"text": "Normal", "color": "green"},
-                "1": {"text": "PANIC", "color": "red"}
+                "0": {
+                  "text": "Normal",
+                  "color": "green"
+                },
+                "1": {
+                  "text": "PANIC",
+                  "color": "red"
+                }
               }
             }
           ],
-          "color": {"mode": "thresholds"},
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              {"color": "green", "value": 0},
-              {"color": "red", "value": 1}
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
             ]
           }
         }
       },
       "options": {
-        "reduceOptions": {"calcs": ["lastNotNull"]},
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
         "colorMode": "background"
       }
     },
@@ -231,33 +364,53 @@
       "id": 10,
       "title": "Capacity Excess",
       "type": "timeseries",
-      "gridPos": {"x": 0, "y": 30, "w": 12, "h": 7},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "kn_revision_capacity_excess{job=\"knative\"}",
-          "legendFormat": "{{kn_revision_name}}",
+          "expr": "autoscaler_excess_burst_capacity{job=\"knative\"}",
+          "legendFormat": "{{revision_name}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 2}
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2
+          }
         }
       }
     },
     {
       "id": 11,
-      "title": "Activator → Pod Reachability",
+      "title": "Activator Request Concurrency",
       "type": "timeseries",
-      "gridPos": {"x": 12, "y": 30, "w": 12, "h": 7},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 12,
+        "y": 30,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "kn_activator_stats_conn_reachable{job=\"knative\"}",
-          "legendFormat": "{{kn_revision_name}}",
+          "expr": "sum by (revision_name) (activator_request_concurrency{job=\"knative\"})",
+          "legendFormat": "{{revision_name}}",
           "refId": "A"
         }
       ],
@@ -265,37 +418,47 @@
         "defaults": {
           "unit": "short",
           "min": 0,
-          "max": 1,
-          "color": {"mode": "thresholds"},
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {"color": "red", "value": 0},
-              {"color": "green", "value": 1}
-            ]
+          "color": {
+            "mode": "palette-classic"
           },
-          "custom": {"lineWidth": 2, "fillOpacity": 20}
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 20
+          }
         }
       }
     },
     {
       "id": 12,
-      "title": "Activator Connection Errors (rate/min)",
+      "title": "Activator 5xx Errors (req/s)",
       "type": "timeseries",
-      "gridPos": {"x": 0, "y": 37, "w": 24, "h": 7},
-      "datasource": {"type": "prometheus"},
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
-          "expr": "sum by (kn_revision_name) (rate(kn_activator_stats_conn_errors_total{job=\"knative\"}[1m]))",
-          "legendFormat": "{{kn_revision_name}}",
+          "expr": "sum by (revision_name) (rate(activator_request_count{job=\"knative\", response_code_class=\"5xx\"}[5m]))",
+          "legendFormat": "{{revision_name}}",
           "refId": "A"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "color": {"mode": "palette-classic"},
-          "custom": {"lineWidth": 2, "fillOpacity": 10}
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
         }
       }
     }

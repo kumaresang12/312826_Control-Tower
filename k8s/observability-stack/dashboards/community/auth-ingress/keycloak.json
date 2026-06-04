@@ -1,5 +1,4 @@
 {
-  "__inputs": [],
   "__requires": [
     {
       "type": "panel",
@@ -75,7 +74,10 @@
     {
       "CustomPanel": {
         "cacheTimeout": null,
-        "datasource": "$Datasource",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
         "description": "Memory currently being used by Keycloak.",
         "fieldConfig": {
           "defaults": {
@@ -145,7 +147,10 @@
         "title": "Current Memory HEAP",
         "type": "gauge"
       },
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -209,7 +214,10 @@
     {
       "CustomPanel": {
         "cacheTimeout": null,
-        "datasource": "$Datasource",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
         "description": "Memory currently being used by Keycloak.",
         "fieldConfig": {
           "defaults": {
@@ -278,7 +286,10 @@
         "title": "Current Memory nonHEAP",
         "type": "gauge"
       },
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -344,7 +355,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -468,7 +482,10 @@
           "label": "Others",
           "threshold": 0
         },
-        "datasource": "$Datasource",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
         "fieldConfig": {
           "defaults": {
             "custom": {}
@@ -519,7 +536,10 @@
         "label": "Others",
         "threshold": 0
       },
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -571,7 +591,10 @@
         "label": "Others",
         "threshold": 0
       },
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "fieldConfig": {
         "defaults": {
           "custom": {}
@@ -622,7 +645,10 @@
           "label": "Others",
           "threshold": 0
         },
-        "datasource": "$Datasource",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
         "fieldConfig": {
           "defaults": {
             "custom": {}
@@ -673,7 +699,10 @@
         "label": "Others",
         "threshold": 0
       },
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -726,7 +755,10 @@
           "label": "Others",
           "threshold": 0
         },
-        "datasource": "$Datasource",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
         "fieldConfig": {
           "defaults": {
             "custom": {}
@@ -779,7 +811,10 @@
         "label": "Others",
         "threshold": 0
       },
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -828,7 +863,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "fieldConfig": {
         "defaults": {
           "custom": {}
@@ -925,7 +963,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -1031,7 +1072,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -1140,7 +1184,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -1244,7 +1291,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -1354,7 +1404,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -1459,7 +1512,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -1562,7 +1618,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -1672,7 +1731,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "editable": false,
       "error": false,
       "fieldConfig": {
@@ -1784,7 +1846,10 @@
         "mode": "opacity"
       },
       "dataFormat": "tsbuckets",
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "description": "",
       "fieldConfig": {
         "defaults": {
@@ -1845,7 +1910,10 @@
       "yBucketSize": null
     },
     {
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "description": "",
       "fieldConfig": {
         "defaults": {
@@ -1925,7 +1993,10 @@
         "mode": "opacity"
       },
       "dataFormat": "tsbuckets",
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "description": "",
       "fieldConfig": {
         "defaults": {
@@ -1986,7 +2057,10 @@
       "yBucketSize": null
     },
     {
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "description": "",
       "fieldConfig": {
         "defaults": {
@@ -2066,7 +2140,10 @@
         "mode": "opacity"
       },
       "dataFormat": "tsbuckets",
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "description": "",
       "fieldConfig": {
         "defaults": {
@@ -2127,7 +2204,10 @@
       "yBucketSize": null
     },
     {
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "description": "",
       "fieldConfig": {
         "defaults": {
@@ -2207,7 +2287,10 @@
         "mode": "opacity"
       },
       "dataFormat": "tsbuckets",
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "description": "",
       "fieldConfig": {
         "defaults": {
@@ -2268,7 +2351,10 @@
       "yBucketSize": null
     },
     {
-      "datasource": "$Datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "description": "",
       "fieldConfig": {
         "defaults": {
@@ -2342,29 +2428,13 @@
   "templating": {
     "list": [
       {
-        "current": {
-          "selected": false,
-          "text": "Prometheus",
-          "value": "Prometheus"
-        },
-        "hide": 0,
-        "includeAll": false,
-        "label": null,
-        "multi": false,
-        "name": "Datasource",
-        "options": [],
-        "query": "prometheus",
-        "queryValue": "",
-        "refresh": 1,
-        "regex": "",
-        "skipUrlSync": false,
-        "type": "datasource"
-      },
-      {
         "allFormat": "",
         "allValue": "",
         "current": {},
-        "datasource": "$Datasource",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
         "definition": "label_values(keycloak_logins,kubernetes_pod_name)",
         "hide": 0,
         "includeAll": false,
@@ -2388,7 +2458,10 @@
         "allFormat": "",
         "allValue": "",
         "current": {},
-        "datasource": "$Datasource",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
         "definition": "",
         "hide": 0,
         "includeAll": false,
@@ -2412,7 +2485,10 @@
         "allFormat": "",
         "allValue": "",
         "current": {},
-        "datasource": "$Datasource",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
         "definition": "",
         "hide": 0,
         "includeAll": false,

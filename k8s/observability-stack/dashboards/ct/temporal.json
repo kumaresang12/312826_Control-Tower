@@ -20,7 +20,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -58,7 +59,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -95,7 +97,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -132,7 +135,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -156,7 +160,7 @@
     },
     {
       "id": 5,
-      "title": "Worker Task Slots Available (SDK \u2192 OTel)",
+      "title": "Worker Task Slots Available (SDK → OTel)",
       "description": "From Temporal Python SDK workers sending metrics via OTel collector",
       "type": "timeseries",
       "gridPos": {
@@ -166,7 +170,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {
@@ -189,7 +194,7 @@
     },
     {
       "id": 6,
-      "title": "Workflow Completions (SDK \u2192 OTel)",
+      "title": "Workflow Completions (SDK → OTel)",
       "type": "timeseries",
       "gridPos": {
         "x": 12,
@@ -198,7 +203,8 @@
         "h": 8
       },
       "datasource": {
-        "type": "prometheus"
+        "type": "prometheus",
+        "uid": "prometheus"
       },
       "targets": [
         {

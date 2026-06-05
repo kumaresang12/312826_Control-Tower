@@ -2,24 +2,12 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
-  - namespaces/control-tower.yaml
-  - namespaces/observability.yaml
-  - app-runtime
-  - app-workers
-  - observability-core
-  - observability-stack
-  - platform-exporters
-# kafka-ui.yaml is applied separately (lives in the kafka namespace):
-#   kubectl apply -f k8s/kafka-ui.yaml
+  - base
 
-commonLabels:
-  app.kubernetes.io/part-of: control-tower
-  app.kubernetes.io/managed-by: kustomize
-
-# All control-tower workloads share the same image; the CI workflow
-# substitutes the `:latest` tag with the built commit SHA.
+# All control-tower workloads share the same image; the deploy workflow
+# overrides this via `kustomize edit set image`.
 images:
   - name: reinvention-ai/control-tower-api
+    newName: reinvention-ai/control-tower-api
     newTag: latest
-#   kubectl apply -f k8s/kafka-ui.yaml
 

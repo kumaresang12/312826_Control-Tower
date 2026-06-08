@@ -2,16 +2,24 @@
 Alert Router - Routes anomalies to alert channels
 """
 
+import logging
 from typing import Dict, Any
+
 from reinvention_ai_control_tower.config import settings
+from reinvention_ai_control_tower.db_operations.database import (
+    AsyncSessionLocal,
+    set_rls_context,
+)
+from reinvention_ai_control_tower.services.incident_service import IncidentService
+
+logger = logging.getLogger(__name__)
 
 
 class AlertRouter:
     """Routes anomalies to alert channels"""
     
     def __init__(self):
-        # TODO: Initialize alert channel clients
-        pass
+        self.incident_service = IncidentService()
     
     async def route_alert(
         self,
@@ -27,8 +35,15 @@ class AlertRouter:
         4. Route to Email (all)
         5. Route to Webhook (if configured)
         """
-        # TODO: Implement alert routing
-        pass
+        severity = str(anomaly.get("severity", "")).lower()
+        if severity == "critical":
+            await self.route_to_pagerduty(anomaly)
+            return
+
+        logger.info(
+            "Skipping PagerDuty incident creation for non-critical anomaly %s",
+            anomaly.get("rule_id"),
+        )
     
     async def route_to_pagerduty(
         self,
@@ -39,8 +54,16 @@ class AlertRouter:
         
         TODO: Implement PagerDuty integration
         """
-        # TODO: Implement PagerDuty routing
-        pass
+        async with AsyncSessionLocal() as session:
+            tenant_id = anomaly.get("tenant_id")
+            if tenant_id:
+                await set_rls_context(session, tenant_id, anomaly.get("region"))
+
+            await self.incident_service.create_incident_from_anomaly(
+                session,
+                anomaly,
+            )
+            await session.commit()
     
     async def route_to_slack(
         self,
@@ -51,8 +74,7 @@ class AlertRouter:
         
         TODO: Implement Slack integration
         """
-        # TODO: Implement Slack routing
-        pass
+        logger.info("Slack routing not yet implemented for %s", anomaly.get("rule_id"))
     
     async def route_to_email(
         self,
@@ -63,6 +85,5 @@ class AlertRouter:
         
         TODO: Implement Email integration
         """
-        # TODO: Implement Email routing
-        pass
+        logger.info("Email routing not yet implemented for %s", anomaly.get("rule_id"))
 

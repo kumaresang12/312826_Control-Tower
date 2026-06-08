@@ -22,6 +22,7 @@ from sqlalchemy import (
     Index,
     CheckConstraint,
     ForeignKey,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID, JSONB, TIMESTAMP
 from sqlalchemy.orm import declarative_base
@@ -788,6 +789,183 @@ class LlmUsageDetail(Base):
     )
 
 
+class Incident(Base):
+    """Local incident shell persisted before and after PagerDuty synchronization."""
+
+    __tablename__ = "incidents"
+
+    incident_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    incident_number = Column(String(64), nullable=False, unique=True, index=True)
+    tenant_id = Column(String(64), nullable=False, index=True)
+    region = Column(String(16), nullable=False, index=True)
+    anomaly_id = Column(PG_UUID(as_uuid=True), index=True)
+
+    pagerduty_incident_id = Column(String(64), index=True)
+    pagerduty_dedup_key = Column(String(255), index=True)
+
+    title = Column(String(256), nullable=False)
+    summary = Column(Text)
+    status = Column(String(32), nullable=False, default="pending_external", index=True)
+    priority = Column(String(16), nullable=False, default="P2", index=True)
+    severity = Column(String(32), nullable=False, default="critical", index=True)
+    source = Column(String(32), nullable=False, default="monitor", index=True)
+
+    service_name = Column(String(128), index=True)
+    team_name = Column(String(128), index=True)
+    environment = Column(String(64), index=True)
+    monitor_name = Column(String(256))
+    owner_user_id = Column(Text, index=True)
+    owner_name = Column(String(256))
+    incident_commander_user_id = Column(Text, index=True)
+    incident_commander_name = Column(String(256))
+
+    opened_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), index=True)
+    acknowledged_at = Column(TIMESTAMP(timezone=True))
+    resolved_at = Column(TIMESTAMP(timezone=True))
+    last_synced_at = Column(TIMESTAMP(timezone=True))
+    context = Column(JSONB)
+
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+    updated_at = Column(TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        Index("idx_incidents_tenant_opened", "tenant_id", "opened_at", postgresql_ops={"opened_at": "DESC"}),
+        Index("idx_incidents_tenant_status_opened", "tenant_id", "status", "opened_at", postgresql_ops={"opened_at": "DESC"}),
+    )
+
+
+class IncidentTrigger(Base):
+    """Trigger evidence showing which monitor and metric opened an incident."""
+
+    __tablename__ = "incident_triggers"
+
+    trigger_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    incident_id = Column(PG_UUID(as_uuid=True), ForeignKey("incidents.incident_id", ondelete="CASCADE"), nullable=False, index=True)
+    rule_id = Column(String(128), nullable=False, index=True)
+    rule_name = Column(String(256))
+    monitor_id = Column(String(128), index=True)
+    monitor_name = Column(String(256))
+    metric_name = Column(String(256))
+    threshold_value = Column(String(128))
+    observed_value = Column(String(128))
+    labels_json = Column(JSONB)
+    source_payload = Column(JSONB)
+    fired_at = Column(TIMESTAMP(timezone=True), nullable=False, index=True)
+    last_fired_at = Column(TIMESTAMP(timezone=True), nullable=False)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("idx_incident_triggers_incident_fired", "incident_id", "fired_at", postgresql_ops={"fired_at": "DESC"}),
+    )
+
+
+class IncidentActivityLog(Base):
+    """Timeline entries shown in the incident activity log."""
+
+    __tablename__ = "incident_activity_log"
+
+    activity_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    incident_id = Column(PG_UUID(as_uuid=True), ForeignKey("incidents.incident_id", ondelete="CASCADE"), nullable=False, index=True)
+    external_event_id = Column(String(128), index=True)
+    source = Column(String(32), nullable=False, index=True)
+    event_type = Column(String(64), nullable=False, index=True)
+    summary = Column(Text, nullable=False)
+    actor_name = Column(String(256))
+    actor_type = Column(String(64))
+    occurred_at = Column(TIMESTAMP(timezone=True), nullable=False, index=True)
+    details_json = Column(JSONB)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("idx_incident_activity_incident_occurred", "incident_id", "occurred_at", postgresql_ops={"occurred_at": "DESC"}),
+    )
+
+
+class IncidentStatusHistory(Base):
+    """
+    Append-only log of every incident status change, driven by metrics/alerts.
+
+    One row per transition (e.g. firing → open → acknowledged → resolved, or the
+    alert-state words inactive/pending/firing/degraded as they arrive). Powers the
+    incident "history" timeline in the UI via GET /v1/monitors/{id}/history.
+    Distinct from incident_activity_log (a broader event feed): this table is
+    specifically the status timeline with previous→new + the source that drove it.
+    """
+
+    __tablename__ = "incident_history"
+
+    history_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    incident_id = Column(PG_UUID(as_uuid=True), ForeignKey("incidents.incident_id", ondelete="CASCADE"), nullable=False, index=True)
+    previous_status = Column(String(32), index=True)            # NULL on the first/opening entry
+    status = Column(String(32), nullable=False, index=True)     # new status after the change
+    source = Column(String(32), nullable=False, default="metrics", index=True)  # prometheus / alertmanager / control_tower / pagerduty
+    note = Column(Text)
+    changed_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), index=True)
+    details_json = Column(JSONB)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("idx_incident_history_incident_changed", "incident_id", "changed_at", postgresql_ops={"changed_at": "DESC"}),
+    )
+
+
+class IncidentNotificationTarget(Base):
+    """Notification targets linked to an incident across channels/providers."""
+
+    __tablename__ = "incident_notification_targets"
+
+    target_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    incident_id = Column(PG_UUID(as_uuid=True), ForeignKey("incidents.incident_id", ondelete="CASCADE"), nullable=False, index=True)
+    channel_type = Column(String(64), nullable=False, index=True)
+    channel_target = Column(String(256), nullable=False)
+    provider_name = Column(String(128))
+    recipient_count = Column(Integer, nullable=False, default=0)
+    recipients_json = Column(JSONB)
+    config_json = Column(JSONB)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+    updated_at = Column(TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class IncidentNotificationEvent(Base):
+    """Delivery history for each notification channel used by an incident."""
+
+    __tablename__ = "incident_notification_events"
+
+    notification_event_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    incident_id = Column(PG_UUID(as_uuid=True), ForeignKey("incidents.incident_id", ondelete="CASCADE"), nullable=False, index=True)
+    target_id = Column(PG_UUID(as_uuid=True), ForeignKey("incident_notification_targets.target_id", ondelete="SET NULL"), index=True)
+    external_event_id = Column(String(128), index=True)
+    channel_type = Column(String(64), nullable=False, index=True)
+    channel_target = Column(String(256), nullable=False)
+    delivery_status = Column(String(32), nullable=False, index=True)
+    delivery_message = Column(Text)
+    occurred_at = Column(TIMESTAMP(timezone=True), nullable=False, index=True)
+    details_json = Column(JSONB)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("idx_incident_notification_events_incident_occurred", "incident_id", "occurred_at", postgresql_ops={"occurred_at": "DESC"}),
+    )
+
+
+class PagerDutyWebhookEvent(Base):
+    """Immutable audit log of PagerDuty webhooks received by Control Tower."""
+
+    __tablename__ = "pagerduty_webhook_events"
+
+    webhook_event_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    pagerduty_event_id = Column(String(128), index=True)
+    event_type = Column(String(64), nullable=False, index=True)
+    pagerduty_incident_id = Column(String(64), index=True)
+    pagerduty_dedup_key = Column(String(255), index=True)
+    received_at = Column(TIMESTAMP(timezone=True), nullable=False, index=True)
+    payload_json = Column(JSONB)
+    processed_at = Column(TIMESTAMP(timezone=True))
+    processing_status = Column(String(32), nullable=False, default="received", index=True)
+    error_message = Column(Text)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+
+
 # ────────────────────────────────────────────────────────────────────────────
 # Monitor dashboard tables (see docs/MONITORING_DASHBOARD_ARCHITECTURE.md §6.4)
 #
@@ -861,6 +1039,7 @@ class MonitorMetadata(Base):
     threshold_value      = Column(Float)                   # NULL → informational monitor
     threshold_comparator = Column(Text)                    # ">" / "<" / ">=" / "<=" / "=="
     evaluated_every_ms   = Column(Integer, nullable=False, server_default="60000")
+    show_on_dashboard    = Column(Boolean, nullable=False, server_default=text("true"))
     # NOTE: no related_monitor_ids column. Correlated monitors are discovered
     # dynamically at read time (shared service tag, ranked by live Pearson
     # correlation) — never stored per-row. See assembler._build_correlated_monitors.

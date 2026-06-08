@@ -111,10 +111,22 @@ services:
       - "9090:9090"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./prometheus-alert-rules.yml:/etc/prometheus/prometheus-alert-rules.yml
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       - hub-consumer
+      - alertmanager
+
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: control-tower-alertmanager
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml
 
   grafana:
     image: grafana/grafana:latest
@@ -223,7 +235,10 @@ services:
       - "8005:8005"
     environment:
       - APP_ENV=dev
-      - AUTH_DEV_MODE=false
+      # LOCAL TESTING ONLY: bypass Keycloak JWT auth. Dev user = tenant "riai-sec",
+      # region "us-east-1", with viewer/operator/admin roles. Set back to false
+      # (or remove) for any non-local environment.
+      - AUTH_DEV_MODE=true
       - LITELLM_API_BASE=http://litellm:4000
       - LITELLM_API_KEY=
       - SECURITY_SPINE_URL=http://host.docker.internal:8003
@@ -235,6 +250,12 @@ services:
       - AWS_ACCESS_KEY_ID=minioadmin
       - AWS_SECRET_ACCESS_KEY=minioadmin
       - REDIS_URL=redis://redis:6379/0
+      - PAGERDUTY_ROUTING_KEY=${PAGERDUTY_ROUTING_KEY:-}
+      - PAGERDUTY_EVENTS_API_URL=${PAGERDUTY_EVENTS_API_URL:-https://events.pagerduty.com/v2/enqueue}
+      - PAGERDUTY_REST_API_TOKEN=${PAGERDUTY_REST_API_TOKEN:-}
+      - PAGERDUTY_REST_API_URL=${PAGERDUTY_REST_API_URL:-https://api.pagerduty.com}
+      - CONTROL_TOWER_BASE_URL=${CONTROL_TOWER_BASE_URL:-http://localhost:8005}
+      - ALERTMANAGER_WEBHOOK_BEARER_TOKEN=${ALERTMANAGER_WEBHOOK_BEARER_TOKEN:-}
       - DISABLE_CONSUMER=true
       - MEMORY_API_URL=http://control-tower-memory-consumer:8005
       - MARKETPLACE_API_URL=http://control-tower-marketplace-consumer:8005

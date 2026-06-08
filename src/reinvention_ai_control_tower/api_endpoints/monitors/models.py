@@ -226,6 +226,7 @@ class MonitorUpsertRequest(BaseModel):
     threshold_value: float | None = None
     threshold_comparator: Comparator | None = None
     evaluated_every_ms: int = Field(60_000, ge=1_000)
+    show_on_dashboard: bool = True
     # NOTE: no related_monitor_ids field — correlated monitors are discovered
     # dynamically at read time (shared service tag, ranked by live Pearson
     # correlation), never set by hand. See assembler._build_correlated_monitors.

@@ -15,6 +15,7 @@ from reinvention_ai_control_tower.api_endpoints import (
     admin,
     events,
     evidence,
+    incidents,
     monitors,
     telemetry,
 )
@@ -139,6 +140,7 @@ app.include_router(
 )
 app.include_router(events.router, prefix="/v1/events", tags=["Events"])
 app.include_router(monitors.router, prefix="/v1/monitors", tags=["Monitors"])
+app.include_router(incidents.router, prefix="/v1", tags=["Incidents"])
 
 # Mount Prometheus metrics. Disable prometheus_client's built-in gzip so
 # GZipMiddleware below is the sole compressor — otherwise responses past

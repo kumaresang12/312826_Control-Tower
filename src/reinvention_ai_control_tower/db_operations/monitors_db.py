@@ -101,6 +101,7 @@ class MonitorMetadataDB:
         threshold_value: float | None = None,
         threshold_comparator: str | None = None,
         evaluated_every_ms: int = 60_000,
+        show_on_dashboard: bool = True,
     ) -> None:
         """Insert or update on conflict (rule_id). `updated_at` auto-refreshes."""
         values = {
@@ -123,6 +124,7 @@ class MonitorMetadataDB:
             "threshold_value": threshold_value,
             "threshold_comparator": threshold_comparator,
             "evaluated_every_ms": evaluated_every_ms,
+            "show_on_dashboard": show_on_dashboard,
         }
         stmt = pg_insert(MonitorMetadata).values(**values).on_conflict_do_update(
             index_elements=["rule_id"],

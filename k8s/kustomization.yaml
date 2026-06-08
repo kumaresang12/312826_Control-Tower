@@ -13,6 +13,7 @@ resources:
   - consumers.yaml
   - scheduler.yaml
   - prometheus.yaml
+  - alertmanager.yaml
   - exporters.yaml
   - k8s-metrics.yaml
   - loki.yaml

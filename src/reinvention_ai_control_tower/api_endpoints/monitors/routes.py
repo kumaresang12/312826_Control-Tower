@@ -30,8 +30,9 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from reinvention_ai_control_tower.api_endpoints.monitors import (
     assembler,
@@ -45,8 +46,18 @@ from reinvention_ai_control_tower.api_endpoints.monitors.models import (
     MonitorUpsertRequest,
     MonitorWriteResult,
 )
+from reinvention_ai_control_tower.data_models.incident import (
+    IncidentNotificationsResponse,
+    IncidentStatusHistoryResponse,
+)
 from reinvention_ai_control_tower.db_operations.database import AsyncSessionLocal
 from reinvention_ai_control_tower.db_operations.monitors_db import monitor_metadata_db
+from reinvention_ai_control_tower.security.rbac.rbac_service import require_permission
+from reinvention_ai_control_tower.services.auth_service import (
+    get_current_user,
+    get_tenant_db,
+)
+from reinvention_ai_control_tower.services.incident_service import IncidentService
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -74,6 +85,7 @@ def _upsert_kwargs(body: MonitorUpsertRequest) -> dict:
         "threshold_value": body.threshold_value,
         "threshold_comparator": body.threshold_comparator,
         "evaluated_every_ms": body.evaluated_every_ms,
+        "show_on_dashboard": body.show_on_dashboard,
         # related_monitor_ids intentionally omitted — defaults to [] in the DB.
         # Correlation is computed dynamically at read time, not stored per-row.
     }
@@ -235,3 +247,41 @@ async def get_monitor_insights(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.get(
+    "/{incident_id}/history",
+    response_model=list[IncidentStatusHistoryResponse],
+    summary="Status-change timeline for an incident (newest first)",
+)
+async def get_incident_history(
+    incident_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Get the status-change timeline for an incident (newest first)."""
+    require_permission(current_user, "control_tower:viewer")
+    service_layer = IncidentService()
+    incident = await service_layer.get_incident(db, current_user.get("tenant_id"), incident_id)
+    if not incident:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Incident {incident_id} not found")
+    return await service_layer.list_status_history(db, current_user.get("tenant_id"), incident_id)
+
+
+@router.get(
+    "/{incident_id}/notifications",
+    response_model=IncidentNotificationsResponse,
+    summary="Notification channels and delivery history for an incident",
+)
+async def get_incident_notifications(
+    incident_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Get channels and delivery history for an incident."""
+    require_permission(current_user, "control_tower:viewer")
+    service_layer = IncidentService()
+    incident = await service_layer.get_incident(db, current_user.get("tenant_id"), incident_id)
+    if not incident:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Incident {incident_id} not found")
+    return await service_layer.list_notifications(db, current_user.get("tenant_id"), incident_id)

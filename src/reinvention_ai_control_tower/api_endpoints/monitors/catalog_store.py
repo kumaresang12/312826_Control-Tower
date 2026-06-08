@@ -70,6 +70,7 @@ def _row_to_monitor(r: MonitorMetadata) -> Monitor:
         owner_short=r.owner_short or "",
         threshold=threshold,
         evaluated_every_ms=r.evaluated_every_ms or 60_000,
+        show_on_dashboard=bool(r.show_on_dashboard),
         # related_monitor_ids intentionally not set — correlated monitors are
         # discovered dynamically at read time, not stored. Defaults to [].
     )
@@ -121,4 +122,7 @@ async def get_catalog(*, force: bool = False) -> dict[str, Monitor]:
 
 async def get_monitor(monitor_id: str) -> Monitor | None:
     """Convenience single-monitor lookup off the cached catalog."""
-    return (await get_catalog()).get(monitor_id)
+    monitor = (await get_catalog()).get(monitor_id)
+    if monitor is None or monitor.show_on_dashboard:
+        return monitor
+    return None

@@ -59,3 +59,7 @@ data:
   ENABLE_SQL_FAST_PATH: "false"
   ENABLE_REDIS_LLM_CACHE: "true"
   LLM_SQL_CACHE_TTL_SECONDS: "300"
+
+  # ─── Incident / PagerDuty integration ─────────────────────────────
+  PAGERDUTY_REST_API_URL: "https://api.pagerduty.com"
+  CONTROL_TOWER_BASE_URL: "${ENVIRONMENT_URL}/riai/control-tower"

@@ -25,23 +25,24 @@ class Threshold:
 
 @dataclass(frozen=True)
 class Monitor:
-    id: str
-    title: str
-    description: str
-    expr: str                       # PromQL — single instant/range value
-    unit: str                       # "rps", "ms", "%", "short", "bytes"
-    priority: str                   # P1..P4
-    category: str                   # Latency / Errors / Infra / Database / Process / ...
-    service: str
-    env: str
-    region: str
-    cluster: str
-    team: str
-    owner_name: str
-    owner_short: str
-    threshold: Threshold | None = None
-    evaluated_every_ms: int = 60_000
-    related_monitor_ids: list[str] = field(default_factory=list)
+     id: str
+     title: str
+     description: str
+     expr: str                       # PromQL — single instant/range value
+     unit: str                       # "rps", "ms", "%", "short", "bytes"
+     priority: str                   # P1..P4
+     category: str                   # Latency / Errors / Infra / Database / Process / ...
+     service: str
+     env: str
+     region: str
+     cluster: str
+     team: str
+     owner_name: str
+     owner_short: str
+     threshold: Threshold | None = None
+     evaluated_every_ms: int = 60_000
+     show_on_dashboard: bool = True
+     related_monitor_ids: list[str] = field(default_factory=list)
 
 
 # ─── Catalog ───────────────────────────────────────────────────────────────

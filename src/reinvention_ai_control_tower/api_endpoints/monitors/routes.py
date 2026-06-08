@@ -11,6 +11,12 @@ Endpoints:
   GET    /v1/monitors/{id}/insights  → correlations + deploys + AI summary,
                                        streamed as SSE by default;
                                        ?format=json returns one bundled body
+  GET    /v1/monitors/{id}/history       → incident status-change timeline
+  GET    /v1/monitors/{id}/notifications → incident notification channels + deliveries
+
+The /history and /notifications endpoints belong to the monitor screen but read
+incident data (the `{id}` is an incident id); they delegate to IncidentService
+and are tenant-scoped + RBAC-gated, unlike the monitor catalog endpoints above.
 
 Monitors are stored in the Postgres `monitor_metadata` table (Option A) and
 read through `catalog_store`. The write endpoints validate the PromQL `expr`
@@ -65,6 +71,12 @@ from reinvention_ai_control_tower.db_operations.monitors_db import (
     maintenance_windows_db,
     monitor_metadata_db,
 )
+from reinvention_ai_control_tower.security.rbac.rbac_service import require_permission
+from reinvention_ai_control_tower.services.auth_service import (
+    get_current_user,
+    get_tenant_db,
+)
+from reinvention_ai_control_tower.services.incident_service import IncidentService
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

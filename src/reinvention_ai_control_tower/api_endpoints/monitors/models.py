@@ -1,6 +1,7 @@
 """Pydantic response models — the JSON contract the frontend consumes."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -135,6 +136,8 @@ class MonitorListItem(BaseModel):
     owner: Owner
     sparkline: Sparkline | None = None
     eval_history_24h: EvalHistory24h | None = None
+    show_on_dashboard: bool = True
+    muted_until: str | None = None      # ISO-8601 while muted; null when active
 
 
 class MonitorListSummary(BaseModel):
@@ -159,6 +162,9 @@ class MonitorDetailResponse(BaseModel):
     status: Status
     owner: Owner
     firing: FiringInfo
+    muted_until: str | None = None      # ISO-8601 while muted; null when active
+    muted_by: str | None = None
+    mute_reason: str | None = None      # manual reason or "maintenance window"
     definition: Definition
     current: Value
     main_chart: MainChart
@@ -236,3 +242,87 @@ class MonitorWriteResult(BaseModel):
     """Returned by the create/update/delete endpoints."""
     id: str
     action: Literal["created", "updated", "deleted"]
+
+
+class MuteRequest(BaseModel):
+    """Body for POST /v1/monitors/{id}/mute."""
+    duration_minutes: int = Field(..., ge=1, le=60 * 24 * 30, description="Mute window from now")
+    reason: str | None = None
+    actor: str | None = None        # who muted it (user id / handle)
+
+
+class MuteResponse(BaseModel):
+    id: str
+    muted: bool
+    muted_until: str | None = None  # ISO-8601 when muted; null after unmute
+    muted_by: str | None = None
+    reason: str | None = None
+
+
+# ─── Maintenance windows (scheduled auto-mute) ───────────────────────────
+
+class MaintenanceWindowRequest(BaseModel):
+    """Body for POST /v1/monitors/{id}/maintenance."""
+    starts_at: datetime
+    ends_at: datetime
+    reason: str | None = None
+    actor: str | None = None        # who scheduled it
+
+
+class MaintenanceWindowView(BaseModel):
+    id: int
+    rule_id: str
+    starts_at: str
+    ends_at: str
+    reason: str | None = None
+    created_by: str | None = None
+    active: bool                    # is now inside the window?
+
+
+class MaintenanceWindowList(BaseModel):
+    windows: list[MaintenanceWindowView]
+
+
+# ─── Conditions tab (GET /v1/monitors/{id}/conditions) ───────────────────
+
+class ConditionView(BaseModel):
+    op: str | None = None          # ">", "<", "!=", ...
+    warning: float | None = None
+    critical: float | None = None
+    unit: str
+    recovery: float | None = None
+    no_data: str = "ignore"
+
+
+class FlappingView(BaseModel):
+    required_evals: int = 3
+    window_ms: int = 300_000
+
+
+class PermissionsView(BaseModel):
+    edit_team: str | None = None
+    edit_scope: str | None = None
+    mute_team: str | None = None
+    mute_scope: str | None = None
+    display: str                    # "Edit · Core team · Mute · on-call only"
+
+
+class DeepLinks(BaseModel):
+    investigate_metric: str         # Prometheus expression-browser deep-link
+    search_logs: str                # Loki query_range URL (filtered to service)
+
+
+class ConditionsResponse(BaseModel):
+    id: str
+    title: str
+    monitor_type: str
+    aggregation: str
+    evaluation_window_ms: int
+    condition: ConditionView
+    recovery_threshold: float | None = None
+    no_data_policy: str
+    flapping: FlappingView
+    permissions: PermissionsView
+    tags: list[str]
+    runbook_url: str | None = None
+    links: DeepLinks

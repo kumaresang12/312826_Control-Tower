@@ -70,7 +70,10 @@ def _row_to_monitor(r: MonitorMetadata) -> Monitor:
         owner_short=r.owner_short or "",
         threshold=threshold,
         evaluated_every_ms=r.evaluated_every_ms or 60_000,
-        show_on_dashboard=bool(r.show_on_dashboard),
+        show_on_dashboard=(r.show_on_dashboard if r.show_on_dashboard is not None else True),
+        muted_until=r.muted_until,
+        muted_by=r.muted_by,
+        mute_reason=r.mute_reason,
         # related_monitor_ids intentionally not set — correlated monitors are
         # discovered dynamically at read time, not stored. Defaults to [].
     )

@@ -1037,9 +1037,31 @@ class MonitorMetadata(Base):
     region               = Column(Text)
     cluster              = Column(Text)
     threshold_value      = Column(Float)                   # NULL → informational monitor
-    threshold_comparator = Column(Text)                    # ">" / "<" / ">=" / "<=" / "=="
+    threshold_comparator = Column(Text)                    # ">" / "<" / ">=" / "<=" / "==" / "!="
     evaluated_every_ms   = Column(Integer, nullable=False, server_default="60000")
-    show_on_dashboard    = Column(Boolean, nullable=False, server_default=text("true"))
+    show_on_dashboard    = Column(Boolean, nullable=False, server_default="true")  # default-view tile?
+
+    # ── Conditions tab (monitor type / aggregation / warn+crit / policy) ──
+    monitor_type            = Column(Text, server_default="metric")    # metric / forecast / slo / composite
+    aggregation             = Column(Text, server_default="rate")      # rate / p95 / p99 / avg / sum / max
+    evaluation_window_ms    = Column(Integer, server_default="300000")
+    threshold_warn          = Column(Float)
+    threshold_critical      = Column(Float)
+    recovery_threshold      = Column(Float)
+    no_data_policy          = Column(Text, server_default="ignore")    # ignore / alert / ok
+    flapping_required_evals = Column(Integer, server_default="3")
+    flapping_window_ms      = Column(Integer, server_default="300000")
+    # Permissions (who can edit / mute). Kept inline rather than a separate
+    # table — single-row read for the Conditions tab; defaults derive from team.
+    edit_team               = Column(Text)
+    edit_scope              = Column(Text)
+    mute_team               = Column(Text)
+    mute_scope              = Column(Text)
+    # Mute state — muted_until in the future ⇒ monitor renders as "muted"
+    # (suppresses firing/degraded in the dashboard). NULL ⇒ not muted.
+    muted_until             = Column(TIMESTAMP(timezone=True))
+    muted_by                = Column(Text)
+    mute_reason             = Column(Text)
     # NOTE: no related_monitor_ids column. Correlated monitors are discovered
     # dynamically at read time (shared service tag, ranked by live Pearson
     # correlation) — never stored per-row. See assembler._build_correlated_monitors.
@@ -1086,4 +1108,36 @@ class Deploy(Base):
             "service", "deployed_at",
             postgresql_ops={"deployed_at": "DESC"},
         ),
+    )
+
+
+class MaintenanceWindow(Base):
+    """
+    A scheduled maintenance window for one monitor. While `now` is between
+    starts_at and ends_at, the monitor renders as "muted" automatically —
+    backs the "Mute · Maintenance window" menu action. Distinct from the
+    ad-hoc `monitor_metadata.muted_until` (manual mute-for-N): a window is a
+    planned start/end you can set in advance and cancel.
+
+    Created via create_all() (new table → no ALTER needed).
+    """
+    __tablename__ = "maintenance_windows"
+
+    id          = Column(BigInteger, primary_key=True, autoincrement=True)
+    rule_id     = Column(
+        Text,
+        ForeignKey("monitor_metadata.rule_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    starts_at   = Column(TIMESTAMP(timezone=True), nullable=False)
+    ends_at     = Column(TIMESTAMP(timezone=True), nullable=False)
+    reason      = Column(Text)
+    created_by  = Column(Text)
+    created_at  = Column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=func.now(),
+    )
+
+    __table_args__ = (
+        # "which windows are active/upcoming for this monitor?" → rule_id, ends_at.
+        Index("idx_maintenance_rule_ends", "rule_id", "ends_at"),
     )

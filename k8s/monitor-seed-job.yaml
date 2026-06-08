@@ -1,0 +1,65 @@
+# MANUAL / AD-HOC seed Job.
+#
+# Automatic seeding on every deploy is handled by the `monitor-catalog-seed`
+# initContainer on the api Deployment (k8s/deployment.yml) — that re-runs on
+# each rollout and is the supported path. This standalone Job is NOT in
+# kustomization.yaml; use it only for an out-of-band re-seed without rolling
+# the api, e.g. after editing catalog.py and rebuilding the image:
+#
+#   kubectl delete job control-tower-monitor-seed -n control-tower --ignore-not-found
+#   kubectl apply  -f k8s/monitor-seed-job.yaml
+#
+# (Delete-then-apply because Jobs are immutable — a changed image tag can't be
+# applied over an existing Job.)
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: control-tower-monitor-seed
+  namespace: control-tower
+  labels:
+    app: control-tower-monitor-seed
+    component: control-tower
+spec:
+  backoffLimit: 6              # retry while the DB / api migrations come up
+  ttlSecondsAfterFinished: 600 # auto-clean the finished Job after 10 min
+  template:
+    metadata:
+      labels:
+        app: control-tower-monitor-seed
+        component: control-tower
+    spec:
+      restartPolicy: Never
+      initContainers:
+        # Wait until the api has run init_db() and the monitor_metadata table
+        # (with the new query-definition columns) exists. Polls the api's
+        # /health, which only returns 200 after the lifespan startup — i.e.
+        # after create_all() + the ALTER TABLE migrations have run.
+        - name: wait-for-api
+          image: reinvention-ai/control-tower-api:latest
+          imagePullPolicy: Always
+          command:
+            - sh
+            - -c
+            - |
+              echo "waiting for control-tower-api /health ..."
+              until curl -fs http://control-tower-api:8005/health >/dev/null; do
+                sleep 3
+              done
+              echo "api healthy — schema is ready"
+          resources:
+            requests: { memory: "64Mi", cpu: "50m" }
+            limits:   { memory: "128Mi", cpu: "100m" }
+      containers:
+        - name: monitor-seed
+          image: reinvention-ai/control-tower-api:latest
+          imagePullPolicy: Always
+          command:
+            - python
+            - -m
+            - reinvention_ai_control_tower.db_operations.seed_monitors
+          envFrom:
+            - configMapRef:
+                name: control-tower-config   # provides DATABASE_URL
+          resources:
+            requests: { memory: "128Mi", cpu: "100m" }
+            limits:   { memory: "256Mi", cpu: "200m" }

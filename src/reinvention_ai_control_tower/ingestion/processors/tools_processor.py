@@ -23,16 +23,22 @@ class ToolsProcessor(BaseProcessor):
         self.tools_client = ToolsClient()
 
     async def normalize(self, event: Dict[str, Any]) -> Dict[str, Any]:
-        payload = event.get("payload") or {}
+        payload = self._event_payload(event)
 
         fact_fields = self._extract_fact_fields(event, "tools")
 
-        tool_id = event.get("tool_id") or payload.get("tool_id")
-        artifact_id = event.get("artifact_id") or payload.get("artifact_id")
+        tool_id = self._first_present(
+            self._mapping_value(event, "tool_id"),
+            self._mapping_value(payload, "tool_id"),
+        )
+        artifact_id = self._first_present(
+            self._mapping_value(event, "artifact_id"),
+            self._mapping_value(payload, "artifact_id"),
+        )
 
-        size_bytes = (
-            payload.get("size_bytes")
-            or payload.get("artifact_size_bytes")
+        size_bytes = self._first_present(
+            self._mapping_value(payload, "size_bytes"),
+            self._mapping_value(payload, "artifact_size_bytes"),
         )
 
         # Build payload_summary for normalized_events backward-compat (preserves
@@ -67,13 +73,8 @@ class ToolsProcessor(BaseProcessor):
 
         # Token-cost enrichment for llm.usage.recorded events emitted via tools.
         if fact_fields.get("token_count") is None:
-            fact_fields["token_count"] = (
-                payload.get("total_tokens")
-                or (
-                    (payload.get("input_tokens") or 0) + (payload.get("output_tokens") or 0)
-                    if (payload.get("input_tokens") or payload.get("output_tokens"))
-                    else None
-                )
+            fact_fields["token_count"] = self._first_present(
+                self._mapping_value(payload, "total_tokens"),
             )
         # _enrich_with_token_cost expects a dict with token_count and writes
         # cost_usd into payload_summary. Operate on a temp dict that mirrors
@@ -94,8 +95,9 @@ class ToolsProcessor(BaseProcessor):
 
             # Identity / correlation
             "tool_id": tool_id,
-            "invocation_id": (
-                event.get("invocation_id") or payload.get("invocation_id")
+            "invocation_id": self._first_present(
+                self._mapping_value(event, "invocation_id"),
+                self._mapping_value(payload, "invocation_id"),
             ),
             "artifact_id": artifact_id,
 
@@ -107,16 +109,20 @@ class ToolsProcessor(BaseProcessor):
 
             # Metrics
             "size_bytes": size_bytes,
-            "byte_count": event.get("byte_count") or payload.get("byte_count"),
+            "byte_count": self._first_present(
+                self._mapping_value(event, "byte_count"),
+                self._mapping_value(payload, "byte_count"),
+            ),
 
             # Outcome detail
             "error_code": fact_fields.get("error_code"),
-            "error_message": (
-                event.get("error_message") or payload.get("error_message")
+            "error_message": self._first_present(
+                self._mapping_value(event, "error_message"),
+                self._mapping_value(payload, "error_message"),
             ),
 
             # Tail payload — registration metadata, deprecation reasons, kill switch state, tags…
-            "payload": payload or None,
+            "payload": self._stored_payload(event),
             # Backward-compat summary consumed by NormalizedEventsDB
             "payload_summary": payload_summary,
         }

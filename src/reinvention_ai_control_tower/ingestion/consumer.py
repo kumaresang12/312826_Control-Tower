@@ -27,8 +27,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 from confluent_kafka import Consumer, KafkaError
+from opentelemetry import context as otel_context
 from opentelemetry import trace
+from opentelemetry.context import Context
 from opentelemetry.propagate import extract
+from opentelemetry.trace import Status, StatusCode
 
 from reinvention_ai_control_tower.anomaly import get_engine
 from reinvention_ai_control_tower.config import settings
@@ -105,12 +108,16 @@ class PendingBatchItem:
     detail_fields → {module}_event_details table (+ NormalizedEvent merge)
     anomaly_data  → anomalies table
     kafka_msg     → Kafka offset commit handle
+    parent_ctx    → OTel context captured during _process_message_body so
+                    DB INSERTs done later in the committer loop become
+                    children of the originating producer's trace.
     """
 
     fact_fields: dict[str, Any]
     detail_fields: dict[str, Any]
     anomaly_data: list[dict[str, Any]]
     kafka_msg: Any  # confluent_kafka.Message
+    parent_ctx: Context | None = None
 
 
 class EventConsumer:
@@ -281,6 +288,14 @@ class EventConsumer:
             "consumer_group": settings.KAFKA_CONSUMER_GROUP,
         }
 
+    @staticmethod
+    def _extract_event_id(original_event: Any) -> str:
+        """Return a readable event identifier for logging and DLQ tracing."""
+        if isinstance(original_event, dict):
+            event_id = original_event.get("event_id")
+            return str(event_id) if event_id is not None else "unknown"
+        return "unknown"
+
     def _publish_to_dlq(
         self,
         module_name: str,
@@ -290,6 +305,30 @@ class EventConsumer:
         error_detail: str,
         kafka_msg: Any,
     ) -> None:
+        event_id = self._extract_event_id(original_event)
+        logger.warning(
+            "[REJECTED] event_id=%s module=%s stage=%s error_type=%s -> dlq",
+            event_id,
+            module_name,
+            stage,
+            error_type,
+        )
+
+        # Stamp the active kafka.consume span with rejection metadata so the
+        # gate that failed is visible directly in Jaeger (no log dive needed).
+        span = trace.get_current_span()
+        if span and span.is_recording():
+            span.set_attribute("ct.reject.stage", stage)
+            span.set_attribute("ct.reject.error_type", error_type)
+            span.set_attribute("ct.reject.detail", (error_detail or "")[:500])
+            span.set_attribute("ct.reject.module", module_name)
+            span.set_status(
+                Status(
+                    StatusCode.ERROR,
+                    description=f"{stage}:{error_type}",
+                )
+            )
+
         dlq = self._get_dlq(module_name)
         dlq.publish(
             original_event=original_event,
@@ -304,31 +343,6 @@ class EventConsumer:
         )
 
     # ── Main per-message pipeline ────────────────────────────────────────────
-    @staticmethod
-    def _trace_id_from_kafka_headers(kafka_msg: Any) -> str | None:
-        """
-        Extract the W3C trace_id from a Kafka message's traceparent header.
-
-        Format: "00-<trace_id_32hex>-<span_id_16hex>-<flags_2hex>". Returns the
-        32-char trace_id hex string when present and valid, else None.
-
-        This is how trace context flows when a producer is auto-instrumented
-        with opentelemetry-instrumentation-kafka-python / -confluent-kafka.
-        """
-        headers = kafka_msg.headers() if kafka_msg else None
-        if not headers:
-            return None
-        for k, v in headers:
-            if k == "traceparent" and v:
-                try:
-                    parts = v.decode("ascii").split("-")
-                except Exception:
-                    return None
-                if len(parts) >= 3 and len(parts[1]) == 32:
-                    return parts[1]
-                return None
-        return None
-
     @staticmethod
     def _extract_kafka_trace_context(kafka_msg: Any):
         """
@@ -413,26 +427,20 @@ class EventConsumer:
                 logger.warning("[REJECTED] stage=envelope (malformed JSON): %s", exc)
                 return
 
-            event = json.loads(message.decode("utf-8"))
-            # The W3C traceparent injected by producer-side OTel kafka
-            # instrumentation is the authoritative distributed trace_id.
-            # When present, it overrides any payload-level fallback the
-            # producer may have generated (e.g. a fresh UUID).
-            header_trace_id = self._trace_id_from_kafka_headers(kafka_msg)
             payload_trace_id = event.get("trace_id")
             logger.info(
-                "TRACE-DEBUG topic=%s event_type=%s event_id=%s | "
-                "header_traceparent_trace_id=%s | payload_trace_id=%s | "
-                "final_trace_id=%s",
-                kafka_msg.topic() if kafka_msg else "?",
-                event.get("event_type", "unknown"),
+                "[EVENT-RECEIVED] event_id=%s event_type=%s tenant=%s region=%s "
+                "run_id=%s trace_id=%s | kafka topic=%s partition=%s offset=%s",
                 event.get("event_id", "?"),
-                header_trace_id or "<none>",
+                event.get("event_type", "unknown"),
+                event.get("tenant_id", "?"),
+                event.get("region", "?"),
+                event.get("run_id", "?"),
                 payload_trace_id or "<none>",
-                header_trace_id or payload_trace_id or "<none>",
+                kafka_msg.topic() if kafka_msg else "?",
+                kafka_msg.partition() if kafka_msg else -1,
+                kafka_msg.offset() if kafka_msg else -1,
             )
-            if header_trace_id:
-                event["trace_id"] = header_trace_id
             event_type = event.get("event_type", "unknown")
             module_name = event_type.split(".")[0] if "." in event_type else ""
 
@@ -499,13 +507,16 @@ class EventConsumer:
                     time.time() - detect_start
                 )
 
-            # Enqueue for batch commit (no DB or Kafka commit here)
+            # Enqueue for batch commit (no DB or Kafka commit here).
+            # Capture the current OTel context so the committer loop can
+            # re-attach this item's DB writes to the producer's trace.
             await self._pending_queue.put(
                 PendingBatchItem(
                     fact_fields=fact_fields,
                     detail_fields=detail_fields,
                     anomaly_data=anomaly_data,
                     kafka_msg=kafka_msg,
+                    parent_ctx=otel_context.get_current(),
                 )
             )
 
@@ -756,21 +767,46 @@ class EventConsumer:
                         for pending in batch:
                             module = pending.fact_fields.get("module_name", "")
 
-                            # 1. Shared ledger (new)
-                            await self.event_fact_db.store(
-                                session, pending.fact_fields
-                            )
-
-                            # 2. Module-specific detail table (new)
-                            await self.module_detail_db.store(
-                                session, module, pending.detail_fields
-                            )
-
-                            # 2b. Cross-cutting LLM usage table (token events only)
-                            if is_token_usage_event(pending.fact_fields.get("event_type")):
-                                await self.llm_usage_db.store(
-                                    session, pending.fact_fields, pending.detail_fields
+                            # Re-attach this item's DB writes to its originating
+                            # producer trace. Falls back to the surrounding
+                            # kafka.commit_batch span when no parent was captured.
+                            persist_attrs = {
+                                "messaging.system": "kafka",
+                                "messaging.operation": "persist",
+                                "ct.module_name": module,
+                                "ct.event_type": pending.fact_fields.get("event_type", ""),
+                                "ct.event_id": str(pending.fact_fields.get("event_id", "")),
+                                "ct.trace_id": str(pending.fact_fields.get("trace_id", "") or ""),
+                            }
+                            with tracer.start_as_current_span(
+                                "ct.persist",
+                                context=pending.parent_ctx,
+                                kind=trace.SpanKind.CONSUMER,
+                                attributes=persist_attrs,
+                            ):
+                                # 1. Shared ledger (new)
+                                await self.event_fact_db.store(
+                                    session, pending.fact_fields
                                 )
+
+                                # 2. Module-specific detail table (new)
+                                await self.module_detail_db.store(
+                                    session, module, pending.detail_fields
+                                )
+
+                                # 2b. Cross-cutting LLM usage table (token events only)
+                                if is_token_usage_event(pending.fact_fields.get("event_type")):
+                                    await self.llm_usage_db.store(
+                                        session, pending.fact_fields, pending.detail_fields
+                                    )
+
+                                # Force SQLAlchemy to flush the INSERTs to the DB
+                                # while THIS span is still active, so the auto-
+                                # instrumented INSERT spans become children of
+                                # ct.persist and join the producer's trace. The
+                                # outer session.commit() below only commits the
+                                # transaction (no extra SQL).
+                                await session.flush()
 
                             # 3. Legacy normalized_events (backward compat)
                             # === LEGACY normalized_events writer (commented, table retained) ===

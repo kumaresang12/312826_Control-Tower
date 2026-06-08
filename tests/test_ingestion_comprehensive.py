@@ -330,6 +330,30 @@ async def test_hub_token_count_from_input_output_sum():
     assert out["token_count"] == 15
 
 
+@pytest.mark.asyncio
+async def test_hub_token_count_preserves_explicit_null_total_tokens():
+    from reinvention_ai_control_tower.ingestion.processors.hub_processor import (
+        HubProcessor,
+    )
+
+    p = HubProcessor()
+    event = {
+        "event_type": "hub.run.done",
+        "tenant_id": "t1",
+        "region": "us-east-1",
+        "trace_id": "tr",
+        "run_id": "r1",
+        "actor": {"user_id": "u1", "actor_type": "user"},
+        "payload": {
+            "total_tokens": None,
+            "input_tokens": 10,
+            "output_tokens": 5,
+        },
+    }
+    out = await p.normalize(event)
+    assert out["token_count"] is None
+
+
 # --- Consumer committer & process_message ---
 
 

@@ -1,0 +1,30 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  # Routed to "control-tower" so firing/resolved alerts are POSTed to the CT
+  # webhook (/v1/internal/alerts/prometheus) and persisted in the incidents +
+  # incident_history tables. No PagerDuty is involved (PAGERDUTY_ENABLED=false).
+  # Switch to "blackhole" to verify Prometheus/Alertmanager without writing rows.
+  receiver: control-tower
+  group_by: ['alertname', 'service', 'environment', 'region', 'tenant_id']
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 30m
+
+receivers:
+  # Blackhole: a receiver with no integrations. Alerts are received and grouped
+  # (visible in the Alertmanager UI) but nothing is dispatched anywhere.
+  - name: blackhole
+
+  - name: control-tower
+    webhook_configs:
+      - url: http://api:8005/v1/internal/alerts/prometheus
+        send_resolved: true
+
+inhibit_rules:
+  - source_matchers:
+      - severity="critical"
+    target_matchers:
+      - severity="warning"
+    equal: ['alertname', 'service', 'environment', 'region', 'tenant_id']

@@ -127,9 +127,11 @@ async def init_db():
         # catalog moved from catalog.py into Postgres (Option A). The table
         # pre-exists with only the operational-metadata columns, and
         # create_all() never ALTERs an existing table — so add them here.
+        ("monitor_metadata", "owner_user_id",        "TEXT"),
         ("monitor_metadata", "title",                "TEXT"),
         ("monitor_metadata", "owner_name",           "TEXT"),
         ("monitor_metadata", "owner_short",          "TEXT"),
+        ("monitor_metadata", "runbook_url",          "TEXT"),
         ("monitor_metadata", "expr",                 "TEXT"),
         ("monitor_metadata", "unit",                 "TEXT"),
         ("monitor_metadata", "service",              "TEXT"),

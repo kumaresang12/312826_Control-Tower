@@ -76,6 +76,11 @@ LITELLM_MODEL = os.getenv(
 AI_SUMMARY_TIMEOUT_SECONDS = float(os.getenv("MONITORS_AI_TIMEOUT", "12"))
 
 
+def _visible_monitors(catalog: dict[str, Monitor]) -> list[Monitor]:
+    """Return only monitors intended to appear on the dashboard."""
+    return [monitor for monitor in catalog.values() if monitor.show_on_dashboard]
+
+
 # ─── Helpers ──────────────────────────────────────────────────────────────
 
 def _is_missing(value: float | None) -> bool:
@@ -873,10 +878,11 @@ async def assemble_facets() -> FacetsResponse:
     """
     # ── Static facets — O(n) walk over the catalog ──
     catalog = await catalog_store.get_catalog()
+    visible_monitors = _visible_monitors(catalog)
     static_facets: dict[str, list[FacetOption]] = {}
     for attr in ("service", "team", "env", "region", "priority", "category"):
         counts: dict[str, int] = {}
-        for m in catalog.values():
+        for m in visible_monitors:
             value = getattr(m, attr)
             counts[value] = counts.get(value, 0) + 1
         # Sorted alphabetically so the dropdown order is stable across requests.
@@ -913,4 +919,5 @@ async def assemble_facets() -> FacetsResponse:
 # ─── Iteration utility for the routes layer ───────────────────────────────
 
 async def all_monitor_ids() -> Iterable[str]:
-    return (await catalog_store.get_catalog()).keys()
+    catalog = await catalog_store.get_catalog()
+    return [monitor.id for monitor in _visible_monitors(catalog)]

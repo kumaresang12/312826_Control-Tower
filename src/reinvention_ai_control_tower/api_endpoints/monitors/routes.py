@@ -29,24 +29,37 @@ would swallow `facets` as a monitor_id and return 404.
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 
+from fastapi.responses import PlainTextResponse
+
 from reinvention_ai_control_tower.api_endpoints.monitors import (
     assembler,
     catalog_store,
+    conditions as conditions_mod,
     prometheus_client as prom,
 )
 from reinvention_ai_control_tower.api_endpoints.monitors.models import (
+    ConditionsResponse,
     FacetsResponse,
     MonitorDetailResponse,
     MonitorListResponse,
+    MaintenanceWindowList,
+    MaintenanceWindowRequest,
+    MaintenanceWindowView,
     MonitorUpsertRequest,
     MonitorWriteResult,
+    MuteRequest,
+    MuteResponse,
 )
 from reinvention_ai_control_tower.db_operations.database import AsyncSessionLocal
-from reinvention_ai_control_tower.db_operations.monitors_db import monitor_metadata_db
+from reinvention_ai_control_tower.db_operations.monitors_db import (
+    maintenance_windows_db,
+    monitor_metadata_db,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -74,6 +87,7 @@ def _upsert_kwargs(body: MonitorUpsertRequest) -> dict:
         "threshold_value": body.threshold_value,
         "threshold_comparator": body.threshold_comparator,
         "evaluated_every_ms": body.evaluated_every_ms,
+        "show_on_dashboard": body.show_on_dashboard,
         # related_monitor_ids intentionally omitted — defaults to [] in the DB.
         # Correlation is computed dynamically at read time, not stored per-row.
     }
@@ -98,8 +112,14 @@ async def _validate_body(body: MonitorUpsertRequest) -> None:
 
 
 @router.get("", response_model=MonitorListResponse, summary="List all monitors")
-async def list_monitors() -> MonitorListResponse:
-    return await assembler.assemble_list()
+async def list_monitors(
+    dashboard_only: bool = Query(
+        False,
+        description="When true, return only monitors flagged show_on_dashboard "
+        "(the default-view set). Default false returns the full catalog.",
+    ),
+) -> MonitorListResponse:
+    return await assembler.assemble_list(dashboard_only=dashboard_only)
 
 
 @router.get(
@@ -200,6 +220,132 @@ async def get_monitor(
     if detail is None:
         raise HTTPException(status_code=404, detail=f"monitor not found: {monitor_id}")
     return detail
+
+
+@router.post(
+    "/{monitor_id}/mute",
+    response_model=MuteResponse,
+    summary="Mute a monitor for a duration (renders as 'muted', suppresses firing)",
+)
+async def mute_monitor(monitor_id: str, body: MuteRequest) -> MuteResponse:
+    muted_until = datetime.now(timezone.utc) + timedelta(minutes=body.duration_minutes)
+    async with AsyncSessionLocal() as session:
+        ok = await monitor_metadata_db.set_mute(
+            session, rule_id=monitor_id, muted_until=muted_until,
+            muted_by=body.actor, reason=body.reason,
+        )
+        await session.commit()
+    if not ok:
+        raise HTTPException(status_code=404, detail=f"monitor not found: {monitor_id}")
+    catalog_store.invalidate()
+    return MuteResponse(
+        id=monitor_id, muted=True, muted_until=muted_until.isoformat(),
+        muted_by=body.actor, reason=body.reason,
+    )
+
+
+@router.delete(
+    "/{monitor_id}/mute",
+    response_model=MuteResponse,
+    summary="Un-mute a monitor",
+)
+async def unmute_monitor(monitor_id: str) -> MuteResponse:
+    async with AsyncSessionLocal() as session:
+        ok = await monitor_metadata_db.clear_mute(session, monitor_id)
+        await session.commit()
+    if not ok:
+        raise HTTPException(status_code=404, detail=f"monitor not found: {monitor_id}")
+    catalog_store.invalidate()
+    return MuteResponse(id=monitor_id, muted=False)
+
+
+def _aware(dt):
+    """Treat a naive datetime as UTC so TIMESTAMPTZ compares cleanly."""
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _window_view(w) -> MaintenanceWindowView:
+    now = datetime.now(timezone.utc)
+    return MaintenanceWindowView(
+        id=w.id, rule_id=w.rule_id,
+        starts_at=w.starts_at.isoformat(), ends_at=w.ends_at.isoformat(),
+        reason=w.reason, created_by=w.created_by,
+        active=(w.starts_at <= now <= w.ends_at),
+    )
+
+
+@router.post(
+    "/{monitor_id}/maintenance",
+    response_model=MaintenanceWindowView,
+    status_code=status.HTTP_201_CREATED,
+    summary="Schedule a maintenance window (auto-mutes the monitor during it)",
+)
+async def schedule_maintenance(
+    monitor_id: str, body: MaintenanceWindowRequest
+) -> MaintenanceWindowView:
+    starts_at, ends_at = _aware(body.starts_at), _aware(body.ends_at)
+    if ends_at <= starts_at:
+        raise HTTPException(status_code=400, detail="ends_at must be after starts_at")
+    async with AsyncSessionLocal() as session:
+        if await monitor_metadata_db.get(session, monitor_id) is None:
+            raise HTTPException(status_code=404, detail=f"monitor not found: {monitor_id}")
+        win = await maintenance_windows_db.create(
+            session, rule_id=monitor_id, starts_at=starts_at, ends_at=ends_at,
+            reason=body.reason, created_by=body.actor,
+        )
+        await session.commit()
+        view = _window_view(win)
+    catalog_store.invalidate()
+    return view
+
+
+@router.get(
+    "/{monitor_id}/maintenance",
+    response_model=MaintenanceWindowList,
+    summary="List active + upcoming maintenance windows for a monitor",
+)
+async def list_maintenance(monitor_id: str) -> MaintenanceWindowList:
+    async with AsyncSessionLocal() as session:
+        wins = await maintenance_windows_db.list_for_monitor(session, monitor_id)
+    return MaintenanceWindowList(windows=[_window_view(w) for w in wins])
+
+
+@router.delete(
+    "/{monitor_id}/maintenance/{window_id}",
+    summary="Cancel a scheduled maintenance window",
+)
+async def cancel_maintenance(monitor_id: str, window_id: int):
+    async with AsyncSessionLocal() as session:
+        ok = await maintenance_windows_db.delete(session, window_id)
+        await session.commit()
+    if not ok:
+        raise HTTPException(status_code=404, detail=f"maintenance window not found: {window_id}")
+    catalog_store.invalidate()
+    return {"window_id": window_id, "cancelled": True}
+
+
+@router.get(
+    "/{monitor_id}/conditions",
+    response_model=ConditionsResponse,
+    summary="Monitor conditions: type, aggregation, thresholds, policy, permissions, links",
+)
+async def get_monitor_conditions(monitor_id: str) -> ConditionsResponse:
+    result = await conditions_mod.assemble_conditions(monitor_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"monitor not found: {monitor_id}")
+    return result
+
+
+@router.get(
+    "/{monitor_id}/yaml",
+    response_class=PlainTextResponse,
+    summary="Monitor-as-code YAML export",
+)
+async def get_monitor_yaml(monitor_id: str) -> PlainTextResponse:
+    doc = await conditions_mod.assemble_yaml(monitor_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail=f"monitor not found: {monitor_id}")
+    return PlainTextResponse(content=doc, media_type="text/yaml")
 
 
 @router.get(

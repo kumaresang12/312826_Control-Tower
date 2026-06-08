@@ -18,12 +18,15 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from sqlalchemy import func
+
 from reinvention_ai_control_tower.db_operations.models import (
     Deploy,
+    MaintenanceWindow,
     MonitorMetadata,
     User,
 )
@@ -101,6 +104,7 @@ class MonitorMetadataDB:
         threshold_value: float | None = None,
         threshold_comparator: str | None = None,
         evaluated_every_ms: int = 60_000,
+        show_on_dashboard: bool = True,
     ) -> None:
         """Insert or update on conflict (rule_id). `updated_at` auto-refreshes."""
         values = {
@@ -123,6 +127,7 @@ class MonitorMetadataDB:
             "threshold_value": threshold_value,
             "threshold_comparator": threshold_comparator,
             "evaluated_every_ms": evaluated_every_ms,
+            "show_on_dashboard": show_on_dashboard,
         }
         stmt = pg_insert(MonitorMetadata).values(**values).on_conflict_do_update(
             index_elements=["rule_id"],
@@ -167,6 +172,45 @@ class MonitorMetadataDB:
         """Returns the row count deleted (0 if rule_id not found, 1 otherwise)."""
         result = await session.execute(
             delete(MonitorMetadata).where(MonitorMetadata.rule_id == rule_id)
+        )
+        return result.rowcount or 0
+
+    async def set_mute(
+        self,
+        session: AsyncSession,
+        *,
+        rule_id: str,
+        muted_until: datetime,
+        muted_by: str | None = None,
+        reason: str | None = None,
+    ) -> bool:
+        """Mute a monitor until `muted_until`. Returns False if rule_id absent."""
+        result = await session.execute(
+            update(MonitorMetadata)
+            .where(MonitorMetadata.rule_id == rule_id)
+            .values(muted_until=muted_until, muted_by=muted_by, mute_reason=reason)
+        )
+        return (result.rowcount or 0) > 0
+
+    async def clear_mute(self, session: AsyncSession, rule_id: str) -> bool:
+        """Un-mute a monitor. Returns False if rule_id absent."""
+        result = await session.execute(
+            update(MonitorMetadata)
+            .where(MonitorMetadata.rule_id == rule_id)
+            .values(muted_until=None, muted_by=None, mute_reason=None)
+        )
+        return (result.rowcount or 0) > 0
+
+    async def delete_not_in(
+        self, session: AsyncSession, keep_ids: list[str],
+    ) -> int:
+        """
+        Delete every monitor whose rule_id is NOT in `keep_ids`. Used by the
+        seed to reconcile the table to the catalog (drop retired monitors).
+        Returns the number of rows removed.
+        """
+        result = await session.execute(
+            delete(MonitorMetadata).where(MonitorMetadata.rule_id.notin_(keep_ids))
         )
         return result.rowcount or 0
 
@@ -216,8 +260,79 @@ class DeploysDB:
         return list(result.scalars())
 
 
+# ─── maintenance_windows ──────────────────────────────────────────────────
+
+class MaintenanceWindowsDB:
+    """CRUD for scheduled maintenance windows (auto-mute by time range)."""
+
+    async def create(
+        self,
+        session: AsyncSession,
+        *,
+        rule_id: str,
+        starts_at: datetime,
+        ends_at: datetime,
+        reason: str | None = None,
+        created_by: str | None = None,
+    ) -> MaintenanceWindow:
+        win = MaintenanceWindow(
+            rule_id=rule_id, starts_at=starts_at, ends_at=ends_at,
+            reason=reason, created_by=created_by,
+        )
+        session.add(win)
+        await session.flush()   # populate win.id
+        return win
+
+    async def list_for_monitor(
+        self, session: AsyncSession, rule_id: str,
+    ) -> list[MaintenanceWindow]:
+        """Active + upcoming windows (ends_at >= now), newest end last."""
+        result = await session.execute(
+            select(MaintenanceWindow)
+            .where(MaintenanceWindow.rule_id == rule_id)
+            .where(MaintenanceWindow.ends_at >= func.now())
+            .order_by(MaintenanceWindow.starts_at)
+        )
+        return list(result.scalars())
+
+    async def delete(self, session: AsyncSession, window_id: int) -> bool:
+        result = await session.execute(
+            delete(MaintenanceWindow).where(MaintenanceWindow.id == window_id)
+        )
+        return (result.rowcount or 0) > 0
+
+    async def active_for_monitor(
+        self, session: AsyncSession, rule_id: str,
+    ) -> MaintenanceWindow | None:
+        """The currently-active window for a monitor (now between start/end)."""
+        result = await session.execute(
+            select(MaintenanceWindow)
+            .where(MaintenanceWindow.rule_id == rule_id)
+            .where(MaintenanceWindow.starts_at <= func.now())
+            .where(MaintenanceWindow.ends_at >= func.now())
+            .order_by(MaintenanceWindow.ends_at.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+
+    async def active_map(self, session: AsyncSession) -> dict[str, datetime]:
+        """{rule_id: latest ends_at} for all monitors currently in a window.
+        One query — used by the list endpoint to avoid N per-monitor lookups."""
+        result = await session.execute(
+            select(MaintenanceWindow.rule_id, MaintenanceWindow.ends_at)
+            .where(MaintenanceWindow.starts_at <= func.now())
+            .where(MaintenanceWindow.ends_at >= func.now())
+        )
+        out: dict[str, datetime] = {}
+        for rule_id, ends_at in result.all():
+            if rule_id not in out or ends_at > out[rule_id]:
+                out[rule_id] = ends_at
+        return out
+
+
 # ─── Convenience singletons (mirror the pattern other modules use) ───────
 
 users_db = UsersDB()
 monitor_metadata_db = MonitorMetadataDB()
 deploys_db = DeploysDB()
+maintenance_windows_db = MaintenanceWindowsDB()

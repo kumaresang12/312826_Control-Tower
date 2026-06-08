@@ -31,6 +31,8 @@ from reinvention_ai_control_tower.api_endpoints.monitors.catalog import (
     Monitor,
     Threshold,
 )
+from reinvention_ai_control_tower.db_operations.database import AsyncSessionLocal
+from reinvention_ai_control_tower.db_operations.monitors_db import maintenance_windows_db
 from reinvention_ai_control_tower.api_endpoints.monitors.models import (
     AiSummary,
     CorrelatedMonitor,
@@ -81,6 +83,25 @@ def _is_missing(value: float | None) -> bool:
     return value is None or (isinstance(value, float) and math.isnan(value))
 
 
+def _mute_state(
+    m: Monitor,
+    window_end: datetime | None = None,
+    window_by: str | None = None,
+    window_reason: str | None = None,
+) -> tuple[bool, datetime | None, str | None, str | None]:
+    """
+    Resolve effective mute → (muted, until, by, reason). A monitor is muted if
+    its manual `muted_until` is in the future, OR an active maintenance window
+    covers now. Manual mute takes precedence when both apply.
+    """
+    now = datetime.now(timezone.utc)
+    if m.muted_until is not None and m.muted_until > now:
+        return True, m.muted_until, m.muted_by, m.mute_reason
+    if window_end is not None and window_end > now:
+        return True, window_end, window_by, window_reason or "maintenance window"
+    return False, None, None, None
+
+
 def _format_value(value: float | None, unit: str) -> str:
     if _is_missing(value):
         return "—"
@@ -116,6 +137,7 @@ def _threshold_breached(value: float | None, t: Threshold | None) -> bool:
         "<":  lambda a, b: a < b,
         "<=": lambda a, b: a <= b,
         "==": lambda a, b: a == b,
+        "!=": lambda a, b: a != b,
     }
     return cmp_map.get(t.comparator, lambda a, b: False)(value, t.value)
 
@@ -178,13 +200,20 @@ def _firing_info_from_cells(cells: str, bucket_seconds: int, now_ms: int) -> Fir
 
 # ─── List view ────────────────────────────────────────────────────────────
 
-async def assemble_list() -> MonitorListResponse:
+async def assemble_list(dashboard_only: bool = False) -> MonitorListResponse:
     now_ms = int(time.time() * 1000)
     range_ms = 60 * 60 * 1000               # sparkline = last 1h
     history_ms = 24 * 60 * 60 * 1000        # eval history = last 24h
     catalog = await catalog_store.get_catalog()
+    monitors = [
+        m for m in catalog.values()
+        if (m.show_on_dashboard or not dashboard_only)
+    ]
+    # One query for all monitors currently inside a maintenance window.
+    async with AsyncSessionLocal() as session:
+        active_windows = await maintenance_windows_db.active_map(session)
     items = await asyncio.gather(
-        *[_assemble_list_item(m, now_ms, range_ms, history_ms) for m in catalog.values()]
+        *[_assemble_list_item(m, now_ms, range_ms, history_ms, active_windows) for m in monitors]
     )
     summary = MonitorListSummary()
     for item in items:
@@ -194,6 +223,7 @@ async def assemble_list() -> MonitorListResponse:
 
 async def _assemble_list_item(
     m: Monitor, now_ms: int, range_ms: int, history_ms: int,
+    active_windows: dict | None = None,
 ) -> MonitorListItem:
     current_value, spark_points, history_points = await asyncio.gather(
         prom.scalar(m.expr),
@@ -204,11 +234,14 @@ async def _assemble_list_item(
             m.expr, now_ms - history_ms, now_ms, step_ms=EVAL_HISTORY_BUCKET_SECONDS * 1000,
         ),
     )
-    status_str = _status_from_value(current_value, m.threshold)
+    window_end = (active_windows or {}).get(m.id)
+    muted, muted_until, _, _ = _mute_state(m, window_end)
+    status_str = "muted" if muted else _status_from_value(current_value, m.threshold)
     cells = _cells_from_series(history_points, EVAL_HISTORY_BUCKET_SECONDS, now_ms, m.threshold)
     return MonitorListItem(
         id=m.id,
         title=m.title,
+        muted_until=muted_until.isoformat() if muted else None,
         tags=Tags(
             service=m.service, env=m.env, region=m.region, cluster=m.cluster,
             team=m.team, priority=m.priority, category=m.category,
@@ -226,6 +259,7 @@ async def _assemble_list_item(
             points=spark_points,
         ),
         eval_history_24h=EvalHistory24h(bucket_seconds=EVAL_HISTORY_BUCKET_SECONDS, cells=cells),
+        show_on_dashboard=m.show_on_dashboard,
     )
 
 
@@ -235,6 +269,8 @@ async def assemble_detail(monitor_id: str, range_seconds: int = 3600) -> Monitor
     m = await catalog_store.get_monitor(monitor_id)
     if not m:
         return None
+    async with AsyncSessionLocal() as session:
+        win = await maintenance_windows_db.active_for_monitor(session, monitor_id)
     now_ms = int(time.time() * 1000)
     chart_step_ms = max(range_seconds * 1000 // 240, 15_000)   # ~240 points per chart
     main_start_ms = now_ms - range_seconds * 1000
@@ -252,7 +288,13 @@ async def assemble_detail(monitor_id: str, range_seconds: int = 3600) -> Monitor
     forecast = _linear_forecast(main_points, evaluations=8, step_ms=chart_step_ms)
 
     cells = _cells_from_series(history_points, EVAL_HISTORY_BUCKET_SECONDS, now_ms, m.threshold)
-    status_str = _status_from_value(current_value, m.threshold)
+    muted, muted_until, muted_by, mute_reason = _mute_state(
+        m,
+        win.ends_at if win else None,
+        win.created_by if win else None,
+        win.reason if win else None,
+    )
+    status_str = "muted" if muted else _status_from_value(current_value, m.threshold)
     firing = _firing_info_from_cells(cells, EVAL_HISTORY_BUCKET_SECONDS, now_ms)
 
     return MonitorDetailResponse(
@@ -266,6 +308,9 @@ async def assemble_detail(monitor_id: str, range_seconds: int = 3600) -> Monitor
         status=status_str,                                              # type: ignore[arg-type]
         owner=Owner(name=m.owner_name, short=m.owner_short),
         firing=firing,
+        muted_until=muted_until.isoformat() if muted else None,
+        muted_by=muted_by,
+        mute_reason=mute_reason,
         definition=Definition(
             expr=m.expr,
             threshold=(

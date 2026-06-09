@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - base
+  - observability
 
 # All control-tower workloads share the same image; the deploy workflow
 # overrides this via `kustomize edit set image`.

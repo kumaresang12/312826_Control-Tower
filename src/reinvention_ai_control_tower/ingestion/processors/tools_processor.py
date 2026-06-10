@@ -41,8 +41,7 @@ class ToolsProcessor(BaseProcessor):
             self._mapping_value(payload, "artifact_size_bytes"),
         )
 
-        # Build payload_summary for normalized_events backward-compat (preserves
-        # existing token-cost enrichment behaviour).
+        # Build payload_summary for downstream query and analytics surfaces.
         payload_summary = {
             k: v
             for k, v in {
@@ -76,9 +75,8 @@ class ToolsProcessor(BaseProcessor):
             fact_fields["token_count"] = self._first_present(
                 self._mapping_value(payload, "total_tokens"),
             )
-        # _enrich_with_token_cost expects a dict with token_count and writes
-        # cost_usd into payload_summary. Operate on a temp dict that mirrors
-        # the legacy structure.
+        # _enrich_with_token_cost expects token_count and writes cost_usd into
+        # payload_summary. Operate on a temp carrier dict for that contract.
         cost_carrier = {
             "token_count": fact_fields.get("token_count"),
             "payload_summary": payload_summary,
@@ -123,7 +121,7 @@ class ToolsProcessor(BaseProcessor):
 
             # Tail payload — registration metadata, deprecation reasons, kill switch state, tags…
             "payload": self._stored_payload(event),
-            # Backward-compat summary consumed by NormalizedEventsDB
+            # Summary used by downstream query and analytics surfaces.
             "payload_summary": payload_summary,
         }
 

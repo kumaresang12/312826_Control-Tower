@@ -15,7 +15,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirna
 from reinvention_ai_control_tower.config import settings
 from reinvention_ai_control_tower.db_operations.database import Base
 from reinvention_ai_control_tower.db_operations.models import (
-    NormalizedEvent,
     AdminAction,
     EvidenceExport,
     Anomaly,

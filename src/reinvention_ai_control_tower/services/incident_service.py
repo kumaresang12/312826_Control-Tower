@@ -11,8 +11,13 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from reinvention_ai_control_tower.config import settings
+from reinvention_ai_control_tower.data_models.incident import IncidentCreateRequest
 from reinvention_ai_control_tower.db_operations.incidents_db import IncidentsDB
-from reinvention_ai_control_tower.db_operations.monitors_db import monitor_metadata_db, users_db
+from reinvention_ai_control_tower.db_operations.monitors_db import (
+    monitor_history_db,
+    monitor_metadata_db,
+    users_db,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +27,29 @@ class IncidentService:
 
     def __init__(self):
         self.incidents_db = IncidentsDB()
+
+    @staticmethod
+    def _pagerduty_channel_enabled() -> bool:
+        """Return whether PagerDuty integration is enabled for runtime dispatch/sync."""
+        return settings.PAGERDUTY_ENABLED
+
+    def _filter_notification_channels(self, channels: Iterable[Any]) -> list[str]:
+        """Hide PagerDuty channels from persisted/UI data while integration is disabled."""
+        filtered: list[str] = []
+        for channel in channels:
+            channel_text = str(channel)
+            if (
+                not self._pagerduty_channel_enabled()
+                and channel_text.strip().lower() == "pagerduty"
+            ):
+                continue
+            filtered.append(channel_text)
+        return filtered
+
+    def _is_visible_channel_type(self, channel_type: Any) -> bool:
+        """Return whether a notification channel should be exposed in API payloads."""
+        normalized = str(channel_type or "").strip().lower()
+        return self._pagerduty_channel_enabled() or normalized != "pagerduty"
 
     async def create_incident_from_anomaly(
         self,
@@ -46,8 +74,18 @@ class IncidentService:
                     "details_json": {"rule_id": anomaly.get("rule_id"), "dedup_key": dedup_key},
                 },
             )
+            await self._mirror_to_monitor_history(
+                session,
+                rule_id=anomaly.get("rule_id"),
+                kind="STATE",
+                summary=f"Additional trigger received for {existing['title']}",
+                source="control_tower",
+                occurred_at=anomaly.get("detected_at", datetime.now(UTC)),
+                tenant_id=anomaly.get("tenant_id"),
+                details={"dedup_key": dedup_key},
+            )
             # PagerDuty dedup notification: written but gated off for now.
-            if settings.PAGERDUTY_ENABLED:
+            if self._pagerduty_channel_enabled():
                 await self.incidents_db.add_notification_event(
                     session,
                     {
@@ -133,6 +171,8 @@ class IncidentService:
             note=f"Incident opened from {resolved_anomaly.get('source', 'metrics')} alert",
             occurred_at=now,
             details={"dedup_key": dedup_key, "rule_id": resolved_anomaly.get("rule_id")},
+            rule_id=resolved_anomaly.get("rule_id"),
+            tenant_id=resolved_anomaly.get("tenant_id"),
         )
 
         # ── PagerDuty escalation: written but DISABLED while under discussion ──
@@ -140,7 +180,7 @@ class IncidentService:
         # external page is sent and no PagerDuty notification rows are written —
         # the incident is persisted and opened purely from metrics. Flip the flag
         # to True later to re-enable this whole block unchanged.
-        if settings.PAGERDUTY_ENABLED:
+        if self._pagerduty_channel_enabled():
             target_id = await self.incidents_db.upsert_notification_target(
                 session,
                 {
@@ -192,6 +232,8 @@ class IncidentService:
                     source="pagerduty",
                     note=pagerduty_result["message"],
                     occurred_at=datetime.now(UTC),
+                    rule_id=resolved_anomaly.get("rule_id"),
+                    tenant_id=resolved_anomaly.get("tenant_id"),
                 )
                 await self.incidents_db.add_activity_event(
                     session,
@@ -232,9 +274,215 @@ class IncidentService:
                 source="control_tower",
                 note="Incident opened from metrics (PagerDuty disabled)",
                 occurred_at=opened_at,
+                rule_id=resolved_anomaly.get("rule_id"),
+                tenant_id=resolved_anomaly.get("tenant_id"),
             )
 
         incident = await self.incidents_db.get_incident(session, resolved_anomaly["tenant_id"], incident_id)
+        return incident or {"incident_id": incident_id, "incident_number": incident_number}
+
+    @staticmethod
+    def _normalize_manual_status(status: str | None) -> str:
+        """Map a UI status label to an internal incident status."""
+        mapping = {
+            "active": "open",
+            "open": "open",
+            "investigating": "investigating",
+            "acknowledged": "acknowledged",
+            "resolved": "resolved",
+            "triggered": "open",
+        }
+        return mapping.get((status or "").strip().lower(), "open")
+
+    async def create_incident_manual(
+        self,
+        session: AsyncSession,
+        *,
+        tenant_id: str,
+        region: str | None,
+        payload: IncidentCreateRequest,
+    ) -> dict[str, Any]:
+        """
+        Create an incident from the UI form (manual path, e.g. a monitor's
+        "Create incident" button). Unlike the metrics/alert path this always
+        creates a fresh incident (explicit user action), links it to the chosen
+        monitor via rule_id so it surfaces on the monitor's history timeline, and
+        records the selected notify channels.
+        """
+        now = datetime.now(UTC)
+        rule_id = (payload.monitor_id or "manual").strip() or "manual"
+        priority = (payload.severity or "P2").upper().strip()
+        if priority not in ("P1", "P2", "P3", "P4"):
+            priority = "P2"
+        severity_word = {"P1": "critical", "P2": "high", "P3": "medium", "P4": "low"}.get(priority, "critical")
+        status_internal = self._normalize_manual_status(payload.status)
+        environment = payload.environment or settings.INCIDENT_DEFAULT_ENVIRONMENT
+        region = region or settings.REGION
+        team = payload.team or settings.INCIDENT_DEFAULT_TEAM
+
+        anomaly_like = {
+            "tenant_id": tenant_id,
+            "rule_id": rule_id,
+            "region": region,
+            "service_name": payload.service,
+            "environment": environment,
+        }
+        dedup_key = self._build_dedup_key(anomaly_like)
+        incident_number = self._build_incident_number(anomaly_like, now)
+
+        context_json = self._json_safe({
+            "created_via": "ui",
+            "tags": payload.tags,
+            "notify_channels": payload.notify_channels,
+            "linked_monitor": {
+                "monitor_id": payload.monitor_id,
+                "monitor_name": payload.monitor_name,
+                "observed_value": payload.observed_value,
+                "threshold_value": payload.threshold_value,
+            },
+        })
+
+        incident_id = await self.incidents_db.create_incident(
+            session,
+            {
+                "incident_number": incident_number,
+                "tenant_id": tenant_id,
+                "region": region,
+                "pagerduty_dedup_key": dedup_key,
+                "title": payload.title,
+                "summary": payload.summary,
+                "status": status_internal,
+                "priority": priority,
+                "severity": severity_word,
+                "source": "manual",
+                "service_name": payload.service,
+                "team_name": team,
+                "environment": environment,
+                "monitor_name": payload.monitor_name or payload.monitor_id,
+                "incident_commander_name": payload.incident_commander,
+                "opened_at": now,
+                "context": context_json,
+            },
+        )
+
+        # Trigger row ties the incident to the monitor (rule_id == monitor id).
+        await self.incidents_db.create_trigger(
+            session,
+            {
+                "incident_id": incident_id,
+                "rule_id": rule_id,
+                "rule_name": payload.monitor_name,
+                "monitor_id": payload.monitor_id,
+                "monitor_name": payload.monitor_name,
+                "threshold_value": payload.threshold_value,
+                "observed_value": payload.observed_value,
+                "labels_json": context_json,
+                "source_payload": {"created_via": "ui"},
+                "fired_at": now,
+            },
+        )
+
+        await self.incidents_db.add_activity_event(
+            session,
+            {
+                "incident_id": incident_id,
+                "source": "control_tower",
+                "event_type": "incident_created",
+                "summary": "Incident created from UI"
+                + (f" on monitor {payload.monitor_name}" if payload.monitor_name else ""),
+                "actor_name": payload.incident_commander,
+                "occurred_at": now,
+                "details_json": {"created_via": "ui", "rule_id": rule_id},
+            },
+        )
+
+        # Opening transition — writes incident_history AND mirrors a STATE row
+        # onto the linked monitor's history timeline (when monitor_id is set).
+        await self.record_status_change(
+            session,
+            incident_id,
+            new_status=status_internal,
+            previous_status=None,
+            source="manual",
+            note=f"Incident created from UI: {payload.title}",
+            occurred_at=now,
+            details={"created_via": "ui", "dedup_key": dedup_key},
+            rule_id=payload.monitor_id,
+            tenant_id=tenant_id,
+            actor=payload.incident_commander,
+        )
+
+        # Escalate to PagerDuty when enabled AND PagerDuty is one of the chosen
+        # channels — this actually creates the incident/alert in PagerDuty (via the
+        # Events API v2). Other channels (Slack/Email/Teams) are recorded as
+        # "queued" since CT doesn't dispatch those itself.
+        visible_channels = self._filter_notification_channels(
+            payload.notify_channels
+        )
+        wants_pagerduty = any(
+            c.lower() == "pagerduty" for c in payload.notify_channels
+        )
+        pd_result: dict[str, Any] | None = None
+        if self._pagerduty_channel_enabled() and wants_pagerduty:
+            pd_result = await self._send_pagerduty_event(
+                event_action="trigger",
+                incident_id=incident_id,
+                anomaly={
+                    "tenant_id": tenant_id,
+                    "region": region,
+                    "rule_id": rule_id,
+                    "rule_name": payload.monitor_name or payload.title,
+                    "severity": severity_word,
+                    "service_name": payload.service,
+                    "environment": environment,
+                    "team_name": team,
+                    "actual_value": payload.observed_value,
+                    "threshold_value": payload.threshold_value,
+                    "detected_at": now,
+                    "source": "manual",
+                    "context": {"monitor_name": payload.monitor_name, "monitor_id": payload.monitor_id},
+                },
+                dedup_key=dedup_key,
+            )
+
+        # Persist the chosen notify channels as targets + a delivery event so they
+        # show on the monitor's notifications view.
+        for channel in visible_channels:
+            target_id = await self.incidents_db.upsert_notification_target(
+                session,
+                {
+                    "incident_id": incident_id,
+                    "channel_type": channel.lower(),
+                    "channel_target": team,
+                    "provider_name": channel,
+                    "recipient_count": 0,
+                    "recipients_json": [],
+                    "config_json": {"created_via": "ui"},
+                },
+            )
+            if channel.lower() == "pagerduty" and pd_result is not None:
+                delivery_status = pd_result.get("delivery_status", "queued")
+                delivery_message = pd_result.get("message", "PagerDuty trigger")
+                details_json = {"created_via": "ui", **pd_result.get("details", {})}
+            else:
+                delivery_status = "queued"
+                delivery_message = f"Notification queued for {channel}"
+                details_json = {"created_via": "ui"}
+            await self.incidents_db.add_notification_event(
+                session,
+                {
+                    "incident_id": incident_id,
+                    "target_id": target_id,
+                    "channel_type": channel.lower(),
+                    "channel_target": team,
+                    "delivery_status": delivery_status,
+                    "delivery_message": delivery_message,
+                    "occurred_at": now,
+                    "details_json": details_json,
+                },
+            )
+
+        incident = await self.incidents_db.get_incident(session, tenant_id, incident_id)
         return incident or {"incident_id": incident_id, "incident_number": incident_number}
 
     async def _resolve_incident_defaults(
@@ -325,6 +573,107 @@ class IncidentService:
     ) -> list[dict[str, Any]]:
         return await self.incidents_db.list_status_history(session, tenant_id, incident_id)
 
+    async def monitor_notifications(
+        self,
+        session: AsyncSession,
+        tenant_id: str,
+        rule_id: str,
+    ) -> dict[str, Any]:
+        """
+        Monitor-scoped notifications view (the monitor screen's Notifications tab):
+        routed channels + recipients and the delivery log aggregated across the
+        monitor's incidents, the monitor's escalation policy, and a message
+        preview. Falls back to the monitor's configured routing when no incident
+        has produced delivery data yet.
+        """
+        data = await self.incidents_db.list_notifications_for_rule(session, tenant_id, rule_id)
+
+        channels = [
+            {
+                "channel_type": c["channel_type"],
+                "channel_target": c["channel_target"],
+                "provider_name": c.get("provider_name"),
+                "recipient_count": c.get("recipient_count", 0),
+                "recipients": c.get("recipients", []),
+                "configured": False,
+            }
+            for c in data["channels"]
+            if self._is_visible_channel_type(c.get("channel_type"))
+        ]
+        deliveries = [
+            {
+                "channel_type": d["channel_type"],
+                "channel_target": d["channel_target"],
+                "delivery_status": d["delivery_status"],
+                "delivery_message": d.get("delivery_message"),
+                "occurred_at": d["occurred_at"],
+                "details": d.get("details", {}),
+            }
+            for d in data["deliveries"]
+            if self._is_visible_channel_type(d.get("channel_type"))
+        ]
+
+        escalation: dict[str, Any] | None = None
+        monitor = await monitor_metadata_db.get(session, rule_id)
+        if monitor is not None:
+            escalation = monitor.escalation_policy
+            if not channels and monitor.notification_channels:
+                channels = [
+                    self._config_channel(c)
+                    for c in self._filter_notification_channels(
+                        monitor.notification_channels
+                    )
+                ]
+
+        message_preview = await self._build_message_preview(session, tenant_id, rule_id)
+        return {
+            "id": rule_id,
+            "channels": channels,
+            "deliveries": deliveries,
+            "escalation": escalation,
+            "message_preview": message_preview,
+        }
+
+    @staticmethod
+    def _config_channel(value: Any) -> dict[str, Any]:
+        """Map a configured `notification_channels` entry (e.g. 'PagerDuty · AI
+        Platform' / 'Slack #sre-alerts') to a channel dict with no deliveries."""
+        text = str(value)
+        provider = text.split("·")[0].strip() if "·" in text else (text.split()[0] if text else text)
+        return {
+            "channel_type": (provider or "channel").lower().split(" ")[0],
+            "channel_target": text,
+            "provider_name": provider or None,
+            "recipient_count": 0,
+            "recipients": [],
+            "configured": True,
+        }
+
+    async def _build_message_preview(
+        self,
+        session: AsyncSession,
+        tenant_id: str,
+        rule_id: str,
+    ) -> str | None:
+        """Render the notification message preview from the latest incident."""
+        incident = await self.incidents_db.get_latest_incident_for_rule(session, tenant_id, rule_id)
+        if not incident:
+            return None
+        linked = (incident.get("context") or {}).get("linked_monitor") or {}
+        priority = incident.get("priority", "P?")
+        title = incident.get("title", rule_id)
+        service = incident.get("service_name") or "—"
+        status_label = (incident.get("status") or "").capitalize() or "—"
+        lines = [f"[{priority}] {title} on {service}", f"status: {status_label}"]
+        observed = linked.get("observed_value")
+        threshold = linked.get("threshold_value")
+        if observed:
+            line = f"value: {observed}"
+            if threshold:
+                line += f" (threshold {threshold})"
+            lines.append(line)
+        return "\n".join(lines)
+
     async def record_status_change(
         self,
         session: AsyncSession,
@@ -336,13 +685,21 @@ class IncidentService:
         note: str | None = None,
         occurred_at: datetime | None = None,
         details: dict[str, Any] | None = None,
+        rule_id: str | None = None,
+        tenant_id: str | None = None,
+        actor: str | None = None,
     ) -> str:
         """
         Append one entry to incident_history. Called at every status transition
         driven by metrics/alerts (firing, resolved, …) so the UI history API can
         render the full status timeline with timestamps.
+
+        When `rule_id` (the monitor id) is supplied, the same transition is also
+        mirrored into the monitor-scoped `monitor_history` timeline so it surfaces
+        on the monitor screen's History tab via GET /v1/monitors/{rule_id}/history.
         """
-        return await self.incidents_db.add_status_history(
+        changed_at = occurred_at or datetime.now(UTC)
+        history_id = await self.incidents_db.add_status_history(
             session,
             {
                 "incident_id": incident_id,
@@ -350,8 +707,116 @@ class IncidentService:
                 "status": new_status,
                 "source": source,
                 "note": note,
-                "changed_at": occurred_at or datetime.now(UTC),
+                "changed_at": changed_at,
                 "details_json": self._json_safe(details or {}),
+            },
+        )
+        await self._mirror_status_to_monitor_history(
+            session,
+            rule_id=rule_id,
+            tenant_id=tenant_id,
+            new_status=new_status,
+            previous_status=previous_status,
+            source=source,
+            note=note,
+            occurred_at=changed_at,
+            actor=actor,
+            incident_id=incident_id,
+            details=details,
+        )
+        return history_id
+
+    @staticmethod
+    def _rule_id_from_dedup_key(dedup_key: str | None) -> str | None:
+        """dedup_key is `rule_id:service:env:region:tenant` — pull the rule_id."""
+        if not dedup_key:
+            return None
+        return dedup_key.split(":", 1)[0] or None
+
+    def _rule_id_from_incident(self, incident: dict[str, Any]) -> str | None:
+        return self._rule_id_from_dedup_key(incident.get("pagerduty_dedup_key"))
+
+    async def _mirror_to_monitor_history(
+        self,
+        session: AsyncSession,
+        *,
+        rule_id: str | None,
+        kind: str,
+        summary: str,
+        actor: str | None = None,
+        source: str = "control_tower",
+        occurred_at: datetime | None = None,
+        tenant_id: str | None = None,
+        external_id: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        """
+        Best-effort write of one row into the monitor-scoped history timeline.
+        Never raises — a monitor-history mirror must not break the incident flow.
+        """
+        if not rule_id:
+            return
+        try:
+            # SAVEPOINT-isolated: the monitor_history mirror is auxiliary, so a
+            # failure here (e.g. table not yet migrated) must roll back only the
+            # mirror and never abort the surrounding incident write.
+            async with session.begin_nested():
+                await monitor_history_db.record(
+                    session,
+                    rule_id=rule_id,
+                    kind=kind,
+                    summary=summary,
+                    actor=actor,
+                    source=source,
+                    occurred_at=occurred_at,
+                    tenant_id=tenant_id,
+                    external_id=external_id,
+                    details=self._json_safe(details or {}),
+                )
+                await session.flush()
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.warning("monitor_history mirror failed (rule_id=%s, kind=%s): %s", rule_id, kind, exc)
+
+    async def _mirror_status_to_monitor_history(
+        self,
+        session: AsyncSession,
+        *,
+        rule_id: str | None,
+        tenant_id: str | None,
+        new_status: str,
+        previous_status: str | None,
+        source: str,
+        note: str | None,
+        occurred_at: datetime,
+        actor: str | None,
+        incident_id: str,
+        details: dict[str, Any] | None,
+    ) -> None:
+        """Map an incident status transition to a monitor_history row."""
+        if not rule_id:
+            return
+        status_lower = (new_status or "").lower()
+        if status_lower == "acknowledged":
+            kind = "ACK"
+        elif source == "pagerduty" and status_lower in ("investigating", "assigned", "reassigned"):
+            kind = "PAGERDUTY"
+        else:
+            kind = "STATE"
+        summary = note or f"State → {new_status}"
+        await self._mirror_to_monitor_history(
+            session,
+            rule_id=rule_id,
+            kind=kind,
+            summary=summary,
+            actor=actor,
+            source=source,
+            occurred_at=occurred_at,
+            tenant_id=tenant_id,
+            details={
+                "incident_id": incident_id,
+                "previous_status": previous_status,
+                "status": new_status,
+                **(details or {}),
             },
         )
 
@@ -360,6 +825,13 @@ class IncidentService:
         session: AsyncSession,
         payload: dict[str, Any],
     ) -> dict[str, Any]:
+        if not self._pagerduty_channel_enabled():
+            return {
+                "accepted": False,
+                "processing_status": "pagerduty_disabled",
+                "incident_id": None,
+            }
+
         event_payload = self._extract_event(payload)
         event_type = event_payload.get("event_type") or payload.get("type") or "unknown"
         pagerduty_incident_id = self._extract_incident_id(event_payload)
@@ -401,8 +873,10 @@ class IncidentService:
                 updates["resolved_at"] = datetime.now(UTC)
 
         await self.incidents_db.update_incident(session, incident["incident_id"], updates)
+        rule_id = self._rule_id_from_incident(incident)
         if status_update and status_update != incident.get("status"):
-            # Record the PagerDuty-driven status change on the incident timeline.
+            # Record the PagerDuty-driven status change on the incident timeline
+            # (and mirror it onto the monitor history timeline via rule_id).
             await self.record_status_change(
                 session,
                 incident["incident_id"],
@@ -411,6 +885,21 @@ class IncidentService:
                 source="pagerduty",
                 note=f"PagerDuty webhook: {event_type}",
                 occurred_at=datetime.now(UTC),
+                rule_id=rule_id,
+                tenant_id=incident.get("tenant_id"),
+            )
+        elif not status_update:
+            # PagerDuty event that isn't a status transition (e.g. annotation).
+            # Still surface it on the monitor history timeline.
+            await self._mirror_to_monitor_history(
+                session,
+                rule_id=rule_id,
+                kind="PAGERDUTY",
+                summary=f"PagerDuty: {event_type}",
+                source="pagerduty",
+                occurred_at=datetime.now(UTC),
+                tenant_id=incident.get("tenant_id"),
+                details={"event_type": event_type, "pagerduty_incident_id": pagerduty_incident_id},
             )
         await self.incidents_db.add_activity_event(
             session,
@@ -462,18 +951,23 @@ class IncidentService:
             alert_status = str(alert.get("status", "firing")).lower()
             severity = str(anomaly.get("severity", "warning")).lower()
 
+            # Open an incident for critical alerts, OR for any alert that opts in
+            # via the `incident: "true"` label (e.g. the Loki log-warning rules).
+            # This keeps the warning severity → priority P2 while still paging.
+            should_open_incident = severity == "critical" or bool(anomaly.get("create_incident"))
+
             if alert_status == "resolved":
-                if severity == "critical":
+                if should_open_incident:
                     did_resolve = await self.resolve_incident_by_dedup_key(
                         session,
                         tenant_id=anomaly["tenant_id"],
                         dedup_key=anomaly["dedup_key"],
-                        summary=f"Prometheus alert resolved: {anomaly['rule_name']}",
+                        summary=f"Alert resolved: {anomaly['rule_name']}",
                     )
                     resolved += 1 if did_resolve else 0
                 continue
 
-            if severity == "critical":
+            if should_open_incident:
                 incident = await self.create_incident_from_anomaly(session, anomaly)
                 created += 1 if incident else 0
             else:
@@ -524,6 +1018,8 @@ class IncidentService:
             note=summary,
             occurred_at=now,
             details={"dedup_key": dedup_key},
+            rule_id=self._rule_id_from_dedup_key(dedup_key),
+            tenant_id=tenant_id,
         )
         await self.incidents_db.add_activity_event(
             session,
@@ -540,7 +1036,7 @@ class IncidentService:
         # ── PagerDuty resolve + notification: written but DISABLED for now ──
         # Enable with settings.PAGERDUTY_ENABLED. The DB resolution above always
         # happens; only the external call + PagerDuty notification row are gated.
-        if settings.PAGERDUTY_ENABLED:
+        if self._pagerduty_channel_enabled():
             pagerduty_result = await self._send_pagerduty_event(
                 event_action="resolve",
                 incident_id=incident["incident_id"],
@@ -572,6 +1068,39 @@ class IncidentService:
             )
         return True
 
+    async def _resolve_pagerduty_incident_id(self, dedup_key: str | None) -> str | None:
+        """
+        Look up the PagerDuty incident id for one of our dedup keys via the REST
+        API (`GET /incidents?incident_key=<dedup_key>`). Escalation through the
+        Events API only returns the dedup_key, so this lets reconcile find the
+        incident without waiting for an inbound PagerDuty webhook. Returns None
+        if not found / not configured / on any error (caller handles None).
+        """
+        if not dedup_key or not settings.PAGERDUTY_REST_API_TOKEN:
+            return None
+        headers = {
+            "Authorization": f"Token token={settings.PAGERDUTY_REST_API_TOKEN}",
+            "Accept": "application/vnd.pagerduty+json;version=2",
+        }
+        try:
+            async with httpx.AsyncClient(timeout=settings.PAGERDUTY_TIMEOUT_SECONDS, headers=headers) as client:
+                resp = await client.get(
+                    f"{settings.PAGERDUTY_REST_API_URL}/incidents",
+                    params={
+                        "incident_key": dedup_key,
+                        "statuses[]": ["triggered", "acknowledged", "resolved"],
+                        "limit": 1,
+                    },
+                )
+            if not resp.is_success:
+                logger.warning("PagerDuty incident lookup by key failed: HTTP %s", resp.status_code)
+                return None
+            incidents = (resp.json() or {}).get("incidents", [])
+            return incidents[0]["id"] if incidents else None
+        except Exception as exc:  # pragma: no cover - network/parse defensive
+            logger.warning("PagerDuty incident lookup error for dedup_key=%s: %s", dedup_key, exc)
+            return None
+
     async def reconcile_incident_from_pagerduty(
         self,
         session: AsyncSession,
@@ -579,26 +1108,47 @@ class IncidentService:
         incident_id: str,
     ) -> dict[str, Any]:
         """Pull current incident details and log-entry history from PagerDuty into CT."""
+        if not self._pagerduty_channel_enabled():
+            return {"accepted": False, "detail": "PagerDuty integration is disabled"}
+
         incident = await self.get_incident(session, tenant_id, incident_id)
         if not incident:
             return {"accepted": False, "detail": "Incident not found"}
-        if not incident.get("pagerduty_incident_id"):
-            return {"accepted": False, "detail": "Incident has no PagerDuty incident id yet"}
         if not settings.PAGERDUTY_REST_API_TOKEN:
             return {"accepted": False, "detail": "PagerDuty REST API token not configured"}
+
+        pagerduty_incident_id = incident.get("pagerduty_incident_id")
+        if not pagerduty_incident_id:
+            # Escalation via the Events API only returns a dedup_key, not the PD
+            # incident id. Resolve it from the dedup_key via the REST API so
+            # reconcile works without waiting for an inbound PagerDuty webhook.
+            pagerduty_incident_id = await self._resolve_pagerduty_incident_id(
+                incident.get("pagerduty_dedup_key")
+            )
+            if not pagerduty_incident_id:
+                return {
+                    "accepted": False,
+                    "detail": "Could not resolve PagerDuty incident id from dedup_key yet "
+                    "(PagerDuty may not have created the incident — retry shortly)",
+                }
+            await self.incidents_db.update_incident(
+                session, incident_id, {"pagerduty_incident_id": pagerduty_incident_id}
+            )
 
         headers = {
             "Authorization": f"Token token={settings.PAGERDUTY_REST_API_TOKEN}",
             "Accept": "application/vnd.pagerduty+json;version=2",
         }
-        pagerduty_incident_id = incident["pagerduty_incident_id"]
         async with httpx.AsyncClient(timeout=settings.PAGERDUTY_TIMEOUT_SECONDS, headers=headers) as client:
             incident_response = await client.get(
                 f"{settings.PAGERDUTY_REST_API_URL}/incidents/{pagerduty_incident_id}"
             )
+            # Scope log entries to THIS incident. PagerDuty's /log_entries
+            # endpoint has no incident filter (incident_ids[] is ignored and it
+            # returns account-wide entries), so use the per-incident sub-resource.
             logs_response = await client.get(
-                f"{settings.PAGERDUTY_REST_API_URL}/log_entries",
-                params={"incident_ids[]": pagerduty_incident_id, "limit": settings.PAGERDUTY_SYNC_LOG_LIMIT},
+                f"{settings.PAGERDUTY_REST_API_URL}/incidents/{pagerduty_incident_id}/log_entries",
+                params={"limit": settings.PAGERDUTY_SYNC_LOG_LIMIT},
             )
 
         if not incident_response.is_success:
@@ -682,7 +1232,7 @@ class IncidentService:
         # (or "resolved") in the DB. To re-enable external escalation, set
         # PAGERDUTY_ENABLED=true (and provide PAGERDUTY_ROUTING_KEY).
         # ------------------------------------------------------------------
-        if not settings.PAGERDUTY_ENABLED:
+        if not self._pagerduty_channel_enabled():
             logger.info(
                 "PagerDuty disabled (DB-only mode); skipping '%s' for incident %s",
                 event_action,
@@ -784,11 +1334,15 @@ class IncidentService:
         region = self._safe_value(labels.get("region"), settings.REGION)
         environment = self._safe_value(labels.get("environment") or labels.get("env"), settings.INCIDENT_DEFAULT_ENVIRONMENT)
         team_name = self._safe_value(labels.get("team"), settings.INCIDENT_DEFAULT_TEAM)
+        # Opt-in flag: alerts (e.g. the Loki log-warning rules) can carry
+        # `incident: "true"` to force an incident even when severity != critical.
+        create_incident = str(labels.get("incident", "")).strip().lower() in ("true", "1", "yes", "always")
         dedup_parts = [rule_id, service_name, environment, region, tenant_id]
         return {
             "tenant_id": tenant_id,
             "region": region,
             "severity": severity,
+            "create_incident": create_incident,
             "rule_id": rule_id,
             "rule_name": self._safe_value(annotations.get("summary"), rule_id),
             "description": self._safe_value(annotations.get("description"), rule_id),

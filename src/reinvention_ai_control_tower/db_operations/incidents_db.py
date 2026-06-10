@@ -199,6 +199,10 @@ class IncidentsDB:
                 config_json=target_data.get("config_json", {}),
             )
         )
+        # Flush so the target row exists before any notification event references
+        # it (add_notification_event uses target_id as an FK) — otherwise an
+        # autoflush can emit the event INSERT first and hit a FK violation.
+        await session.flush()
         return str(target_id)
 
     async def add_notification_event(
@@ -358,6 +362,78 @@ class IncidentsDB:
             "channels": [self._notification_target_to_dict(row) for row in channel_result.scalars().all()],
             "deliveries": [self._notification_event_to_dict(row) for row in delivery_result.scalars().all()],
         }
+
+    async def list_notifications_for_rule(
+        self,
+        session: AsyncSession,
+        tenant_id: str,
+        rule_id: str,
+        *,
+        limit: int = 200,
+    ) -> dict[str, list[dict[str, Any]]]:
+        """
+        Aggregate notification channels + delivery log across ALL incidents that
+        belong to a monitor (rule_id), newest delivery first. Powers the monitor
+        screen's Notifications tab (vs. list_notifications which is per-incident).
+        Incidents are matched by dedup-key prefix `rule_id:...`.
+        """
+        inc_result = await session.execute(
+            select(Incident.incident_id).where(
+                and_(
+                    Incident.tenant_id == tenant_id,
+                    Incident.pagerduty_dedup_key.like(f"{rule_id}:%"),
+                )
+            )
+        )
+        incident_ids = [row[0] for row in inc_result.all()]
+        if not incident_ids:
+            return {"channels": [], "deliveries": []}
+
+        target_result = await session.execute(
+            select(IncidentNotificationTarget)
+            .where(IncidentNotificationTarget.incident_id.in_(incident_ids))
+            .order_by(IncidentNotificationTarget.created_at.asc())
+        )
+        event_result = await session.execute(
+            select(IncidentNotificationEvent)
+            .where(IncidentNotificationEvent.incident_id.in_(incident_ids))
+            .order_by(IncidentNotificationEvent.occurred_at.desc())
+            .limit(limit)
+        )
+
+        # Dedup channels by (channel_type, channel_target) across incidents.
+        seen: set[tuple[str, str]] = set()
+        channels: list[dict[str, Any]] = []
+        for row in target_result.scalars().all():
+            key = (row.channel_type, row.channel_target)
+            if key in seen:
+                continue
+            seen.add(key)
+            channels.append(self._notification_target_to_dict(row))
+
+        deliveries = [self._notification_event_to_dict(row) for row in event_result.scalars().all()]
+        return {"channels": channels, "deliveries": deliveries}
+
+    async def get_latest_incident_for_rule(
+        self,
+        session: AsyncSession,
+        tenant_id: str,
+        rule_id: str,
+    ) -> dict[str, Any] | None:
+        """Most recently opened incident for a monitor (rule_id), or None."""
+        result = await session.execute(
+            select(Incident)
+            .where(
+                and_(
+                    Incident.tenant_id == tenant_id,
+                    Incident.pagerduty_dedup_key.like(f"{rule_id}:%"),
+                )
+            )
+            .order_by(Incident.opened_at.desc())
+            .limit(1)
+        )
+        incident = result.scalar_one_or_none()
+        return self._incident_to_dict(incident) if incident else None
 
     async def create_webhook_event(
         self,

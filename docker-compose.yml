@@ -148,7 +148,13 @@ services:
     container_name: control-tower-loki
     ports:
       - "3100:3100"
-    command: -config.file=/etc/loki/local-config.yaml
+    command: -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      # auth_enabled:false → single tenant "fake"; ruler reads /etc/loki/rules/<tenant>/
+      - ./loki-alert-rules.yaml:/etc/loki/rules/fake/loki-alert-rules.yaml:ro
+    depends_on:
+      - alertmanager
     restart: unless-stopped
 
   otel-collector:
@@ -232,15 +238,20 @@ services:
     image: reinvention/control-tower:latest
     container_name: control-tower-api
     ports:
-      - "8005:8005"
+      # Host 18005 → container 8005. Windows http.sys owns host port 8005 (it
+      # answers with Server: Microsoft-HTTPAPI/2.0 + NTLM), which intercepts
+      # localhost:8005 from Windows apps like Postman. Publishing on 18005 avoids
+      # that collision — use http://localhost:18005 everywhere.
+      - "18005:8005"
     environment:
       - APP_ENV=dev
-      # LOCAL TESTING ONLY: bypass Keycloak JWT auth. Dev user = tenant "riai-sec",
-      # region "us-east-1", with viewer/operator/admin roles. Set back to false
-      # (or remove) for any non-local environment.
-      - AUTH_DEV_MODE=true
+      - AUTH_DEV_MODE=false
       - LITELLM_API_BASE=http://litellm:4000
       - LITELLM_API_KEY=
+      # Monitor endpoints query/validate PromQL against Prometheus. Without this
+      # the code falls back to a k8s cluster-DNS default that is unreachable in
+      # docker-compose, so create/update fail with "could not reach Prometheus".
+      - PROMETHEUS_URL=http://prometheus:9090
       - SECURITY_SPINE_URL=http://host.docker.internal:8003
       - KEYCLOAK_ISSUER=https://reinventionai-sandbox.accenture.com/keycloak/realms/eng-sandbox1
       - KEYCLOAK_AUDIENCE=control-tower-web-core
@@ -250,10 +261,17 @@ services:
       - AWS_ACCESS_KEY_ID=minioadmin
       - AWS_SECRET_ACCESS_KEY=minioadmin
       - REDIS_URL=redis://redis:6379/0
+      # Keep PagerDuty disabled in local compose so alerts create incidents only
+      # in Control Tower DB. Re-enable later by changing this to true together
+      # with the routing key + REST token settings below.
+      - PAGERDUTY_ENABLED=false
       - PAGERDUTY_ROUTING_KEY=${PAGERDUTY_ROUTING_KEY:-}
       - PAGERDUTY_EVENTS_API_URL=${PAGERDUTY_EVENTS_API_URL:-https://events.pagerduty.com/v2/enqueue}
       - PAGERDUTY_REST_API_TOKEN=${PAGERDUTY_REST_API_TOKEN:-}
       - PAGERDUTY_REST_API_URL=${PAGERDUTY_REST_API_URL:-https://api.pagerduty.com}
+      - PAGERDUTY_WEBHOOK_SECRET=${PAGERDUTY_WEBHOOK_SECRET:-}
+      - PAGERDUTY_TIMEOUT_SECONDS=${PAGERDUTY_TIMEOUT_SECONDS:-10}
+      - PAGERDUTY_SYNC_LOG_LIMIT=${PAGERDUTY_SYNC_LOG_LIMIT:-100}
       - CONTROL_TOWER_BASE_URL=${CONTROL_TOWER_BASE_URL:-http://localhost:8005}
       - ALERTMANAGER_WEBHOOK_BEARER_TOKEN=${ALERTMANAGER_WEBHOOK_BEARER_TOKEN:-}
       - DISABLE_CONSUMER=true
@@ -286,6 +304,8 @@ services:
       redis:
         condition: service_healthy
       otel-collector:
+        condition: service_started
+      prometheus:
         condition: service_started
 
   # 2. Hub Consumer

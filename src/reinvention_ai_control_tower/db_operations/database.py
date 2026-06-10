@@ -159,6 +159,10 @@ async def init_db():
         ("monitor_metadata", "muted_until",             "TIMESTAMPTZ"),
         ("monitor_metadata", "muted_by",                "TEXT"),
         ("monitor_metadata", "mute_reason",             "TEXT"),
+        # Notification routing + escalation policy — diffed into monitor_history
+        # CONFIG rows on edit (GET /v1/monitors/{id}/history).
+        ("monitor_metadata", "notification_channels",   "JSONB"),
+        ("monitor_metadata", "escalation_policy",       "JSONB"),
     ]
     for table, col, defn in _ADD_COLUMNS:
         async with engine.begin() as conn:
@@ -172,7 +176,6 @@ async def init_db():
 
     # ── Step 3: register hypertables (separate txn each, no cascading abort)
     _HYPERTABLES: list[tuple[str, int]] = [
-        ("normalized_events",          180),
         ("event_fact",                 180),
         ("tools_event_details",        120),
         ("memory_event_details",       120),

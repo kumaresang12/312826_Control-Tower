@@ -80,6 +80,53 @@ async def test_list_incidents_returns_service_response():
 
 
 @pytest.mark.asyncio
+async def test_create_incident_manual_returns_201_and_links_monitor():
+    created = {
+        "incident_id": "44444444-4444-4444-4444-444444444444",
+        "incident_number": "INC-20260608-DEADBEEF",
+        "title": "API Gateway — p99 Latency breach on api-gateway",
+        "status": "open",
+        "priority": "P1",
+        "severity": "critical",
+        "source": "manual",
+        "service_name": "api-gateway",
+        "team_name": "Platform",
+        "region": "us-east-1",
+        "monitor_name": "API Gateway — p99 Latency",
+        "context": {"created_via": "ui", "linked_monitor": {"monitor_id": "api-gateway-p99-latency"}},
+    }
+    with patch("reinvention_ai_control_tower.api_endpoints.incidents.IncidentService") as MockService:
+        mock_service = AsyncMock()
+        mock_service.create_incident_manual.return_value = created
+        MockService.return_value = mock_service
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/v1/incidents", json={
+                "title": "API Gateway — p99 Latency breach on api-gateway",
+                "severity": "P1",
+                "status": "Active",
+                "service": "api-gateway",
+                "team": "Platform",
+                "incident_commander": "Priya Shah",
+                "summary": 'Monitor "API Gateway — p99 Latency" reported 847ms (threshold 500ms).',
+                "tags": ["latency", "eu-west"],
+                "notify_channels": ["Slack"],
+                "monitor_id": "api-gateway-p99-latency",
+                "monitor_name": "API Gateway — p99 Latency",
+                "observed_value": "847ms",
+                "threshold_value": "500ms",
+            })
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["incident_id"] == created["incident_id"]
+    assert body["source"] == "manual"
+    # The linked monitor id was forwarded to the service for history linkage.
+    kwargs = mock_service.create_incident_manual.call_args.kwargs
+    assert kwargs["payload"].monitor_id == "api-gateway-p99-latency"
+
+
+@pytest.mark.asyncio
 async def test_get_incident_returns_404_when_missing():
     with patch("reinvention_ai_control_tower.api_endpoints.incidents.IncidentService") as MockService:
         mock_service = AsyncMock()
@@ -94,56 +141,46 @@ async def test_get_incident_returns_404_when_missing():
 
 
 @pytest.mark.asyncio
-async def test_get_incident_notifications_returns_channels_and_deliveries():
+async def test_get_monitor_notifications_returns_channels_deliveries_and_escalation():
     with patch("reinvention_ai_control_tower.api_endpoints.monitors.routes.IncidentService") as MockService:
         mock_service = AsyncMock()
-        mock_service.get_incident.return_value = {
-            "incident_id": "11111111-1111-1111-1111-111111111111",
-            "incident_number": "INC-20260603-ABC12345",
-            "title": "incident",
-            "status": "open",
-            "priority": "P1",
-            "severity": "critical",
-            "source": "monitor",
-            "region": "ap-south-1",
-            "context": {},
-        }
-        mock_service.list_notifications.return_value = {
+        mock_service.monitor_notifications.return_value = {
+            "id": "api-gateway-p99-latency",
             "channels": [
                 {
-                    "target_id": "22222222-2222-2222-2222-222222222222",
-                    "incident_id": "11111111-1111-1111-1111-111111111111",
-                    "channel_type": "pagerduty",
-                    "channel_target": "AI Platform",
-                    "provider_name": "PagerDuty",
-                    "recipient_count": 3,
-                    "recipients": ["Priya R.", "Tomás C.", "Sara R."],
-                    "config": {},
+                    "channel_type": "slack",
+                    "channel_target": "Slack #alerts-platform",
+                    "provider_name": "Slack",
+                    "recipient_count": 1,
+                    "recipients": ["Platform On-call"],
+                    "configured": False,
                 }
             ],
             "deliveries": [
                 {
-                    "notification_event_id": "33333333-3333-3333-3333-333333333333",
-                    "incident_id": "11111111-1111-1111-1111-111111111111",
-                    "target_id": "22222222-2222-2222-2222-222222222222",
-                    "channel_type": "pagerduty",
-                    "channel_target": "AI Platform",
-                    "delivery_status": "delivered",
-                    "delivery_message": "Delivered",
-                    "occurred_at": "2026-06-03T13:00:00Z",
+                    "channel_type": "slack",
+                    "channel_target": "Slack #alerts-platform",
+                    "delivery_status": "queued",
+                    "delivery_message": "Notification queued for Slack",
+                    "occurred_at": "2026-06-08T11:22:00Z",
                     "details": {},
                 }
             ],
+            "escalation": {"summary": "oncall (15m)"},
+            "message_preview": "[P2] API Gateway — p99 Latency on api-gateway\nstatus: Firing",
         }
         MockService.return_value = mock_service
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.get("/v1/monitors/11111111-1111-1111-1111-111111111111/notifications")
+            response = await client.get("/v1/monitors/api-gateway-p99-latency/notifications")
 
     assert response.status_code == 200
     body = response.json()
-    assert body["channels"][0]["provider_name"] == "PagerDuty"
-    assert body["deliveries"][0]["delivery_status"] == "delivered"
+    assert body["id"] == "api-gateway-p99-latency"
+    assert body["channels"][0]["provider_name"] == "Slack"
+    assert body["channels"][0]["recipients"] == ["Platform On-call"]
+    assert body["deliveries"][0]["delivery_status"] == "queued"
+    assert body["escalation"]["summary"] == "oncall (15m)"
 
 
 @pytest.mark.asyncio
@@ -217,9 +254,101 @@ async def test_reconcile_incident_endpoint_returns_service_response():
     assert response.json()["notification_events"] == 2
 
 
+@pytest.mark.asyncio
+async def test_monitor_notifications_filters_pagerduty_when_disabled():
+    from types import SimpleNamespace
+
+    from reinvention_ai_control_tower.services.incident_service import IncidentService
+
+    service = IncidentService()
+    session = AsyncMock()
+    service.incidents_db.list_notifications_for_rule = AsyncMock(
+        return_value={
+            "channels": [
+                {
+                    "channel_type": "pagerduty",
+                    "channel_target": "AI Platform",
+                    "provider_name": "PagerDuty",
+                    "recipient_count": 2,
+                    "recipients": ["A", "B"],
+                },
+                {
+                    "channel_type": "slack",
+                    "channel_target": "Slack #alerts-platform",
+                    "provider_name": "Slack",
+                    "recipient_count": 1,
+                    "recipients": ["Platform On-call"],
+                },
+            ],
+            "deliveries": [
+                {
+                    "channel_type": "pagerduty",
+                    "channel_target": "AI Platform",
+                    "delivery_status": "delivered",
+                    "delivery_message": "PagerDuty trigger",
+                    "occurred_at": "2026-06-08T11:22:00Z",
+                    "details": {},
+                },
+                {
+                    "channel_type": "slack",
+                    "channel_target": "Slack #alerts-platform",
+                    "delivery_status": "queued",
+                    "delivery_message": "Notification queued for Slack",
+                    "occurred_at": "2026-06-08T11:23:00Z",
+                    "details": {},
+                },
+            ],
+        }
+    )
+    service._build_message_preview = AsyncMock(return_value="preview")
+
+    with patch(
+        "reinvention_ai_control_tower.services.incident_service.monitor_metadata_db.get",
+        new=AsyncMock(
+            return_value=SimpleNamespace(
+                escalation_policy={"summary": "oncall (15m)"},
+                notification_channels=[
+                    "PagerDuty · AI Platform",
+                    "Slack #alerts-platform",
+                ],
+            )
+        ),
+    ), patch(
+        "reinvention_ai_control_tower.services.incident_service.settings.PAGERDUTY_ENABLED",
+        False,
+    ):
+        result = await service.monitor_notifications(
+            session,
+            "tenant-a",
+            "api-gateway-p99-latency",
+        )
+
+    assert result["channels"] == [
+        {
+            "channel_type": "slack",
+            "channel_target": "Slack #alerts-platform",
+            "provider_name": "Slack",
+            "recipient_count": 1,
+            "recipients": ["Platform On-call"],
+            "configured": False,
+        }
+    ]
+    assert result["deliveries"] == [
+        {
+            "channel_type": "slack",
+            "channel_target": "Slack #alerts-platform",
+            "delivery_status": "queued",
+            "delivery_message": "Notification queued for Slack",
+            "occurred_at": "2026-06-08T11:23:00Z",
+            "details": {},
+        }
+    ]
+
+
 def test_incidents_router_has_expected_routes():
     routes = {(route.path, tuple(sorted(route.methods))) for route in incidents_api.router.routes}
     assert ("/incidents", ("GET",)) in routes
+    assert ("/incidents", ("POST",)) in routes
     assert ("/incidents/{incident_id}", ("GET",)) in routes
     assert ("/incidents/{incident_id}/activity", ("GET",)) in routes
     assert ("/webhooks/pagerduty", ("POST",)) in routes
@@ -227,9 +356,9 @@ def test_incidents_router_has_expected_routes():
     assert ("/internal/incidents/{incident_id}/reconcile", ("POST",)) in routes
 
 
-def test_monitors_router_owns_incident_history_and_notifications():
-    # The incident history + notifications endpoints belong to the monitor
-    # screen, so they are mounted on the monitors router under /v1/monitors.
+def test_monitors_router_owns_history_and_notifications():
+    # The monitor-screen History tab is monitor-scoped (keyed by monitor id),
+    # while notifications stays incident-scoped. Both live on the monitors router.
     routes = {(route.path, tuple(sorted(route.methods))) for route in monitors_api.router.routes}
-    assert ("/{incident_id}/history", ("GET",)) in routes
-    assert ("/{incident_id}/notifications", ("GET",)) in routes
+    assert ("/{monitor_id}/history", ("GET",)) in routes
+    assert ("/{monitor_id}/notifications", ("GET",)) in routes

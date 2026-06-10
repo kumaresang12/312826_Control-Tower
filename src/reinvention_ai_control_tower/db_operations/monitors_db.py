@@ -24,9 +24,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sqlalchemy import func
 
+from uuid import uuid4
+
 from reinvention_ai_control_tower.db_operations.models import (
     Deploy,
     MaintenanceWindow,
+    MonitorHistory,
     MonitorMetadata,
     User,
 )
@@ -105,6 +108,8 @@ class MonitorMetadataDB:
         threshold_comparator: str | None = None,
         evaluated_every_ms: int = 60_000,
         show_on_dashboard: bool = True,
+        notification_channels: list | None = None,
+        escalation_policy: dict | None = None,
     ) -> None:
         """Insert or update on conflict (rule_id). `updated_at` auto-refreshes."""
         values = {
@@ -128,6 +133,8 @@ class MonitorMetadataDB:
             "threshold_comparator": threshold_comparator,
             "evaluated_every_ms": evaluated_every_ms,
             "show_on_dashboard": show_on_dashboard,
+            "notification_channels": notification_channels,
+            "escalation_policy": escalation_policy,
         }
         stmt = pg_insert(MonitorMetadata).values(**values).on_conflict_do_update(
             index_elements=["rule_id"],
@@ -330,9 +337,97 @@ class MaintenanceWindowsDB:
         return out
 
 
+# ─── monitor_history ──────────────────────────────────────────────────────
+
+class MonitorHistoryDB:
+    """
+    Write + read for the `monitor_history` timeline (the monitor screen's
+    History tab). Append-only. `record` is the single write path used by the
+    monitor CRUD endpoints, the incident lifecycle (mirrored state/ack/pagerduty
+    events), and deploy sync.
+    """
+
+    async def record(
+        self,
+        session: AsyncSession,
+        *,
+        rule_id: str,
+        kind: str,
+        summary: str,
+        actor: str | None = None,
+        source: str = "control_tower",
+        occurred_at: datetime | None = None,
+        tenant_id: str | None = None,
+        external_id: str | None = None,
+        details: dict | None = None,
+    ) -> str | None:
+        """
+        Append one history row. When `external_id` is supplied it is deduped:
+        if a row already exists for this (rule_id, external_id) the existing
+        history_id is returned and nothing is inserted — so re-syncing an
+        idempotent source (deploys, PagerDuty log entries) never duplicates.
+        Returns the history_id (new or existing), or None when rule_id is empty.
+        """
+        if not rule_id:
+            return None
+
+        if external_id:
+            existing = await session.execute(
+                select(MonitorHistory.history_id).where(
+                    MonitorHistory.rule_id == rule_id,
+                    MonitorHistory.external_id == external_id,
+                )
+            )
+            found = existing.scalar_one_or_none()
+            if found is not None:
+                return str(found)
+
+        history_id = uuid4()
+        session.add(
+            MonitorHistory(
+                history_id=history_id,
+                rule_id=rule_id,
+                tenant_id=tenant_id,
+                kind=kind,
+                summary=summary,
+                actor=actor,
+                source=source,
+                external_id=external_id,
+                occurred_at=occurred_at or datetime.now(),
+                details_json=details or {},
+            )
+        )
+        return str(history_id)
+
+    async def list_for_monitor(
+        self,
+        session: AsyncSession,
+        rule_id: str,
+        *,
+        tenant_id: str | None = None,
+        limit: int = 200,
+    ) -> list[MonitorHistory]:
+        """
+        Return a monitor's timeline, newest first. When `tenant_id` is given,
+        incident-derived rows are isolated to that tenant while tenant-agnostic
+        rows (catalog config + deploys, stored with tenant_id NULL) are always
+        included.
+        """
+        stmt = select(MonitorHistory).where(MonitorHistory.rule_id == rule_id)
+        if tenant_id is not None:
+            stmt = stmt.where(
+                (MonitorHistory.tenant_id == tenant_id)
+                | (MonitorHistory.tenant_id.is_(None))
+            )
+        stmt = stmt.order_by(MonitorHistory.occurred_at.desc()).limit(limit)
+        result = await session.execute(stmt)
+        return list(result.scalars())
+
+
 # ─── Convenience singletons (mirror the pattern other modules use) ───────
 
 users_db = UsersDB()
 monitor_metadata_db = MonitorMetadataDB()
 deploys_db = DeploysDB()
 maintenance_windows_db = MaintenanceWindowsDB()
+monitor_history_db = MonitorHistoryDB()

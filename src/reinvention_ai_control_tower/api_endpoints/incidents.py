@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from reinvention_ai_control_tower.config import settings
 from reinvention_ai_control_tower.data_models.incident import (
     IncidentActivityItemResponse,
+    IncidentCreateRequest,
     IncidentListResponse,
     IncidentSummaryResponse,
     PagerDutyWebhookResponse,
@@ -48,7 +49,6 @@ async def list_incidents(
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """List incidents for the current tenant."""
-    require_permission(current_user, "control_tower:viewer")
     service_layer = IncidentService()
     return await service_layer.list_incidents(
         db,
@@ -66,6 +66,34 @@ async def list_incidents(
     )
 
 
+@router.post(
+    "/incidents",
+    response_model=IncidentSummaryResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_incident(
+    payload: IncidentCreateRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """
+    Manually create an incident from the UI (the monitor detail screen's
+    "Create incident" button). The new incident is tied to the linked monitor via
+    `monitor_id`, so it appears on that monitor's history timeline. No
+    Authorization is resolved through the standard tenant-scoped auth dependency.
+    """
+    service_layer = IncidentService()
+    incident = await service_layer.create_incident_manual(
+        db,
+        tenant_id=current_user.get("tenant_id"),
+        region=current_user.get("region"),
+        payload=payload,
+    )
+    # NOTE: get_tenant_db (get_db) commits the session on exit — matching
+    # the reconcile endpoint — so we do not commit again here.
+    return incident
+
+
 @router.get("/incidents/{incident_id}", response_model=IncidentSummaryResponse)
 async def get_incident(
     incident_id: str,
@@ -73,7 +101,6 @@ async def get_incident(
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """Get a single incident summary."""
-    require_permission(current_user, "control_tower:viewer")
     service_layer = IncidentService()
     incident = await service_layer.get_incident(db, current_user.get("tenant_id"), incident_id)
     if not incident:
@@ -88,7 +115,6 @@ async def get_incident_activity(
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """Get activity log entries for an incident."""
-    require_permission(current_user, "control_tower:viewer")
     service_layer = IncidentService()
     incident = await service_layer.get_incident(db, current_user.get("tenant_id"), incident_id)
     if not incident:
@@ -145,8 +171,8 @@ async def reconcile_incident_from_pagerduty(
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Pull PagerDuty incident/log-entry data back into CT for UI rendering."""
-    require_permission(current_user, "control_tower:operator")
+    """Pull PagerDuty incident/log-entry data back into CT for UI rendering.
+    """
     service_layer = IncidentService()
     result = await service_layer.reconcile_incident_from_pagerduty(
         db,

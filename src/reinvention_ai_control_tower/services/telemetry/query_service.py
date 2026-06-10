@@ -13,11 +13,6 @@ from reinvention_ai_control_tower.data_models.telemetry import (
     TelemetryQueryResponse,
     TelemetrySummaryResponse,
 )
-# === LEGACY normalized_events (commented for module-routing migration) ===
-# from reinvention_ai_control_tower.db_operations.normalized_events_db import (
-#     NormalizedEventsDB,
-# )
-# === END LEGACY ===
 from reinvention_ai_control_tower.db_operations.event_fact_db import (
     EventFactDB,
 )
@@ -36,9 +31,6 @@ class TelemetryQueryService:
     """
 
     def __init__(self):
-        # === LEGACY normalized_events (commented for module-routing migration) ===
-        # self.events_db = NormalizedEventsDB()
-        # === END LEGACY ===
         self.event_fact_db = EventFactDB()
         self.module_detail_db = ModuleDetailDB()
 
@@ -93,18 +85,6 @@ class TelemetryQueryService:
                 aggregations={},  # TODO: Implement aggregations
             )
 
-        # === LEGACY normalized_events (commented for module-routing migration) ===
-        # events_data, total_count = (
-        #     await self.events_db.query_events_with_filters(
-        #         session=session,
-        #         tenant_id=tenant_id,
-        #         time_window=time_window,
-        #         filters=filters,
-        #         limit=limit,
-        #         offset=offset,
-        #     )
-        # )
-        # === END LEGACY ===
         events_data, total_count = (
             await self.event_fact_db.query_events_with_filters(
                 session=session,
@@ -166,14 +146,6 @@ class TelemetryQueryService:
         hours = window_hours.get(window, 24)
         start_time = now - timedelta(hours=hours)
 
-        # === LEGACY normalized_events (commented for module-routing migration) ===
-        # category_data = await self.events_db.get_category_summary(
-        #     session=session,
-        #     tenant_id=tenant_id,
-        #     start_time=start_time,
-        #     end_time=now,
-        # )
-        # === END LEGACY ===
         category_data = await self.event_fact_db.get_category_summary(
             session=session,
             tenant_id=tenant_id,
@@ -199,14 +171,6 @@ class TelemetryQueryService:
             if status_val in by_category[category]:
                 by_category[category][status_val] += count
 
-        # === LEGACY normalized_events (commented for module-routing migration) ===
-        # run_data = await self.events_db.get_run_metrics(
-        #     session=session,
-        #     tenant_id=tenant_id,
-        #     start_time=start_time,
-        #     end_time=now,
-        # )
-        # === END LEGACY ===
         run_data = await self.event_fact_db.get_run_metrics(
             session=session,
             tenant_id=tenant_id,

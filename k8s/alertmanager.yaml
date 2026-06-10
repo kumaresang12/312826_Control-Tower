@@ -8,6 +8,10 @@ data:
     global:
       resolve_timeout: 5m
 
+    # DB-only incident flow: Alertmanager sends firing/resolved alerts to the
+    # Control Tower internal webhook, and the API persists incidents locally.
+    # No PagerDuty receiver is configured here; external escalation stays
+    # disabled while PAGERDUTY_ENABLED=false in the app config.
     route:
       receiver: control-tower
       group_by: ['alertname', 'service', 'environment', 'region', 'tenant_id']

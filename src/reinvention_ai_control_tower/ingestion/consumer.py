@@ -14,7 +14,6 @@ on a bad message. If both gates pass the event is normalised, anomaly-checked,
 and enqueued for batch commit. The committer loop writes:
   • event_fact               (shared ledger)
   • {module}_event_details   (module-specific typed table)
-  • normalized_events        (legacy table kept for backward compat)
   • anomalies
 """
 
@@ -46,11 +45,6 @@ from reinvention_ai_control_tower.db_operations.event_fact_db import EventFactDB
 from reinvention_ai_control_tower.db_operations.module_detail_db import ModuleDetailDB
 from reinvention_ai_control_tower.db_operations.llm_usage_db import LlmUsageDB
 from reinvention_ai_control_tower.ingestion.processors.token_pricing import is_token_usage_event
-# === LEGACY normalized_events writer (commented, table retained) ===
-# from reinvention_ai_control_tower.db_operations.normalized_events_db import (
-#     NormalizedEventsDB,
-# )
-# === END LEGACY ===
 from reinvention_ai_control_tower.ingestion.dlq_publisher import DLQPublisher
 from reinvention_ai_control_tower.ingestion.event_validator import (
     EventValidator,
@@ -70,8 +64,8 @@ logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
 
 
-# Columns that exist on NormalizedEvent (used to filter merged dicts).
-_NORMALIZED_EVENT_COLS = frozenset({
+# Columns surfaced to anomaly detection and metrics from the merged event view.
+_MERGED_EVENT_COLS = frozenset({
     "event_time", "tenant_id", "region", "event_id", "event_type",
     "event_category", "schema_version", "trace_id", "run_id", "step_id",
     "invocation_id", "workflow_id", "tool_id", "connector_id", "artifact_id",
@@ -82,21 +76,21 @@ _NORMALIZED_EVENT_COLS = frozenset({
 })
 
 
-def _build_normalized_event_data(
+def _build_merged_event_data(
     fact_fields: dict[str, Any],
     detail_fields: dict[str, Any],
 ) -> dict[str, Any]:
     """
-    Merge fact + detail into the flat dict expected by NormalizedEventsDB.
+    Merge fact and detail fields into the cross-cutting event view.
 
-    Renames module_name → event_category and drops columns that aren't on the
-    NormalizedEvent ORM model (e.g. raw payload).
+    Renames module_name to event_category and drops module-only fields that the
+    anomaly and metrics paths do not consume.
     """
     merged = {**fact_fields, **detail_fields}
     merged["event_category"] = merged.pop(
         "module_name", merged.get("event_category")
     )
-    return {k: v for k, v in merged.items() if k in _NORMALIZED_EVENT_COLS}
+    return {k: v for k, v in merged.items() if k in _MERGED_EVENT_COLS}
 
 
 @dataclass
@@ -105,7 +99,7 @@ class PendingBatchItem:
     Work unit for the committer loop.
 
     fact_fields   → event_fact table
-    detail_fields → {module}_event_details table (+ NormalizedEvent merge)
+    detail_fields → {module}_event_details table
     anomaly_data  → anomalies table
     kafka_msg     → Kafka offset commit handle
     parent_ctx    → OTel context captured during _process_message_body so
@@ -140,9 +134,6 @@ class EventConsumer:
         self.running = False
 
         # DB operations
-        # === LEGACY normalized_events writer (commented, table retained) ===
-        # self.events_db = NormalizedEventsDB()
-        # === END LEGACY ===
         self.event_fact_db = EventFactDB()
         self.module_detail_db = ModuleDetailDB()
         self.llm_usage_db = LlmUsageDB()
@@ -493,7 +484,7 @@ class EventConsumer:
             )
 
             # Anomalies in memory; committer persists in batch.
-            anomaly_input = _build_normalized_event_data(
+            anomaly_input = _build_merged_event_data(
                 fact_fields, detail_fields
             )
 
@@ -704,8 +695,7 @@ class EventConsumer:
         Per batch, one DB transaction writes:
           1. event_fact            (new – module-agnostic shared ledger)
           2. {module}_event_details (new – typed module detail table)
-          3. normalized_events      (legacy – backward compat for API queries)
-          4. anomalies
+                    3. anomalies
 
         Kafka offset is committed only after successful DB commit.
         """
@@ -808,17 +798,6 @@ class EventConsumer:
                                 # transaction (no extra SQL).
                                 await session.flush()
 
-                            # 3. Legacy normalized_events (backward compat)
-                            # === LEGACY normalized_events writer (commented, table retained) ===
-                            # legacy_data = _build_normalized_event_data(
-                            #     pending.fact_fields, pending.detail_fields
-                            # )
-                            # await self.events_db.store_event(
-                            #     session=session,
-                            #     event_data=legacy_data,
-                            # )
-                            # === END LEGACY ===
-
                             all_anomaly_data.extend(pending.anomaly_data)
 
                         if all_anomaly_data:
@@ -848,7 +827,7 @@ class EventConsumer:
                     # replays the same batch on restart.
                     now_ms = time.time() * 1000.0
                     for pending in batch:
-                        merged = _build_normalized_event_data(
+                        merged = _build_merged_event_data(
                             pending.fact_fields, pending.detail_fields
                         )
                         self.metrics.process_event(merged)

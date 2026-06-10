@@ -233,6 +233,14 @@ class MonitorUpsertRequest(BaseModel):
     threshold_comparator: Comparator | None = None
     evaluated_every_ms: int = Field(60_000, ge=1_000)
     show_on_dashboard: bool = True
+    # Notification routing + escalation policy. Optional; when changed via PUT a
+    # CONFIG row is recorded on the monitor history timeline with before→after.
+    notification_channels: list[str] | None = Field(
+        None, description='e.g. ["PagerDuty · AI Platform", "Slack #alerts-mlops"]'
+    )
+    escalation_policy: dict | None = Field(
+        None, description='e.g. {"summary": "oncall → secondary → manager (5m steps)"}'
+    )
     # NOTE: no related_monitor_ids field — correlated monitors are discovered
     # dynamically at read time (shared service tag, ranked by live Pearson
     # correlation), never set by hand. See assembler._build_correlated_monitors.
@@ -242,6 +250,67 @@ class MonitorWriteResult(BaseModel):
     """Returned by the create/update/delete endpoints."""
     id: str
     action: Literal["created", "updated", "deleted"]
+
+
+# ─── History tab (GET /v1/monitors/{id}/history) ─────────────────────────
+
+HistoryKind = Literal[
+    "CREATE", "CONFIG", "STATE", "ACK", "PAGERDUTY", "DEPLOY", "MUTE", "MAINTENANCE",
+]
+
+
+class MonitorHistoryItem(BaseModel):
+    """One row in the monitor's unified history timeline."""
+    id: str
+    rule_id: str
+    kind: HistoryKind
+    summary: str
+    actor: str | None = None
+    source: str
+    occurred_at: datetime
+    details: dict = Field(default_factory=dict)
+
+
+class MonitorHistoryResponse(BaseModel):
+    """Monitor history timeline, newest first."""
+    id: str                              # the monitor id (rule_id)
+    total: int
+    items: list[MonitorHistoryItem] = Field(default_factory=list)
+
+
+# ─── Notifications tab (GET /v1/monitors/{id}/notifications) ──────────────
+
+class MonitorNotificationChannel(BaseModel):
+    """A routed channel + its recipients for the monitor's Notifications tab."""
+    channel_type: str                    # pagerduty / slack / email / teams
+    channel_target: str                  # "#sre-alerts", team name, address…
+    provider_name: str | None = None     # "PagerDuty", "Slack", …
+    recipient_count: int = 0
+    recipients: list[str] = Field(default_factory=list)
+    configured: bool = False             # True = from monitor routing config (no delivery seen yet)
+
+
+class MonitorNotificationDelivery(BaseModel):
+    """One row of the delivery log (delivered / deduplicated / suppressed / failed)."""
+    channel_type: str
+    channel_target: str
+    delivery_status: str
+    delivery_message: str | None = None
+    occurred_at: datetime
+    details: dict = Field(default_factory=dict)
+
+
+class MonitorNotificationsResponse(BaseModel):
+    """
+    Monitor Notifications tab: routed channels & recipients, escalation policy,
+    and the delivery log aggregated across the monitor's incidents. Keyed by the
+    monitor id (rule_id).
+    """
+    id: str
+    channels: list[MonitorNotificationChannel] = Field(default_factory=list)
+    deliveries: list[MonitorNotificationDelivery] = Field(default_factory=list)
+    escalation: dict | None = None
+    message_preview: str | None = None
 
 
 class MuteRequest(BaseModel):

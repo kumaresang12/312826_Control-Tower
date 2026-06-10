@@ -141,6 +141,7 @@ groups:
           service: tools
           team: AI Platform
           environment: staging
+          tenant_id: riai-sec
         annotations:
           summary: "Tool failure rate warning"
           description: "Tool {{ $labels.tool_id }} failure rate is above 10% for 10 minutes."
@@ -160,6 +161,7 @@ groups:
           service: tools
           team: AI Platform
           environment: staging
+          tenant_id: riai-sec
         annotations:
           summary: "Tool failure rate critical"
           description: "Tool {{ $labels.tool_id }} failure rate is above 20% for 10 minutes."

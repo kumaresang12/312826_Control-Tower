@@ -1,8 +1,4 @@
-"""
-SQLAlchemy Database Models for Control Tower
-
-Based on normalized-telemetry-schema.sql
-"""
+"""SQLAlchemy database models for Control Tower."""
 
 from datetime import datetime
 from typing import Optional, List
@@ -30,99 +26,6 @@ from sqlalchemy.sql import func
 
 # Base class for all models
 Base = declarative_base()
-
-
-class NormalizedEvent(Base):
-    """
-    Normalized Events Table (TimescaleDB hypertable)
-    
-    Stores normalized events from all platform products for fast operational queries.
-    Partitioned by event_time for time-series performance.
-    """
-    
-    __tablename__ = "normalized_events"
-    __mapper_args__ = {
-        "eager_defaults": False,  # Disable insertmanyvalues optimization for composite PK
-    }
-    
-    # Time partitioning (TimescaleDB hypertable partition key)
-    event_time = Column(TIMESTAMP(timezone=True), nullable=False, primary_key=True)
-    
-    # Multi-tenant isolation (mandatory)
-    tenant_id = Column(String(64), nullable=False, index=True)
-    region = Column(String(16), nullable=False)
-    
-    # Event identity - composite PK with event_time for TimescaleDB
-    event_id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
-    event_type = Column(String(128), nullable=False, index=True)
-    event_category = Column(String(32), nullable=False, index=True)  # hub|tools|connectors|memory|canvas|marketplace|admin
-    schema_version = Column(String(16), nullable=False)
-    
-    # Correlation keys (critical for cross-product stitching)
-    trace_id = Column(String(64), index=True)  # W3C trace context
-    run_id = Column(PG_UUID(as_uuid=True), index=True)  # Hub run ID (propagated)
-    step_id = Column(PG_UUID(as_uuid=True), index=True)  # Hub step ID (propagated)
-    invocation_id = Column(PG_UUID(as_uuid=True))  # Per-call invocation ID
-    
-    # Entity references (null if not applicable)
-    workflow_id = Column(PG_UUID(as_uuid=True))
-    tool_id = Column(String(128), index=True)
-    connector_id = Column(String(128), index=True)
-    artifact_id = Column(PG_UUID(as_uuid=True))
-    memory_id = Column(PG_UUID(as_uuid=True))
-    asset_id = Column(PG_UUID(as_uuid=True))
-    document_id = Column(PG_UUID(as_uuid=True))
-    action_id = Column(PG_UUID(as_uuid=True), index=True)  # Admin action ID
-    export_id = Column(PG_UUID(as_uuid=True))  # Evidence export ID
-    anomaly_id = Column(PG_UUID(as_uuid=True))  # Anomaly ID
-    
-    # Actor
-    user_id = Column(String(128))
-    actor_type = Column(String(32))  # user|system|agent
-    
-    # Outcome
-    status = Column(String(32))  # success|failure|denied|pending|completed
-    error_code = Column(String(64))
-    error_message = Column(Text)
-    
-    # Metrics (for SLO tracking)
-    latency_ms = Column(Integer)
-    token_count = Column(Integer)
-    byte_count = Column(BigInteger)
-    
-    # Searchable payload (extracted fields only, no raw data)
-    payload_summary = Column(JSONB, index=True)  # GIN index
-    
-    # Audit
-    ingested_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
-    raw_event_ref = Column(String(256))  # S3 path to raw event
-    
-    # Composite indexes (defined in __table_args__)
-    __table_args__ = (
-        # Primary query pattern: tenant-only sessions (no region in JWT)
-        Index("idx_normalized_tenant_time", "tenant_id", "event_time", postgresql_ops={"event_time": "DESC"}),
-
-        # Region-scoped RLS: used when both tenant_id AND region are set in the
-        # session context. Covering index avoids a post-filter on the tenant scan.
-        Index("idx_normalized_tenant_region_time", "tenant_id", "region", "event_time", postgresql_ops={"event_time": "DESC"}),
-
-        # Correlation queries: by trace_id or run_id
-        Index("idx_normalized_trace", "trace_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("trace_id").isnot(None)),
-        Index("idx_normalized_run", "run_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("run_id").isnot(None)),
-        Index("idx_normalized_step", "step_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("step_id").isnot(None)),
-        # Event type queries
-        Index("idx_normalized_type_time", "event_type", "event_time", postgresql_ops={"event_time": "DESC"}),
-        Index("idx_normalized_category_time", "event_category", "event_time", postgresql_ops={"event_time": "DESC"}),
-        # Status queries (focus on failures/denials)
-        Index("idx_normalized_failures", "tenant_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("status").in_(["failure", "denied"])),
-        # Entity-specific queries
-        Index("idx_normalized_connector", "connector_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("connector_id").isnot(None)),
-        Index("idx_normalized_tool", "tool_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("tool_id").isnot(None)),
-        # Extended schema queries
-        Index("idx_normalized_action", "action_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("action_id").isnot(None)),
-        Index("idx_normalized_export", "export_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("export_id").isnot(None)),
-        Index("idx_normalized_anomaly", "anomaly_id", "event_time", postgresql_ops={"event_time": "DESC"}, postgresql_where=Column("anomaly_id").isnot(None)),
-    )
 
 
 class AdminAction(Base):
@@ -1057,6 +960,12 @@ class MonitorMetadata(Base):
     edit_scope              = Column(Text)
     mute_team               = Column(Text)
     mute_scope              = Column(Text)
+    # Notification routing + escalation policy. Stored as JSONB so a config
+    # change can be diffed before→after and recorded on the monitor history
+    # timeline (powers the "Notification routing changed" / "Escalation policy
+    # changed" CONFIG rows in GET /v1/monitors/{id}/history).
+    notification_channels   = Column(JSONB)   # e.g. ["PagerDuty · AI Platform", "Slack #alerts-mlops"]
+    escalation_policy       = Column(JSONB)   # e.g. {"summary": "oncall → secondary → manager (5m steps)", "steps": [...]}
     # Mute state — muted_until in the future ⇒ monitor renders as "muted"
     # (suppresses firing/degraded in the dashboard). NULL ⇒ not muted.
     muted_until             = Column(TIMESTAMP(timezone=True))
@@ -1080,6 +989,48 @@ class MonitorMetadata(Base):
         Index("idx_monitor_metadata_team",     "team"),
         Index("idx_monitor_metadata_priority", "priority"),
         Index("idx_monitor_metadata_category", "category"),
+    )
+
+
+class MonitorHistory(Base):
+    """
+    Unified, monitor-scoped activity timeline — powers the "History" tab on the
+    monitor screen via GET /v1/monitors/{id}/history.
+
+    Write-through: every change to a monitor lands one row here, regardless of
+    where it originated:
+      - monitor CRUD / config edits (CREATE, CONFIG: threshold tuned,
+        notification routing changed, escalation policy changed)        kind=CREATE/CONFIG
+      - mute / un-mute / maintenance windows                            kind=MUTE/MAINTENANCE
+      - state transitions mirrored from an incident's lifecycle
+        (firing/degraded/open/resolved)                                 kind=STATE
+      - acknowledgements + PagerDuty events (assigned/resolved)         kind=ACK/PAGERDUTY
+      - deploys for the monitor's service                              kind=DEPLOY
+
+    `rule_id` is the monitor id (== monitor_metadata.rule_id / catalog Monitor.id).
+    Intentionally NOT a FK to monitor_metadata: incident- and deploy-derived rows
+    can arrive for a rule_id that has no catalog row, and history should survive a
+    monitor delete. `tenant_id` is set for incident-derived rows (so the read can
+    isolate per tenant) and left NULL for tenant-agnostic catalog/deploy events.
+    `external_id` dedups rows mirrored from an idempotent source (a deploy id, a
+    PagerDuty log-entry id) so repeated syncs don't duplicate the timeline.
+    """
+    __tablename__ = "monitor_history"
+
+    history_id   = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    rule_id      = Column(String(128), nullable=False, index=True)   # the monitor id
+    tenant_id    = Column(String(64), index=True)                    # NULL for catalog/deploy events
+    kind         = Column(String(32), nullable=False, index=True)    # CREATE|CONFIG|STATE|ACK|PAGERDUTY|DEPLOY|MUTE|MAINTENANCE
+    summary      = Column(Text, nullable=False)                      # human-readable line ("Threshold tuned")
+    actor        = Column(String(256))                               # who/what acted ("Mira K." / "ci-bot" / "system")
+    source       = Column(String(32), nullable=False, default="control_tower")  # control_tower|prometheus|pagerduty|ci|system
+    external_id  = Column(String(256), index=True)                   # dedup key for idempotent sources (deploy id, PD log entry)
+    occurred_at  = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), index=True)
+    details_json = Column(JSONB)                                     # before→after diff, ids, raw event detail
+    created_at   = Column(TIMESTAMP(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("idx_monitor_history_rule_occurred", "rule_id", "occurred_at", postgresql_ops={"occurred_at": "DESC"}),
     )
 
 

@@ -41,6 +41,38 @@ class IncidentListResponse(BaseModel):
     total: int
 
 
+class IncidentCreateRequest(BaseModel):
+    """
+    Body for POST /v1/incidents — manual incident creation from the UI
+    ("Create incident" on a monitor's detail screen). Mirrors the create-incident
+    form: title, severity (P1-P4), status, service/team, commander, summary, tags,
+    notify channels, plus the linked-monitor context so the new incident is tied
+    to that monitor (and shows up on the monitor's history timeline).
+    """
+
+    title: str = Field(..., min_length=1)
+    # The UI's "Severity" selector sends a P-level; it maps to incident.priority.
+    severity: str = Field("P1", description="P1 | P2 | P3 | P4")
+    status: str = Field("Active", description="UI status label, e.g. Active / Investigating")
+    service: str | None = None
+    team: str | None = None
+    incident_commander: str | None = None
+    summary: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    notify_channels: list[str] = Field(
+        default_factory=list, description='e.g. ["PagerDuty", "Slack", "Email", "Teams"]'
+    )
+    # ── Linked monitor (from the monitor the incident is created on) ──
+    monitor_id: str | None = Field(
+        None, description="Linked monitor rule_id — ties the incident to that monitor"
+    )
+    monitor_name: str | None = None
+    observed_value: str | None = None
+    threshold_value: str | None = None
+    environment: str | None = None
+    region: str | None = None
+
+
 class IncidentActivityItemResponse(BaseModel):
     """Timeline entry in the incident activity tab."""
 

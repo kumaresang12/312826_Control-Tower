@@ -36,9 +36,6 @@ from reinvention_ai_control_tower.data_models.telemetry import (
 )
 from reinvention_ai_control_tower.db_operations.event_fact_db import EventFactDB
 from reinvention_ai_control_tower.db_operations.module_detail_db import ModuleDetailDB
-from reinvention_ai_control_tower.ingestion.consumer import (
-    _build_normalized_event_data,
-)
 from reinvention_ai_control_tower.ingestion.event_validator import (
     EventValidator,
 )
@@ -171,9 +168,6 @@ async def ingest_events(
         validator = EventValidator()
         module_schema_validator = ModuleSchemaValidator()
         normalizer = EventNormalizer()
-        # === LEGACY normalized_events write path (commented, table retained) ===
-        # normalized_db_store = NormalizedEventsDB()
-        # === END LEGACY ===
         event_fact_db = EventFactDB()
         module_detail_db = ModuleDetailDB()
 
@@ -194,17 +188,11 @@ async def ingest_events(
                 fact_fields = normalized["fact_fields"]
                 detail_fields = normalized["detail_fields"]
 
-                # Persist: event_fact + {module}_event_details + legacy normalized_events
+                # Persist: event_fact + {module}_event_details
                 await event_fact_db.store(db, fact_fields)
                 await module_detail_db.store(
                     db, fact_fields.get("module_name", ""), detail_fields
                 )
-                # === LEGACY normalized_events write path (commented, table retained) ===
-                # legacy_data = _build_normalized_event_data(
-                #     fact_fields, detail_fields
-                # )
-                # await normalized_db_store.store_event(db, legacy_data)
-                # === END LEGACY ===
                 accepted += 1
             except Exception as e:
                 rejected += 1

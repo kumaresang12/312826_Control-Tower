@@ -11,12 +11,15 @@ Endpoints:
   GET    /v1/monitors/{id}/insights  → correlations + deploys + AI summary,
                                        streamed as SSE by default;
                                        ?format=json returns one bundled body
-  GET    /v1/monitors/{id}/history       → incident status-change timeline
-  GET    /v1/monitors/{id}/notifications → incident notification channels + deliveries
+  GET    /v1/monitors/{id}/history       → unified monitor history timeline
+  GET    /v1/monitors/{id}/notifications → routed channels + recipients, escalation,
+                                           delivery log (all monitor-scoped)
 
-The /history and /notifications endpoints belong to the monitor screen but read
-incident data (the `{id}` is an incident id); they delegate to IncidentService
-and are tenant-scoped + RBAC-gated, unlike the monitor catalog endpoints above.
+Both /history and /notifications are monitor-scoped (`{id}` is the monitor id /
+rule_id). /history reads the write-through `monitor_history` table. /notifications
+aggregates the monitor's incidents' notification targets + delivery events (and the
+monitor's configured routing/escalation as a fallback). Both are header-optional
+(dev-tenant fallback), unlike the strict monitor catalog endpoints above.
 
 Monitors are stored in the Postgres `monitor_metadata` table (Option A) and
 read through `catalog_store`. The write endpoints validate the PromQL `expr`
@@ -53,25 +56,24 @@ from reinvention_ai_control_tower.api_endpoints.monitors.models import (
     ConditionsResponse,
     FacetsResponse,
     MonitorDetailResponse,
+    MonitorHistoryItem,
+    MonitorHistoryResponse,
     MonitorListResponse,
     MaintenanceWindowList,
     MaintenanceWindowRequest,
     MaintenanceWindowView,
+    MonitorNotificationsResponse,
     MonitorUpsertRequest,
     MonitorWriteResult,
     MuteRequest,
     MuteResponse,
 )
-from reinvention_ai_control_tower.data_models.incident import (
-    IncidentNotificationsResponse,
-    IncidentStatusHistoryResponse,
-)
 from reinvention_ai_control_tower.db_operations.database import AsyncSessionLocal
 from reinvention_ai_control_tower.db_operations.monitors_db import (
     maintenance_windows_db,
+    monitor_history_db,
     monitor_metadata_db,
 )
-from reinvention_ai_control_tower.security.rbac.rbac_service import require_permission
 from reinvention_ai_control_tower.services.auth_service import (
     get_current_user,
     get_tenant_db,
@@ -105,9 +107,59 @@ def _upsert_kwargs(body: MonitorUpsertRequest) -> dict:
         "threshold_comparator": body.threshold_comparator,
         "evaluated_every_ms": body.evaluated_every_ms,
         "show_on_dashboard": body.show_on_dashboard,
+        "notification_channels": body.notification_channels,
+        "escalation_policy": body.escalation_policy,
         # related_monitor_ids intentionally omitted — defaults to [] in the DB.
         # Correlation is computed dynamically at read time, not stored per-row.
     }
+
+
+# Fields whose change records a CONFIG row on the monitor history timeline.
+# (rule_id/timestamps are excluded; threshold is handled specially as a pair.)
+_TRACKED_CONFIG_FIELDS: list[tuple[str, str]] = [
+    ("expr", "Query (PromQL) changed"),
+    ("evaluated_every_ms", "Evaluation interval changed"),
+    ("priority", "Priority changed"),
+    ("title", "Title renamed"),
+    ("runbook_url", "Runbook URL changed"),
+    ("notification_channels", "Notification routing changed"),
+    ("escalation_policy", "Escalation policy changed"),
+]
+
+
+def _diff_monitor_config(old, body: MonitorUpsertRequest) -> list[tuple[str, dict]]:
+    """
+    Compare the persisted monitor (`old`, a MonitorMetadata ORM row) against the
+    incoming `body` and return one (summary, details) pair per changed field, so
+    each becomes a CONFIG row on the history timeline with before→after detail.
+    Threshold value+comparator are reported together as a single "Threshold
+    tuned" entry. The two JSON policy fields are only diffed when the request
+    actually carries them (None == "not provided", so a partial PUT that omits
+    them is never mistaken for a clear).
+    """
+    changes: list[tuple[str, dict]] = []
+
+    if (old.threshold_value != body.threshold_value) or (
+        old.threshold_comparator != body.threshold_comparator
+    ):
+        changes.append((
+            "Threshold tuned",
+            {
+                "field": "threshold",
+                "before": {"value": old.threshold_value, "comparator": old.threshold_comparator},
+                "after": {"value": body.threshold_value, "comparator": body.threshold_comparator},
+            },
+        ))
+
+    for attr, summary in _TRACKED_CONFIG_FIELDS:
+        new_val = getattr(body, attr)
+        if attr in ("notification_channels", "escalation_policy") and new_val is None:
+            continue  # not provided on this request → don't treat as a change
+        old_val = getattr(old, attr, None)
+        if old_val != new_val:
+            changes.append((summary, {"field": attr, "before": old_val, "after": new_val}))
+
+    return changes
 
 
 async def _validate_body(body: MonitorUpsertRequest) -> None:
@@ -171,6 +223,21 @@ async def create_monitor(body: MonitorUpsertRequest) -> MonitorWriteResult:
         created = await monitor_metadata_db.insert_if_absent(
             session, **_upsert_kwargs(body)
         )
+        if created:
+            await monitor_history_db.record(
+                session,
+                rule_id=body.id,
+                kind="CREATE",
+                summary=f"Monitor created: {body.title}",
+                actor=body.owner_name or None,
+                source="control_tower",
+                occurred_at=datetime.now(timezone.utc),
+                details={
+                    "threshold": {"value": body.threshold_value, "comparator": body.threshold_comparator},
+                    "notification_channels": body.notification_channels,
+                    "escalation_policy": body.escalation_policy,
+                },
+            )
         await session.commit()
     if not created:
         raise HTTPException(
@@ -193,8 +260,24 @@ async def update_monitor(
         body = body.model_copy(update={"id": monitor_id})
     await _validate_body(body)
     async with AsyncSessionLocal() as session:
-        existed = await monitor_metadata_db.get(session, monitor_id) is not None
+        old = await monitor_metadata_db.get(session, monitor_id)
+        existed = old is not None
+        # Diff before the upsert overwrites the row, then record one CONFIG row
+        # per changed field on the history timeline (before→after in details).
+        config_changes = _diff_monitor_config(old, body) if existed else []
         await monitor_metadata_db.upsert(session, **_upsert_kwargs(body))
+        now = datetime.now(timezone.utc)
+        for summary, details in config_changes:
+            await monitor_history_db.record(
+                session,
+                rule_id=monitor_id,
+                kind="CONFIG",
+                summary=summary,
+                actor=body.owner_name or None,
+                source="control_tower",
+                occurred_at=now,
+                details=details,
+            )
         await session.commit()
     catalog_store.invalidate()
     return MonitorWriteResult(
@@ -210,6 +293,15 @@ async def update_monitor(
 async def delete_monitor(monitor_id: str) -> MonitorWriteResult:
     async with AsyncSessionLocal() as session:
         deleted = await monitor_metadata_db.delete(session, monitor_id)
+        if deleted:
+            await monitor_history_db.record(
+                session,
+                rule_id=monitor_id,
+                kind="CONFIG",
+                summary="Monitor deleted",
+                source="control_tower",
+                occurred_at=datetime.now(timezone.utc),
+            )
         await session.commit()
     if not deleted:
         raise HTTPException(
@@ -251,6 +343,18 @@ async def mute_monitor(monitor_id: str, body: MuteRequest) -> MuteResponse:
             session, rule_id=monitor_id, muted_until=muted_until,
             muted_by=body.actor, reason=body.reason,
         )
+        if ok:
+            await monitor_history_db.record(
+                session,
+                rule_id=monitor_id,
+                kind="MUTE",
+                summary=f"Muted for {body.duration_minutes}m"
+                + (f" — {body.reason}" if body.reason else ""),
+                actor=body.actor,
+                source="control_tower",
+                occurred_at=datetime.now(timezone.utc),
+                details={"muted_until": muted_until.isoformat(), "reason": body.reason},
+            )
         await session.commit()
     if not ok:
         raise HTTPException(status_code=404, detail=f"monitor not found: {monitor_id}")
@@ -269,6 +373,15 @@ async def mute_monitor(monitor_id: str, body: MuteRequest) -> MuteResponse:
 async def unmute_monitor(monitor_id: str) -> MuteResponse:
     async with AsyncSessionLocal() as session:
         ok = await monitor_metadata_db.clear_mute(session, monitor_id)
+        if ok:
+            await monitor_history_db.record(
+                session,
+                rule_id=monitor_id,
+                kind="MUTE",
+                summary="Un-muted",
+                source="control_tower",
+                occurred_at=datetime.now(timezone.utc),
+            )
         await session.commit()
     if not ok:
         raise HTTPException(status_code=404, detail=f"monitor not found: {monitor_id}")
@@ -310,6 +423,17 @@ async def schedule_maintenance(
             session, rule_id=monitor_id, starts_at=starts_at, ends_at=ends_at,
             reason=body.reason, created_by=body.actor,
         )
+        await monitor_history_db.record(
+            session,
+            rule_id=monitor_id,
+            kind="MAINTENANCE",
+            summary=f"Maintenance scheduled {starts_at.isoformat()} → {ends_at.isoformat()}"
+            + (f" — {body.reason}" if body.reason else ""),
+            actor=body.actor,
+            source="control_tower",
+            occurred_at=datetime.now(timezone.utc),
+            details={"starts_at": starts_at.isoformat(), "ends_at": ends_at.isoformat(), "reason": body.reason},
+        )
         await session.commit()
         view = _window_view(win)
     catalog_store.invalidate()
@@ -334,6 +458,16 @@ async def list_maintenance(monitor_id: str) -> MaintenanceWindowList:
 async def cancel_maintenance(monitor_id: str, window_id: int):
     async with AsyncSessionLocal() as session:
         ok = await maintenance_windows_db.delete(session, window_id)
+        if ok:
+            await monitor_history_db.record(
+                session,
+                rule_id=monitor_id,
+                kind="MAINTENANCE",
+                summary="Maintenance window cancelled",
+                source="control_tower",
+                occurred_at=datetime.now(timezone.utc),
+                details={"window_id": window_id},
+            )
         await session.commit()
     if not ok:
         raise HTTPException(status_code=404, detail=f"maintenance window not found: {window_id}")
@@ -400,39 +534,98 @@ async def get_monitor_insights(
     )
 
 
-@router.get(
-    "/{incident_id}/history",
-    response_model=list[IncidentStatusHistoryResponse],
-    summary="Status-change timeline for an incident (newest first)",
-)
-async def get_incident_history(
-    incident_id: str,
-    current_user: dict = Depends(get_current_user),
-    db: AsyncSession = Depends(get_tenant_db),
-):
-    """Get the status-change timeline for an incident (newest first)."""
-    require_permission(current_user, "control_tower:viewer")
-    service_layer = IncidentService()
-    incident = await service_layer.get_incident(db, current_user.get("tenant_id"), incident_id)
-    if not incident:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Incident {incident_id} not found")
-    return await service_layer.list_status_history(db, current_user.get("tenant_id"), incident_id)
+async def _sync_deploys_to_history(monitor_id: str) -> None:
+    """
+    Best-effort: pull recent deploys for this monitor's service (the same source
+    the insights panel uses) and idempotently record them as DEPLOY rows, so they
+    appear inline on the history timeline. The deploy id is the dedup key, so
+    re-syncing never duplicates. Never raises — the history tab must still render
+    when Prometheus/Loki are unavailable (e.g. local dev).
+    """
+    try:
+        m = await catalog_store.get_monitor(monitor_id)
+        if not m or not m.service:
+            return
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        changes = await assembler._build_recent_changes(m.service, now_ms)
+        if not changes:
+            return
+        async with AsyncSessionLocal() as session:
+            for rc in changes:
+                await monitor_history_db.record(
+                    session,
+                    rule_id=monitor_id,
+                    kind="DEPLOY",
+                    summary=f"Deploy {rc.id} on {rc.service}",
+                    actor=rc.by,
+                    source="ci",
+                    external_id=rc.id,
+                    occurred_at=datetime.fromtimestamp(rc.at_ms / 1000, tz=timezone.utc),
+                    details={"service": rc.service, "type": rc.type},
+                )
+            await session.commit()
+    except Exception as exc:
+        logger.debug("deploy→history sync failed for %s: %s", monitor_id, exc)
 
 
 @router.get(
-    "/{incident_id}/notifications",
-    response_model=IncidentNotificationsResponse,
-    summary="Notification channels and delivery history for an incident",
+    "/{monitor_id}/history",
+    response_model=MonitorHistoryResponse,
+    summary="Unified monitor history timeline (config, state, ack, pagerduty, deploys)",
 )
-async def get_incident_notifications(
-    incident_id: str,
+async def get_monitor_history(
+    monitor_id: str,
+    limit: int = Query(200, ge=1, le=1000, description="Max rows, newest first."),
+    current_user: dict = Depends(get_current_user),
+) -> MonitorHistoryResponse:
+    """
+    The monitor screen's History tab. Returns every recorded change for this
+    monitor — config edits (created, threshold tuned, routing/escalation
+    changed), mute/maintenance, state/ack/pagerduty events mirrored from its
+    incidents, and recent deploys — newest first. Keyed by the monitor id
+    (rule_id), not an incident id.
+
+    Tenant scoping for incident-derived rows comes from the authenticated user.
+    """
+    tenant_id = current_user.get("tenant_id")
+    await _sync_deploys_to_history(monitor_id)
+    async with AsyncSessionLocal() as session:
+        rows = await monitor_history_db.list_for_monitor(
+            session, monitor_id, tenant_id=tenant_id, limit=limit,
+        )
+    items = [
+        MonitorHistoryItem(
+            id=str(r.history_id),
+            rule_id=r.rule_id,
+            kind=r.kind,
+            summary=r.summary,
+            actor=r.actor,
+            source=r.source,
+            occurred_at=r.occurred_at,
+            details=r.details_json or {},
+        )
+        for r in rows
+    ]
+    return MonitorHistoryResponse(id=monitor_id, total=len(items), items=items)
+
+
+@router.get(
+    "/{monitor_id}/notifications",
+    response_model=MonitorNotificationsResponse,
+    summary="Routed channels, recipients, escalation + delivery log for a monitor",
+)
+async def get_monitor_notifications(
+    monitor_id: str,
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
-):
-    """Get channels and delivery history for an incident."""
-    require_permission(current_user, "control_tower:viewer")
+) -> MonitorNotificationsResponse:
+    """
+    The monitor screen's Notifications tab. Returns routed channels + recipients,
+    the escalation policy, and the delivery log (delivered / deduplicated /
+    suppressed / failed) aggregated across this monitor's incidents — keyed by the
+    monitor id (rule_id), not an incident id. Recipients + delivery rows are
+    populated from PagerDuty when enabled (see reconcile); the monitor's
+    configured routing is shown as a fallback.
+    """
     service_layer = IncidentService()
-    incident = await service_layer.get_incident(db, current_user.get("tenant_id"), incident_id)
-    if not incident:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Incident {incident_id} not found")
-    return await service_layer.list_notifications(db, current_user.get("tenant_id"), incident_id)
+    return await service_layer.monitor_notifications(db, current_user.get("tenant_id"), monitor_id)

@@ -11,15 +11,18 @@ by importing directly from this package:
     )
 
 Minimal usage — pass only what your module has.
-Missing required fields are filled with safe fallbacks automatically
-and a WARNING is logged for each one patched:
+Control Tower-required envelope fields must be present before publish.
+`send_event()` validates the final envelope and raises if required fields are
+missing or incompatible with the consumer contract:
 
     await send_event(
         event_type="canvas.session.started",   # "category.entity.action" format
         context=EventContext(
+            schema_version="v1.0.0",
             tenant_id="tenant-abc",
+            region="us-east-1",
+            trace_id="4bf92f3577b34da6a3ce929d0e0e4736",
             user_id="u-456",
-            # every other field is optional — sanitiser fills any gaps
         ),
         payload={"session_id": "s-789"},
     )
@@ -93,9 +96,10 @@ async def send_event(
         The leading segment must be a recognised ``EventCategory`` on the
         consumer side: hub | tools | connectors | memory | canvas | marketplace.
     context:
-        Shared metadata.  Pass whatever your module has — any missing or
-        invalid required fields are filled with safe fallbacks automatically
-        and a WARNING is logged for each patched field.
+        Shared metadata. The producer validates Control Tower's required
+        envelope fields before publish. Missing required values or an invalid
+        provided `run_id` raise a validation error instead of emitting a
+        DLQ-bound event.
     payload:
         Arbitrary dict with event-specific data.  Do NOT include sensitive keys
         (password, secret, api_key, private_key, content, raw_data).

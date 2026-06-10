@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: control-tower-api
+  namespace: control-tower
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: control-tower-api
+          resources:
+            requests:
+              cpu: "1000m"
+              memory: "1Gi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"

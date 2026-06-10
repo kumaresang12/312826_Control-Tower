@@ -14,7 +14,7 @@ class MarketplaceProcessor(BaseProcessor):
         """
         Normalize a marketplace.* event into fact_fields + detail_fields.
         """
-        payload = event.get("payload", {}) or {}
+        payload = self._event_payload(event)
 
         fact_fields = self._extract_fact_fields(event, "marketplace")
 
@@ -41,15 +41,22 @@ class MarketplaceProcessor(BaseProcessor):
             "region": fact_fields["region"],
             "event_type": fact_fields.get("event_type"),
             # Marketplace-specific
-            "asset_id": event.get("asset_id") or payload.get("asset_id"),
+            "asset_id": self._first_present(
+                self._mapping_value(event, "asset_id"),
+                self._mapping_value(payload, "asset_id"),
+            ),
             "operation": payload.get("operation"),
             "version": payload.get("version"),
-            "byte_count": event.get("byte_count") or payload.get("byte_count"),
-            "error_code": fact_fields.get("error_code"),
-            "error_message": (
-                event.get("error_message") or payload.get("error_message")
+            "byte_count": self._first_present(
+                self._mapping_value(event, "byte_count"),
+                self._mapping_value(payload, "byte_count"),
             ),
-            "payload": payload or None,
+            "error_code": fact_fields.get("error_code"),
+            "error_message": self._first_present(
+                self._mapping_value(event, "error_message"),
+                self._mapping_value(payload, "error_message"),
+            ),
+            "payload": self._stored_payload(event),
             "payload_summary": payload_summary,
         }
 

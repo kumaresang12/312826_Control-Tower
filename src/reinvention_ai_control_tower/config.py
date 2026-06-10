@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     SECURITY_SPINE_URL: str = "https://security-spine.example.com"
     OPA_URL: str = "http://localhost:8181"
     OPA_TIMEOUT: int = 5
+    DECISION_API_ENABLED: bool = False
     DECISION_API_TIMEOUT_SECONDS: float = 2.0
 
     # Vault

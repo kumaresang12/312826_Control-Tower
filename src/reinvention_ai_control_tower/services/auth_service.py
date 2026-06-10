@@ -1,6 +1,6 @@
 """
 Authentication service. Uses JWKS-based validation — no static key.
-Dev mode: when AUTH_DEV_MODE=true + non-prod env + KEYCLOAK_ISSUER not set.
+Dev mode: when AUTH_DEV_MODE=true in a non-production environment.
 """
 import logging
 from typing import AsyncGenerator
@@ -14,7 +14,7 @@ from reinvention_ai_control_tower.security.auth.jwt_validator import _validate_t
 from reinvention_ai_control_tower.db_operations.database import get_db
 
 logger = logging.getLogger(__name__)
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
 _DEV_USER: dict = {
     "tenant_id": "riai-sec",
@@ -30,11 +30,10 @@ _DEV_USER: dict = {
 
 
 def _is_dev_mode() -> bool:
-    non_prod_envs = {"dev", "local", "test"}
+    non_prod_envs = set(settings.NON_PROD_ENVS)
     return (
         settings.AUTH_DEV_MODE
         and settings.APP_ENV.lower() in non_prod_envs
-        and not settings.KEYCLOAK_ISSUER
     )
 
 
@@ -48,10 +47,15 @@ def _token_data_to_user_dict(token: TokenData) -> dict:
 
 
 async def get_current_tenant(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> str:
     if _is_dev_mode():
         return _DEV_USER["tenant_id"]
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authenticated",
+        )
     token: TokenData = await _validate_token(credentials.credentials)
     if not token.tenant_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="tenant_id claim missing")
@@ -59,10 +63,15 @@ async def get_current_tenant(
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> dict:
     if _is_dev_mode():
         return _DEV_USER
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authenticated",
+        )
     token: TokenData = await _validate_token(credentials.credentials)
     return _token_data_to_user_dict(token)
 

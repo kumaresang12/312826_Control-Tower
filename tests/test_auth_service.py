@@ -25,6 +25,16 @@ async def test_get_current_tenant_returns_dev_tenant_without_credentials_in_dev_
 
 
 @pytest.mark.asyncio
+async def test_get_current_user_returns_dev_user_for_non_prod_env_suffix(monkeypatch):
+    monkeypatch.setattr(auth_service.settings, "AUTH_DEV_MODE", True)
+    monkeypatch.setattr(auth_service.settings, "APP_ENV", "dev-eu")
+
+    result = await auth_service.get_current_user(credentials=None)
+
+    assert result == auth_service._DEV_USER
+
+
+@pytest.mark.asyncio
 async def test_get_current_user_requires_credentials_outside_dev_mode(monkeypatch):
     monkeypatch.setattr(auth_service.settings, "AUTH_DEV_MODE", False)
     monkeypatch.setattr(auth_service.settings, "APP_ENV", "dev")

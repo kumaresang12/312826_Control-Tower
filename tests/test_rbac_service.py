@@ -81,3 +81,24 @@ async def test_require_decision_rejects_missing_credentials_when_enabled(monkeyp
 
     assert exc_info.value.status_code == 403
     assert exc_info.value.detail == "Not authenticated"
+
+
+@pytest.mark.asyncio
+async def test_require_decision_skips_decision_api_for_non_prod_env_suffix(monkeypatch):
+    monkeypatch.setattr(rbac_service.settings, "DECISION_API_ENABLED", True)
+    monkeypatch.setattr(rbac_service.settings, "AUTH_DEV_MODE", True)
+    monkeypatch.setattr(rbac_service.settings, "APP_ENV", "test-us")
+
+    async def fail_if_called(**kwargs):
+        raise AssertionError("Decision API client should not be called in non-prod dev mode")
+
+    monkeypatch.setattr(rbac_service._client, "evaluate_policy", fail_if_called)
+
+    checker = rbac_service.require_decision("/v1/test", "GET")
+    result = await checker(request=_build_request(), credentials=None)
+
+    assert result == {
+        "decision": "allow",
+        "decision_api_enabled": False,
+        "dev_mode": True,
+    }

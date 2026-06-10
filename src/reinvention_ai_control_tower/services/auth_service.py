@@ -30,10 +30,14 @@ _DEV_USER: dict = {
 
 
 def _is_dev_mode() -> bool:
-    non_prod_envs = set(settings.NON_PROD_ENVS)
+    current_env = settings.APP_ENV.lower()
     return (
         settings.AUTH_DEV_MODE
-        and settings.APP_ENV.lower() in non_prod_envs
+        and any(
+            current_env == env_name.lower()
+            or current_env.startswith(f"{env_name.lower()}-")
+            for env_name in settings.NON_PROD_ENVS
+        )
     )
 
 

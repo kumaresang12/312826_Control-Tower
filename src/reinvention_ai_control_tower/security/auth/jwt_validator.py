@@ -3,7 +3,9 @@ JWT Validator using JWKS endpoint.
 Public keys are fetched dynamically from Keycloak — no static key needed.
 Key rotation is handled automatically via kid-based cache refresh.
 Issuer (realm) is resolved dynamically from the token's own 'iss' claim,
-so a single deployment serves any tenant realm without reconfiguration.
+but only for realms hosted under the configured KEYCLOAK_ISSUER base URL.
+If KEYCLOAK_ISSUER points to a specific realm issuer, validation is limited
+to that realm; broader multi-realm support requires configuring a shared base.
 """
 import logging
 from fastapi import Depends, HTTPException, status
@@ -82,8 +84,9 @@ async def _get_signing_key(kid: str, issuer_url: str) -> dict:
 
 async def _validate_token(token: str) -> TokenData:
     """Core RS256 validation using JWKS. Issuer is derived from the token's
-    own 'iss' claim so any tenant realm is accepted without reconfiguration.
-    The issuer must still start with the configured KEYCLOAK_ISSUER base URL."""
+    own 'iss' claim so realms can be selected dynamically within the trusted
+    KEYCLOAK_ISSUER namespace. The issuer must still match or sit under the
+    configured KEYCLOAK_ISSUER base URL."""
     keycloak_base = settings.KEYCLOAK_ISSUER
     if not keycloak_base:
         raise HTTPException(
@@ -124,7 +127,15 @@ async def _validate_token(token: str) -> TokenData:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    signing_key = await _get_signing_key(unverified_header.get("kid"), token_issuer)
+    kid = unverified_header.get("kid")
+    if not kid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token missing kid header",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    signing_key = await _get_signing_key(kid, token_issuer)
 
     # Derive expected audience dynamically from the token's aud claim.
     # aud can be a string ("tools-backend-core") or a list (["control-tower-backend-core", "account"]).

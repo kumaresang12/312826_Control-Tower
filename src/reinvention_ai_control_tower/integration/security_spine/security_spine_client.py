@@ -39,7 +39,17 @@ class SecuritySpineClient:
         if request_context:
             data["resource"] = request_context  # piggyback on existing resource field
         payload = {"data": data}
-        logger.info("Decision API request body: %s", json.dumps(payload, default=str))
+        logger.debug(
+            "Decision API request summary: %s",
+            json.dumps(
+                {
+                    "api": data["api"],
+                    "has_resource": "resource" in data,
+                    "resource_keys": sorted(request_context.keys()) if request_context else [],
+                },
+                default=str,
+            ),
+        )
         # headers = {
         #     "Authorization": f"Bearer {user_token}",
         #     "Content-Type": "application/json",

@@ -448,13 +448,13 @@ RLS policies active on two tables:
 
 #### 6f. OPA Decision Service (`integration/security_spine/security_spine_client.py`)
 - `SecuritySpineClient.evaluate_policy(user_token, api_uri, api_verb, request_context)` calls `POST /v1/policies/decide` at `SECURITY_SPINE_URL`
-- `require_decision(api_uri, api_verb)` — FastAPI dependency used by all Telemetry and Evidence endpoints:
+- `require_decision(api_uri, api_verb)` — FastAPI dependency used by Telemetry, Evidence, and Admin endpoints:
   1. Extracts JWT from `Authorization: Bearer` header
   2. Reads request body as context for `POST`/`PUT`/`PATCH`
   3. Calls `SecuritySpineClient.evaluate_policy()`
   4. Returns **HTTP 403** if `decision != "allow"`; fails closed on timeout or Security Spine error
-- **Dev-mode bypass:** all three conditions required — `AUTH_DEV_MODE=true` + non-prod `APP_ENV` + empty `JWT_SECRET_KEY`; returns `allow` without calling Security Spine
-- **Scope:** 15 endpoints protected — 8 telemetry (`/v1/telemetry/*`) + 7 evidence (`/v1/evidence/*`); admin endpoints use local RBAC (`require_permission()`) instead
+- **Dev-mode bypass:** requires `AUTH_DEV_MODE=true` and a non-production `APP_ENV` (exact match or `<name>-...` variant from `NON_PROD_ENVS`); returns `allow` without calling Security Spine
+- **Scope:** Telemetry, Evidence, and Admin API routes use Decision API checks via `require_decision()`. Admin handlers also apply local permission checks via `require_permission()`.
 
 ---
 
@@ -914,14 +914,14 @@ Anomaly Detection Engine │  reads    │   —     │    —     │  —   �
 Evidence Export Worker   │     —     │   —     │   RW     │  —   │  W   │  W   │   —   │  RW   │   —     │    —     │
 Export Event Bridge      │     —     │   —     │    —     │  —   │  —   │  —   │   W   │  R    │   —     │    —     │
 API Layer (evidence)     │     —     │   —     │  calls   │  —   │  R   │  R   │  R    │  W    │   —     │  calls   │
-API Layer (admin)        │     —     │   —     │    —     │  —   │  RW  │  —   │   —   │  —    │   —     │    —     │
+API Layer (admin)        │     —     │   —     │  calls   │  —   │  RW  │  —   │   —   │  —    │   —     │    —     │
 API Layer (telemetry)    │  calls    │   R     │    —     │  —   │  R   │  —   │   —   │  —    │   R     │  calls   │
 MetricsCollector         │  called   │   —     │  called  │ served│  —  │  —   │   —   │  —    │   —     │    —     │
 Health Polling System    │     —     │   —     │    —     │  —   │  —   │  —   │   W   │  —    │   —     │    —     │
 ```
 
 > Health Polling System writes to Redis only. The Telemetry API reads those Redis keys via `health_service.py`.
-> Security Spine (Sec.Spine) column: `calls` = `require_decision()` calls `POST /v1/policies/decide` on every request. Evidence and Telemetry API layers call it; Admin API uses local RBAC instead.
+> Security Spine (Sec.Spine) column: `calls` = `require_decision()` calls `POST /v1/policies/decide` on every request. Evidence, Telemetry, and Admin API layers call it. Admin API also enforces local RBAC via `require_permission()`.
 
 ---
 

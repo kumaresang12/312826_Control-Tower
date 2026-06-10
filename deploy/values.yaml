@@ -15,7 +15,7 @@ values:
   KEYCLOAK_REALM_NAME:          "ssm:///${ENVIRONMENT}/riai/keycloak/realm_name"
   MINIO_ACCESS_KEY:             "ssm:///${ENVIRONMENT}/riai/minio/access_key"
   MINIO_SECRET_KEY:             "ssm:///${ENVIRONMENT}/riai/minio/secret_key"
-  TIMESCALEDB_CONNECTION_STRING:"ssm:///${ENVIRONMENT}/riai/timescaledb/connection_string"
+  TIMESCALEDB_CONNECTION_STRING: "ssm:///${ENVIRONMENT}/riai/timescaledb/connection_string"
   # LITELLM_PG_EXPORTER_DSN:    "ssm:///${ENVIRONMENT}/riai/litellm/postgres/connection_string"
   LITELLM_API_KEY:              "ssm:///${ENVIRONMENT}/riai/litellm/keys/key-tools-tenant1"
   AURORA_CLUSTER_ENDPOINT:      "ssm:///${ENVIRONMENT}/riai/aurora/cluster_endpoint"

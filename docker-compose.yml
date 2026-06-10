@@ -238,11 +238,7 @@ services:
     image: reinvention/control-tower:latest
     container_name: control-tower-api
     ports:
-      # Host 18005 → container 8005. Windows http.sys owns host port 8005 (it
-      # answers with Server: Microsoft-HTTPAPI/2.0 + NTLM), which intercepts
-      # localhost:8005 from Windows apps like Postman. Publishing on 18005 avoids
-      # that collision — use http://localhost:18005 everywhere.
-      - "18005:8005"
+      - "8005:8005"
     environment:
       - APP_ENV=dev
       - AUTH_DEV_MODE=false

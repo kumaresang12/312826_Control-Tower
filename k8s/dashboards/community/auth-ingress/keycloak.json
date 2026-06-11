@@ -1,4 +1,4 @@
-{
+﻿{
   "__inputs": [],
   "__requires": [
     {
@@ -2361,28 +2361,60 @@
         "type": "datasource"
       },
       {
-        "allFormat": "",
-        "allValue": "",
-        "current": {},
-        "datasource": "$Datasource",
-        "definition": "label_values(keycloak_logins,kubernetes_pod_name)",
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "keycloak",
+          "value": "keycloak"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(up{job=\"keycloak\"}, job)",
         "hide": 0,
-        "includeAll": false,
-        "label": "Instance",
-        "multi": false,
-        "multiFormat": "",
-        "name": "instance",
+        "includeAll": true,
+        "label": "Job",
+        "multi": true,
+        "name": "job",
         "options": [],
-        "query": "label_values(keycloak_logins,kubernetes_pod_name)",
-        "refresh": 1,
+        "query": {
+          "query": "label_values(up{job=\"keycloak\"}, job)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
         "regex": "",
         "skipUrlSync": false,
         "sort": 0,
-        "tagValuesQuery": "",
-        "tags": [],
-        "tagsQuery": "",
-        "type": "query",
-        "useTags": false
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": false,
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(up{job=~\"$job\"}, instance)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Pod / Instance",
+        "multi": true,
+        "name": "instance",
+        "options": [],
+        "query": {
+          "query": "label_values(up{job=~\"$job\"}, instance)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
       },
       {
         "allFormat": "",

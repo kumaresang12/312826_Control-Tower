@@ -1,8 +1,8 @@
-{
+﻿{
   "title": "CT Redis",
   "uid": "ct-redis-001",
   "schemaVersion": 38,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
   "time": {
     "from": "now-1h",
@@ -24,7 +24,7 @@
       },
       "targets": [
         {
-          "expr": "redis_uptime_in_seconds{job=\"redis\"}",
+          "expr": "redis_uptime_in_seconds{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "uptime",
           "refId": "A",
           "instant": true
@@ -71,7 +71,7 @@
       },
       "targets": [
         {
-          "expr": "redis_connected_clients{job=\"redis\"}",
+          "expr": "redis_connected_clients{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "clients",
           "refId": "A",
           "instant": true
@@ -122,7 +122,7 @@
       },
       "targets": [
         {
-          "expr": "redis_memory_used_bytes{job=\"redis\"}",
+          "expr": "redis_memory_used_bytes{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "used",
           "refId": "A",
           "instant": true
@@ -171,7 +171,7 @@
       },
       "targets": [
         {
-          "expr": "redis_memory_used_bytes{job=\"redis\"} / redis_memory_max_bytes{job=\"redis\"} * 100",
+          "expr": "redis_memory_used_bytes{job=~\"$job\", instance=~\"$instance\"} / redis_memory_max_bytes{job=~\"$job\", instance=~\"$instance\"} * 100",
           "legendFormat": "usage %",
           "refId": "A",
           "instant": true
@@ -220,7 +220,7 @@
       },
       "targets": [
         {
-          "expr": "redis_blocked_clients{job=\"redis\"}",
+          "expr": "redis_blocked_clients{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "blocked",
           "refId": "A",
           "instant": true
@@ -271,7 +271,7 @@
       },
       "targets": [
         {
-          "expr": "redis_up{job=\"redis\"}",
+          "expr": "redis_up{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "up",
           "refId": "A",
           "instant": true
@@ -336,7 +336,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(redis_commands_total{job=\"redis\"}[1m]))",
+          "expr": "sum(rate(redis_commands_total{job=~\"$job\", instance=~\"$instance\"}[1m]))",
           "legendFormat": "commands/sec",
           "refId": "A"
         }
@@ -369,12 +369,12 @@
       },
       "targets": [
         {
-          "expr": "rate(redis_keyspace_hits_total{job=\"redis\"}[1m])",
+          "expr": "rate(redis_keyspace_hits_total{job=~\"$job\", instance=~\"$instance\"}[1m])",
           "legendFormat": "hits",
           "refId": "A"
         },
         {
-          "expr": "rate(redis_keyspace_misses_total{job=\"redis\"}[1m])",
+          "expr": "rate(redis_keyspace_misses_total{job=~\"$job\", instance=~\"$instance\"}[1m])",
           "legendFormat": "misses",
           "refId": "B"
         }
@@ -406,12 +406,12 @@
       },
       "targets": [
         {
-          "expr": "redis_memory_used_bytes{job=\"redis\"}",
+          "expr": "redis_memory_used_bytes{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "used",
           "refId": "A"
         },
         {
-          "expr": "redis_memory_max_bytes{job=\"redis\"}",
+          "expr": "redis_memory_max_bytes{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "max",
           "refId": "B"
         }
@@ -443,12 +443,12 @@
       },
       "targets": [
         {
-          "expr": "rate(redis_net_input_bytes_total{job=\"redis\"}[1m])",
+          "expr": "rate(redis_net_input_bytes_total{job=~\"$job\", instance=~\"$instance\"}[1m])",
           "legendFormat": "input",
           "refId": "A"
         },
         {
-          "expr": "rate(redis_net_output_bytes_total{job=\"redis\"}[1m])",
+          "expr": "rate(redis_net_output_bytes_total{job=~\"$job\", instance=~\"$instance\"}[1m])",
           "legendFormat": "output",
           "refId": "B"
         }
@@ -480,7 +480,7 @@
       },
       "targets": [
         {
-          "expr": "redis_db_keys{job=\"redis\"}",
+          "expr": "redis_db_keys{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "db={{db}}",
           "refId": "A"
         }
@@ -512,12 +512,12 @@
       },
       "targets": [
         {
-          "expr": "redis_db_expiring_keys{job=\"redis\"}",
+          "expr": "redis_db_expiring_keys{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "expiring db={{db}}",
           "refId": "A"
         },
         {
-          "expr": "redis_db_keys{job=\"redis\"} - redis_db_expiring_keys{job=\"redis\"}",
+          "expr": "redis_db_keys{job=~\"$job\", instance=~\"$instance\"} - redis_db_expiring_keys{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "non-expiring db={{db}}",
           "refId": "B"
         }
@@ -549,12 +549,12 @@
       },
       "targets": [
         {
-          "expr": "rate(redis_expired_keys_total{job=\"redis\"}[1m])",
+          "expr": "rate(redis_expired_keys_total{job=~\"$job\", instance=~\"$instance\"}[1m])",
           "legendFormat": "expired",
           "refId": "A"
         },
         {
-          "expr": "rate(redis_evicted_keys_total{job=\"redis\"}[1m])",
+          "expr": "rate(redis_evicted_keys_total{job=~\"$job\", instance=~\"$instance\"}[1m])",
           "legendFormat": "evicted",
           "refId": "B"
         }
@@ -586,12 +586,12 @@
       },
       "targets": [
         {
-          "expr": "redis_connected_clients{job=\"redis\"}",
+          "expr": "redis_connected_clients{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "connected",
           "refId": "A"
         },
         {
-          "expr": "redis_blocked_clients{job=\"redis\"}",
+          "expr": "redis_blocked_clients{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "blocked",
           "refId": "B"
         }
@@ -608,5 +608,65 @@
         }
       }
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": false,
+          "text": "redis",
+          "value": "redis"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(up{job=\"redis\"}, job)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Scrape Job",
+        "multi": true,
+        "name": "job",
+        "options": [],
+        "query": {
+          "query": "label_values(up{job=\"redis\"}, job)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(up{job=~\"$job\"}, instance)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Pod / Instance",
+        "multi": true,
+        "name": "instance",
+        "options": [],
+        "query": {
+          "query": "label_values(up{job=~\"$job\"}, instance)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  }
 }

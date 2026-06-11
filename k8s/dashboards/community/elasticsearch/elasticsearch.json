@@ -1,4 +1,4 @@
-{
+﻿{
   "__inputs": [],
   "__requires": [
     {
@@ -6289,26 +6289,32 @@
         "type": "datasource"
       },
       {
-        "allValue": null,
-        "datasource": "$datasource",
-        "definition": "label_values(elasticsearch_cluster_health_status, job)",
-        "error": null,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "elasticsearch",
+          "value": "elasticsearch"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(up{job=\"elasticsearch\"}, job)",
         "hide": 0,
-        "includeAll": false,
-        "label": null,
-        "multi": false,
+        "includeAll": true,
+        "label": "Job",
+        "multi": true,
         "name": "job",
         "options": [],
-        "query": "label_values(elasticsearch_cluster_health_status, job)",
-        "refresh": 1,
+        "query": {
+          "query": "label_values(up{job=\"elasticsearch\"}, job)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
         "regex": "",
         "skipUrlSync": false,
         "sort": 0,
-        "tagValuesQuery": "",
-        "tags": [],
-        "tagsQuery": "",
-        "type": "query",
-        "useTags": false
+        "type": "query"
       },
       {
         "allValue": null,
@@ -6355,26 +6361,32 @@
         "useTags": false
       },
       {
-        "allValue": null,
-        "datasource": "$datasource",
-        "definition": "label_values(elasticsearch_indices_docs{job=\"$job\",job=\"$job\", cluster=\"$cluster\", name!=\"\"},instance)",
-        "error": null,
+        "allValue": ".*",
+        "current": {
+          "selected": false,
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(up{job=~\"$job\"}, instance)",
         "hide": 0,
-        "includeAll": false,
-        "label": "",
-        "multi": false,
+        "includeAll": true,
+        "label": "Pod / Instance",
+        "multi": true,
         "name": "instance",
         "options": [],
-        "query": "label_values(elasticsearch_indices_docs{job=\"$job\", cluster=\"$cluster\", name!=\"\"},instance)",
-        "refresh": 1,
+        "query": {
+          "query": "label_values(up{job=~\"$job\"}, instance)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
         "regex": "",
         "skipUrlSync": false,
-        "sort": 1,
-        "tagValuesQuery": null,
-        "tags": [],
-        "tagsQuery": null,
-        "type": "query",
-        "useTags": false
+        "sort": 0,
+        "type": "query"
       }
     ]
   },

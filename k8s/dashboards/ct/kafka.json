@@ -1,8 +1,8 @@
-{
+﻿{
   "title": "CT Kafka Monitoring",
   "uid": "ct-kafka-001",
   "schemaVersion": 38,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
   "time": {
     "from": "now-1h",
@@ -24,7 +24,7 @@
       },
       "targets": [
         {
-          "expr": "kafka_consumergroup_lag{job=\"kafka\"}",
+          "expr": "kafka_consumergroup_lag{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "{{consumergroup}} / {{topic}}",
           "refId": "A"
         }
@@ -56,7 +56,7 @@
       },
       "targets": [
         {
-          "expr": "kafka_consumergroup_lag{job=\"kafka\"}",
+          "expr": "kafka_consumergroup_lag{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "{{consumergroup}}",
           "refId": "A",
           "instant": true
@@ -110,7 +110,7 @@
       },
       "targets": [
         {
-          "expr": "rate(kafka_topic_partition_current_offset{job=\"kafka\",topic!~\"__.*|.*[.]dlq\"}[1m])",
+          "expr": "rate(kafka_topic_partition_current_offset{job=~\"$job\", instance=~\"$instance\",topic!~\"__.*|.*[.]dlq\"}[1m])",
           "legendFormat": "{{topic}}",
           "refId": "A"
         }
@@ -142,7 +142,7 @@
       },
       "targets": [
         {
-          "expr": "kafka_topic_partition_current_offset{job=\"kafka\",topic!~\"__.*\"}",
+          "expr": "kafka_topic_partition_current_offset{job=~\"$job\", instance=~\"$instance\",topic!~\"__.*\"}",
           "legendFormat": "{{topic}}",
           "refId": "A",
           "instant": true
@@ -180,7 +180,7 @@
       },
       "targets": [
         {
-          "expr": "kafka_consumergroup_current_offset{job=\"kafka\"}",
+          "expr": "kafka_consumergroup_current_offset{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "{{consumergroup}}",
           "refId": "A",
           "instant": true
@@ -217,7 +217,7 @@
       },
       "targets": [
         {
-          "expr": "kafka_topic_partition_current_offset{job=\"kafka\",topic=~\".*[.]dlq\"}",
+          "expr": "kafka_topic_partition_current_offset{job=~\"$job\", instance=~\"$instance\",topic=~\".*[.]dlq\"}",
           "legendFormat": "{{topic}}",
           "refId": "A",
           "instant": true
@@ -267,7 +267,7 @@
       },
       "targets": [
         {
-          "expr": "kafka_brokers{job=\"kafka\"}",
+          "expr": "kafka_brokers{job=~\"$job\", instance=~\"$instance\"}",
           "legendFormat": "Brokers",
           "refId": "A",
           "instant": true
@@ -313,7 +313,7 @@
       },
       "targets": [
         {
-          "expr": "kafka_consumergroup_members{job=\"kafka\",consumergroup=~\"ct-.*\"}",
+          "expr": "kafka_consumergroup_members{job=~\"$job\", instance=~\"$instance\",consumergroup=~\"ct-.*\"}",
           "legendFormat": "{{consumergroup}}",
           "refId": "A",
           "instant": true
@@ -335,5 +335,65 @@
         "colorMode": "value"
       }
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": false,
+          "text": "kafka",
+          "value": "kafka"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(up{job=\"kafka\"}, job)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Scrape Job",
+        "multi": true,
+        "name": "job",
+        "options": [],
+        "query": {
+          "query": "label_values(up{job=\"kafka\"}, job)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(up{job=~\"$job\"}, instance)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Pod / Instance",
+        "multi": true,
+        "name": "instance",
+        "options": [],
+        "query": {
+          "query": "label_values(up{job=~\"$job\"}, instance)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  }
 }

@@ -34,6 +34,9 @@ data:
         url: http://prometheus:9090
         uid: prometheus
         isDefault: true
+        jsonData:
+          # Keep Grafana interval macros stable for PromQL range selectors.
+          timeInterval: 5s
         editable: true
 
       - name: Loki

@@ -30,6 +30,7 @@ GRAFANA_URL = "http://localhost:3000"
 GRAFANA_USER = "admin"
 GRAFANA_PASS = "admin"
 GRAFANA_COM = "https://grafana.com/api/dashboards"
+PROM_TIME_INTERVAL = "5s"
 K8S_DASHBOARDS_YAML = (
     Path(__file__).parent / "k8s" / "observability-stack" / "grafana-dashboards.yaml"
 )
@@ -85,6 +86,14 @@ def _post(url, payload):
         return json.loads(r.read())
 
 
+def _put(url, payload):
+    """Send an HTTP PUT request to Grafana and return parsed JSON."""
+    data = json.dumps(payload).encode()
+    req = urllib.request.Request(url, data=data, headers=_headers(), method="PUT")
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read())
+
+
 def _delete(path):
     req = urllib.request.Request(
         f"{GRAFANA_URL}{path}", headers=_headers(), method="DELETE"
@@ -94,6 +103,41 @@ def _delete(path):
             return json.loads(r.read())
     except (urllib.error.HTTPError, urllib.error.URLError):
         pass
+
+
+def ensure_prometheus_interval():
+    """Ensure Prometheus datasource has jsonData.timeInterval for $__rate_interval stability."""
+    name = DS_NAME["prometheus"]
+    try:
+        ds = _get(f"{GRAFANA_URL}/api/datasources/name/{urllib.request.quote(name)}")
+    except urllib.error.HTTPError:
+        print(f"  WARNING: datasource '{name}' not found; skipping interval enforcement")
+        return
+
+    json_data = ds.get("jsonData") or {}
+    if json_data.get("timeInterval") == PROM_TIME_INTERVAL:
+        print(f"  [OK]  datasource '{name}' timeInterval already {PROM_TIME_INTERVAL}")
+        return
+
+    json_data["timeInterval"] = PROM_TIME_INTERVAL
+    payload = {
+        "id": ds["id"],
+        "uid": ds["uid"],
+        "orgId": ds.get("orgId", 1),
+        "name": ds["name"],
+        "type": ds["type"],
+        "access": ds.get("access", "proxy"),
+        "url": ds.get("url", "http://prometheus:9090"),
+        "basicAuth": ds.get("basicAuth", False),
+        "isDefault": ds.get("isDefault", True),
+        "jsonData": json_data,
+    }
+    try:
+        _put(f"{GRAFANA_URL}/api/datasources/uid/{ds['uid']}", payload)
+        print(f"  [OK]  datasource '{name}' timeInterval set to {PROM_TIME_INTERVAL}")
+    except urllib.error.HTTPError as e:
+        body = e.read().decode()
+        print(f"  [ERR] failed to update datasource '{name}': HTTP {e.code} — {body[:250]}")
 
 
 # ─── Datasource UID resolution ────────────────────────────────────────────────
@@ -320,6 +364,9 @@ def main():
 
     if not wait_for_grafana():
         sys.exit(1)
+
+    print("\n── Datasource checks ─────────────────────────────────────────")
+    ensure_prometheus_interval()
 
     for plugin in ("prometheus", "loki", "jaeger"):
         get_ds_uid(plugin)

@@ -2429,15 +2429,19 @@
     "list": [
       {
         "allFormat": "",
-        "allValue": "",
-        "current": {},
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
         "datasource": {
           "type": "prometheus",
           "uid": "prometheus"
         },
         "definition": "label_values(keycloak_logins,kubernetes_pod_name)",
         "hide": 0,
-        "includeAll": false,
+        "includeAll": true,
         "label": "Instance",
         "multi": false,
         "multiFormat": "",
@@ -2456,15 +2460,19 @@
       },
       {
         "allFormat": "",
-        "allValue": "",
-        "current": {},
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
         "datasource": {
           "type": "prometheus",
           "uid": "prometheus"
         },
         "definition": "",
         "hide": 0,
-        "includeAll": false,
+        "includeAll": true,
         "label": "Realm",
         "multi": false,
         "multiFormat": "",
@@ -2483,21 +2491,25 @@
       },
       {
         "allFormat": "",
-        "allValue": "",
-        "current": {},
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
         "datasource": {
           "type": "prometheus",
           "uid": "prometheus"
         },
         "definition": "",
         "hide": 0,
-        "includeAll": false,
+        "includeAll": true,
         "label": "ClientId",
         "multi": false,
         "multiFormat": "",
         "name": "ClientId",
         "options": [],
-        "query": "label_values(keycloak_logins{provider=\"keycloak\",realm=\"$realm\"},client_id)",
+        "query": "label_values(keycloak_logins{provider=\"keycloak\",realm=~\"$realm\"},client_id)",
         "refresh": 1,
         "regex": "",
         "skipUrlSync": false,

@@ -53,39 +53,6 @@ data:
         limit_mib: 1024
         spike_limit_mib: 256
 
-      # Enrich every log/span with Kubernetes metadata (pod, node, namespace,
-      # deployment, …) by resolving the SENDER'S pod IP against the Kubernetes
-      # API. Without this, OTLP logs/traces only carry app-level resource
-      # attributes (service.name, service.namespace) and no pod/k8s identity.
-      # Needs the ServiceAccount + ClusterRole defined at the bottom of this
-      # file; with no RBAC it silently enriches nothing.
-      # NOTE: works only in-cluster (EKS) — it is a no-op in plain Docker.
-      k8sattributes:
-        auth_type: serviceAccount
-        passthrough: false
-        extract:
-          metadata:
-            - k8s.namespace.name
-            - k8s.pod.name
-            - k8s.pod.uid
-            - k8s.node.name
-            - k8s.deployment.name
-            - k8s.replicaset.name
-            - k8s.container.name
-          labels:
-            - tag_name: app
-              key: app
-              from: pod
-        # On EKS (AWS VPC CNI) pods have real routable IPs, so the sender's
-        # source IP is its true pod IP — `connection` association works for a
-        # central collector. `k8s.pod.ip` is preferred when the SDK sets it.
-        pod_association:
-          - sources:
-              - from: resource_attribute
-                name: k8s.pod.ip
-          - sources:
-              - from: connection
-
     exporters:
       # Export traces to Jaeger
       otlp/jaeger:
@@ -127,12 +94,12 @@ data:
       pipelines:
         traces:
           receivers: [otlp]
-          processors: [memory_limiter, k8sattributes, resource, batch]
+          processors: [memory_limiter, batch, resource]
           exporters: [otlp/jaeger]
 
         logs:
           receivers: [otlp]
-          processors: [memory_limiter, k8sattributes, resource, batch]
+          processors: [memory_limiter, batch, resource]
           exporters: [otlphttp/loki]
 
         metrics:
@@ -165,8 +132,6 @@ spec:
         app: otel-collector
         component: observability
     spec:
-      # SA bound to the ClusterRole below so k8sattributes can read pods/nodes/etc.
-      serviceAccountName: otel-collector
       containers:
         - name: otel-collector
           image: otel/opentelemetry-collector-contrib:0.107.0
@@ -257,47 +222,3 @@ spec:
       port: 55679
       targetPort: 55679
       protocol: TCP
----
-# ── RBAC for the k8sattributes processor ────────────────────────────────────
-# Standard Kubernetes RBAC — talks to the k8s API server, NOT to AWS, so this
-# needs NO IRSA / IAM role on EKS. The collector's pod uses this SA's token to
-# look up pod/node/namespace/workload metadata.
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: otel-collector
-  namespace: control-tower
-  labels:
-    app: otel-collector
-    component: observability
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: otel-collector-k8sattributes
-  labels:
-    app: otel-collector
-    component: observability
-rules:
-  - apiGroups: [""]
-    resources: ["pods", "namespaces", "nodes"]
-    verbs: ["get", "list", "watch"]
-  - apiGroups: ["apps"]
-    resources: ["replicasets", "deployments"]
-    verbs: ["get", "list", "watch"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: otel-collector-k8sattributes
-  labels:
-    app: otel-collector
-    component: observability
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: otel-collector-k8sattributes
-subjects:
-  - kind: ServiceAccount
-    name: otel-collector
-    namespace: control-tower

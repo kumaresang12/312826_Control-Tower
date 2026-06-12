@@ -129,21 +129,28 @@ spec:
                 secretKeyRef:
                   name: control-tower-secrets
                   key: LITELLM_API_KEY
-            - name: PAGERDUTY_ROUTING_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: control-tower-secrets
-                  key: PAGERDUTY_ROUTING_KEY
-            - name: PAGERDUTY_REST_API_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: control-tower-secrets
-                  key: PAGERDUTY_REST_API_TOKEN
-            - name: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: control-tower-secrets
-                  key: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
+            # --- PagerDuty / Alertmanager webhook (disabled for now) ---
+            # PagerDuty is not in use yet (PAGERDUTY_ENABLED defaults to False),
+            # and these keys are not present in the control-tower-secrets Secret,
+            # so referencing them causes CreateContainerConfigError on rollout.
+            # Re-enable by adding the keys to control-tower-secrets and uncommenting.
+            # NOTE: with ALERTMANAGER_WEBHOOK_BEARER_TOKEN unset, the internal
+            # alert-ingest webhook accepts requests without bearer-token auth.
+            # - name: PAGERDUTY_ROUTING_KEY
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: control-tower-secrets
+            #       key: PAGERDUTY_ROUTING_KEY
+            # - name: PAGERDUTY_REST_API_TOKEN
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: control-tower-secrets
+            #       key: PAGERDUTY_REST_API_TOKEN
+            # - name: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: control-tower-secrets
+            #       key: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
 
           livenessProbe:
             httpGet:

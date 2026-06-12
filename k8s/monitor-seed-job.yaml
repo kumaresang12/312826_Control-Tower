@@ -1,10 +1,12 @@
 # MANUAL / AD-HOC seed Job.
 #
-# Automatic seeding on every deploy is handled by the `monitor-catalog-seed`
-# initContainer on the api Deployment (k8s/deployment.yml) — that re-runs on
-# each rollout and is the supported path. This standalone Job is NOT in
-# kustomization.yaml; use it only for an out-of-band re-seed without rolling
-# the api, e.g. after editing catalog.py and rebuilding the image:
+# Automatic seeding on every deploy is handled in-process by the api itself:
+# the FastAPI lifespan calls seed_monitors.seed() right after init_db() when
+# SEED_MONITORS_ON_STARTUP=true (set on the api Deployment, k8s/deployment.yml).
+# That re-runs on each rollout / restart and is the supported path. This
+# standalone Job is NOT in kustomization.yaml; use it only for an out-of-band
+# re-seed without rolling the api, e.g. after editing catalog.py and rebuilding
+# the image:
 #
 #   kubectl delete job control-tower-monitor-seed -n control-tower --ignore-not-found
 #   kubectl apply  -f k8s/monitor-seed-job.yaml

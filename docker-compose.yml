@@ -271,6 +271,10 @@ services:
       - CONTROL_TOWER_BASE_URL=${CONTROL_TOWER_BASE_URL:-http://localhost:8005}
       - ALERTMANAGER_WEBHOOK_BEARER_TOKEN=${ALERTMANAGER_WEBHOOK_BEARER_TOKEN:-}
       - DISABLE_CONSUMER=true
+      # Auto-seed the monitor catalog (~107 rows) into monitor_metadata on
+      # startup. Idempotent upsert, runs after init_db() in the api lifespan.
+      # Enabled only on the api so the consumers/scheduler don't race it.
+      - SEED_MONITORS_ON_STARTUP=true
       - MEMORY_API_URL=http://control-tower-memory-consumer:8005
       - MARKETPLACE_API_URL=http://control-tower-marketplace-consumer:8005
       - CANVAS_API_URL=http://control-tower-canvas-consumer:8005

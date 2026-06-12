@@ -1,0 +1,235 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# OpenTelemetry Collector Configuration - Control Tower Central Collector
+# Receives traces, logs, and metrics from Control Tower services via OTLP
+# and fans them out:
+#   - traces  → Jaeger (otlp:4317)
+#   - logs    → Loki   (otlp http :3100)
+#   - metrics → Prometheus (scraped from the collector's :8889 endpoint
+#               via the `prometheus` exporter — see k8s/prometheus.yaml
+#               job `otel-collector-app-metrics`).
+# Note: services ALSO expose their own /metrics on :8005 with app-code
+# prometheus_client counters; that is a separate scrape job
+# (`control-tower`). Auto-instrumentation metrics flow through this
+# collector; hand-written counters do not.
+# ═══════════════════════════════════════════════════════════════════════════
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-config
+  namespace: observability
+data:
+  otel-collector-config.yml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+
+    processors:
+      # Attach Kubernetes metadata (pod/namespace/node) to telemetry.
+      k8sattributes:
+        auth_type: serviceAccount
+        passthrough: false
+        extract:
+          metadata:
+            - k8s.namespace.name
+            - k8s.pod.name
+            - k8s.node.name
+
+      # Batch processing for efficiency
+      batch:
+        timeout: 30s
+        send_batch_size: 5000
+        send_batch_max_size: 10000
+
+      # Add resource attributes
+      resource:
+        attributes:
+          - key: service.namespace
+            value: reinvention-ai
+            action: upsert
+          # - key: deployment.environment
+          #   value: production
+          #   action: upsert
+          - key: collector.type
+            value: central
+            action: upsert
+
+      # Memory limiter to prevent OOM
+      memory_limiter:
+        check_interval: 1s
+        limit_mib: 1024
+        spike_limit_mib: 256
+
+    exporters:
+      # Export traces to Jaeger
+      otlp/jaeger:
+        endpoint: jaeger.observability.svc.cluster.local:4317
+        tls:
+          insecure: true
+
+      # Export logs to Loki using OTLP HTTP exporter
+      # Note: Loki accepts OTLP format via its OTLP endpoint
+      otlphttp/loki:
+        endpoint: http://loki.observability.svc.cluster.local:3100/otlp
+        tls:
+          insecure: true
+
+      # Expose auto-instrumentation metrics in Prometheus format on :8889.
+      # Prometheus scrapes this endpoint (see prometheus.yaml job
+      # `otel-collector-app-metrics`). resource_to_telemetry_conversion
+      # promotes resource attrs (service.name, deployment.environment,
+      # service.namespace) to metric labels — without it, you can't
+      # tell which service a metric came from in Grafana.
+      prometheus:
+        endpoint: 0.0.0.0:8889
+        send_timestamps: true
+        metric_expiration: 5m
+        resource_to_telemetry_conversion:
+          enabled: true
+
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+      pprof:
+        endpoint: 0.0.0.0:1777
+      zpages:
+        endpoint: 0.0.0.0:55679
+
+    service:
+      extensions: [health_check, pprof, zpages]
+
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, k8sattributes, batch, resource]
+          exporters: [otlp/jaeger]
+
+        logs:
+          receivers: [otlp]
+          processors: [memory_limiter, k8sattributes, batch, resource]
+          exporters: [otlphttp/loki]
+
+        metrics:
+          receivers: [otlp]
+          processors: [memory_limiter, k8sattributes, batch, resource]
+          exporters: [prometheus]
+
+      telemetry:
+        logs:
+          level: info
+        metrics:
+          address: 0.0.0.0:8888
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  namespace: observability
+  labels:
+    app: otel-collector
+    component: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: otel-collector
+  template:
+    metadata:
+      labels:
+        app: otel-collector
+        component: observability
+    spec:
+      serviceAccountName: otel-collector
+      containers:
+        - name: otel-collector
+          image: otel/opentelemetry-collector-contrib:0.107.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config=/etc/otelcol-contrib/otel-collector-config.yml
+          ports:
+            - name: otlp-grpc
+              containerPort: 4317
+              protocol: TCP
+            - name: otlp-http
+              containerPort: 4318
+              protocol: TCP
+            - name: health
+              containerPort: 13133
+              protocol: TCP
+            - name: pprof
+              containerPort: 1777
+              protocol: TCP
+            - name: zpages
+              containerPort: 55679
+              protocol: TCP
+            - name: metrics
+              containerPort: 8888
+              protocol: TCP
+            - name: prom-exporter
+              containerPort: 8889
+              protocol: TCP
+          volumeMounts:
+            - name: otel-config
+              mountPath: /etc/otelcol-contrib
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 13133
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 13133
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: 512Mi
+              cpu: 100m
+            limits:
+              memory: 1536Mi
+              cpu: 500m
+      volumes:
+        - name: otel-config
+          configMap:
+            name: otel-collector-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  namespace: observability
+  labels:
+    app: otel-collector
+    component: observability
+spec:
+  type: ClusterIP
+  selector:
+    app: otel-collector
+  ports:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: 4317
+      protocol: TCP
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318
+      protocol: TCP
+    - name: metrics
+      port: 8888
+      targetPort: 8888
+      protocol: TCP
+    - name: prom-exporter
+      port: 8889
+      targetPort: 8889
+      protocol: TCP
+    - name: zpages
+      port: 55679
+      targetPort: 55679
+      protocol: TCP

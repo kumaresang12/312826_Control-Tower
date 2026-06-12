@@ -70,6 +70,21 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     KEYCLOAK_ISSUER: str = ""
     KEYCLOAK_AUDIENCE: str = ""
+    # Keycloak coordinates shared across canvas → tools → control-tower.
+    # KEYCLOAK_ISSUER is built from these at deploy time (configmap).
+    KEYCLOAK_URL: str = ""
+    REALM: str = ""
+    # Keycloak signs tokens with RS256, verified against the realm's public
+    # JWKS (not JWT_SECRET_KEY). Mirrors the Tools service implementation.
+    KEYCLOAK_ALGORITHM: str = "RS256"
+    # JWKS endpoint; when empty it is derived from the issuer as
+    # "<KEYCLOAK_ISSUER>/protocol/openid-connect/certs".
+    KEYCLOAK_JWKS_URL: str = ""
+    # When False (dev/sandbox) the token is decoded WITHOUT signature
+    # verification; when True the RS256 signature is verified via JWKS.
+    VERIFY_TOKEN_SIGNATURE: bool = False
+    # Fallback tenant when the token carries no tenant_id claim.
+    DEFAULT_TENANT_ID: str = "all"
     ALLOWED_ORIGINS: list[str] = ["*"]
     # Environment names that qualify as non-production for the dev-mode auth bypass.
     # Each entry matches its exact name and any "<name>-..." variant (e.g. "dev-eu").

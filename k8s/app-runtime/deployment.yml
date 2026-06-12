@@ -1,0 +1,170 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: control-tower-api
+  namespace: control-tower
+  labels:
+    app: control-tower-api
+    component: control-tower
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: control-tower-api
+  template:
+    metadata:
+      labels:
+        app: control-tower-api
+        component: control-tower
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: control-tower-api
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: control-tower-api
+      initContainers:
+        - name: kafka-topics-init
+          image: reinvention-ai/control-tower-api:latest
+          imagePullPolicy: Always
+          command:
+            - python3
+            - -c
+            - |
+              from confluent_kafka.admin import AdminClient, NewTopic
+              import os, sys
+
+              bootstrap = os.environ.get('KAFKA_BOOTSTRAP_SERVERS')
+              admin = AdminClient({'bootstrap.servers': bootstrap})
+
+              topics = [
+                  NewTopic('hub',                                    num_partitions=1, replication_factor=1),
+                  NewTopic('tools',                                  num_partitions=1, replication_factor=1),
+                  NewTopic('canvas',                                 num_partitions=1, replication_factor=1),
+                  NewTopic('connectors',                             num_partitions=1, replication_factor=1),
+                  NewTopic('memory',                                 num_partitions=1, replication_factor=1),
+                  NewTopic('marketplace',                            num_partitions=1, replication_factor=1),
+                  NewTopic('controltower.evidence.export.requests',  num_partitions=2, replication_factor=1),
+                  NewTopic('controltower.evidence.export.status',    num_partitions=2, replication_factor=1),
+              ]
+
+              futures = admin.create_topics(topics)
+              failed = False
+              for topic, future in futures.items():
+                  try:
+                      future.result()
+                      print(f'Created topic: {topic}')
+                  except Exception as e:
+                      if 'TOPIC_ALREADY_EXISTS' in str(e):
+                          print(f'Topic already exists (ok): {topic}')
+                      else:
+                          print(f'ERROR creating {topic}: {e}', file=sys.stderr)
+                          failed = True
+              sys.exit(1 if failed else 0)
+          envFrom:
+            - configMapRef:
+                name: control-tower-config
+          env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+      containers:
+        - name: control-tower-api
+          image: reinvention-ai/control-tower-api:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8005
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: control-tower-config
+          env:
+            # API-only flags (override / supplement configmap)
+            - name: PROMETHEUS_PORT
+              value: "9090"
+            - name: DISABLE_CONSUMER
+              value: "true"
+            # Per-component OTEL service name (overrides configmap's generic "control-tower")
+            - name: OTEL_SERVICE_NAME
+              value: "control-tower-api"
+            # Module API URLs come from ConfigMap (envFrom) — do not override here.
+            # Point inter-service calls at in-cluster consumer Services
+            # - name: HUB_API_URL
+            #   value: "http://hub-consumer:8005"
+            # - name: TOOLS_API_URL
+            #   value: "http://tools-consumer:8005"
+            # - name: CANVAS_API_URL
+            #   value: "http://canvas-consumer:8005"
+            # - name: CONNECTORS_API_URL
+            #   value: "http://connectors-consumer:8005"
+            # - name: MEMORY_API_URL
+            #   value: "http://memory-consumer:8005"
+            # - name: MARKETPLACE_API_URL
+            #   value: "http://marketplace-consumer:8005"
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: control-tower-secrets
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: control-tower-secrets
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: control-tower-secrets
+                  key: LITELLM_API_KEY
+            - name: PAGERDUTY_ROUTING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: control-tower-secrets
+                  key: PAGERDUTY_ROUTING_KEY
+            - name: PAGERDUTY_REST_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: control-tower-secrets
+                  key: PAGERDUTY_REST_API_TOKEN
+            - name: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: control-tower-secrets
+                  key: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8005
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8005
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"

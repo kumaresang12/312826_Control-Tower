@@ -177,9 +177,9 @@ class LokiClient:
             message=message,
             service=stream.get("service_name", stream.get("otelServiceName", "unknown")),
             namespace=stream.get("service_namespace") or stream.get("namespace") or "unknown",
-            pod=stream.get("pod", "unknown"),
-            container=stream.get("container"),
-            node=stream.get("node"),
+            pod=stream.get("pod") or stream.get("k8s_pod_name") or "unknown",
+            container=stream.get("container") or stream.get("k8s_container_name"),
+            node=stream.get("node") or stream.get("k8s_node_name"),
             trace_id=stream.get("trace_id", stream.get("otelTraceID")),
             span_id=stream.get("span_id", stream.get("otelSpanID")),
             labels=stream,  # Keep all labels

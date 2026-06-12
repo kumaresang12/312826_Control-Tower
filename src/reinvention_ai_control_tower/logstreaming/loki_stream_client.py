@@ -248,8 +248,11 @@ class LokiStreamClient:
         namespace = stream_labels.get("service_namespace") or stream_labels.get("namespace") or "unknown"
         trace_id = stream_labels.get("otelTraceID") or stream_labels.get("trace_id")
         span_id = stream_labels.get("otelSpanID") or stream_labels.get("span_id")
-        pod = stream_labels.get("pod")
-        container = stream_labels.get("container")
+        # OTLP logs enriched by the collector's k8sattributes processor carry
+        # k8s_pod_name / k8s_container_name; Promtail logs use the short pod /
+        # container labels.
+        pod = stream_labels.get("pod") or stream_labels.get("k8s_pod_name")
+        container = stream_labels.get("container") or stream_labels.get("k8s_container_name")
         
         # Try to parse log line as JSON to extract message
         message = log_line

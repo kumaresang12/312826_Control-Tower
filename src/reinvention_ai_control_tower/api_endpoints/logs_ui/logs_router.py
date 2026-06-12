@@ -409,8 +409,8 @@ async def get_event_detail(
             service_info=ServiceInfo(
                 service=labels.get("service_name", service),
                 environment=labels.get("deployment_environment"),
-                namespace=labels.get("service_namespace") or labels.get("namespace"),
-                host=labels.get("host_name") or labels.get("host.name") or labels.get("node"),
+                namespace=labels.get("service_namespace") or labels.get("namespace") or labels.get("k8s_namespace_name"),
+                host=labels.get("host_name") or labels.get("host.name") or labels.get("node") or labels.get("k8s_node_name"),
                 pod=labels.get("k8s_pod_name") or labels.get("k8s.pod.name") or labels.get("pod"),
                 region=labels.get("cloud_region") or labels.get("cloud.region"),
                 availability_zone=labels.get("cloud_availability_zone") or labels.get("cloud.availability_zone"),

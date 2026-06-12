@@ -11,8 +11,12 @@ values:
   REDIS_URL:                    "ssm:///${ENVIRONMENT}/riai/redis/url"
   REDIS_PASSWORD:               "ssm:///${ENVIRONMENT}/riai/redis/password"
   ENVIRONMENT:                  "ssm:///${ENVIRONMENT}/riai/environment/name"
-  KEYCLOAK_EXTERNAL_URL:        "ssm:///${ENVIRONMENT}/riai/keycloak/external_url"
-  KEYCLOAK_REALM_NAME:          "ssm:///${ENVIRONMENT}/riai/keycloak/realm_name"
+  # Keycloak coordinates — shared across canvas → tools → control-tower
+  # (same realm/IdP for the whole auth chain). Sourced from the canvas-scoped
+  # SSM params, matching the Tools service.
+  KEYCLOAK_URL:                 "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/url"
+  REALM:                        "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/realm"
+  KEYCLOAK_JWKS_URL:            "ssm:///${ENVIRONMENT}/riai/keycloak/oidc/jwks_url"
   MINIO_ACCESS_KEY:             "ssm:///${ENVIRONMENT}/riai/minio/access_key"
   MINIO_SECRET_KEY:             "ssm:///${ENVIRONMENT}/riai/minio/secret_key"
   TIMESCALEDB_CONNECTION_STRING: "ssm:///${ENVIRONMENT}/riai/timescaledb/connection_string"
@@ -33,8 +37,9 @@ localDefaults:
   REDIS_URL: "redis://localhost:6379"
   REDIS_PASSWORD: "devpassword"
   ENVIRONMENT: "local"
-  KEYCLOAK_EXTERNAL_URL: "http://localhost:8080"
-  KEYCLOAK_REALM_NAME: "reinvention-ai"
+  KEYCLOAK_URL: "http://localhost:8080"
+  REALM: "reinvention-ai"
+  KEYCLOAK_JWKS_URL: "http://localhost:8080/realms/reinvention-ai/protocol/openid-connect/certs"
   MINIO_ACCESS_KEY: "minioadmin"
   MINIO_SECRET_KEY: "minioadmin"
   TIMESCALEDB_CONNECTION_STRING: "postgresql://postgres:postgres@localhost:5432/control_tower"

@@ -1,12 +1,59 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
+import httpx
 import logging
+import time
 
 from reinvention_ai_control_tower.config import settings
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="not_used")
 logger = logging.getLogger(__name__)
+
+# ── JWKS key cache (Keycloak public signing keys) ───────────────────────────
+# Mirrors the Tools service: fetch the realm's public keys once, cache for a
+# TTL, and refresh on a key-id miss (handles Keycloak key rotation).
+_jwks_cache: dict = {}
+_JWKS_CACHE_TTL = 300  # seconds
+
+
+def _jwks_url() -> str:
+    return (
+        settings.KEYCLOAK_JWKS_URL
+        or f"{settings.KEYCLOAK_ISSUER}/protocol/openid-connect/certs"
+    )
+
+
+def _fetch_jwks() -> dict:
+    """Fetch and cache JWKS keys from Keycloak."""
+    now = time.monotonic()
+    if _jwks_cache.get("keys") and now - _jwks_cache.get("fetched_at", 0) < _JWKS_CACHE_TTL:
+        return _jwks_cache
+    resp = httpx.get(_jwks_url(), timeout=10.0)
+    resp.raise_for_status()
+    data = resp.json()
+    _jwks_cache["keys"] = data.get("keys", [])
+    _jwks_cache["fetched_at"] = now
+    return _jwks_cache
+
+
+def _get_signing_key(kid: str) -> dict:
+    """Return the JWK matching `kid`, refreshing the cache once on a miss."""
+    jwks = _fetch_jwks()
+    for key in jwks.get("keys", []):
+        if key.get("kid") == kid:
+            return key
+    # kid not found — keys may have rotated; force-refresh once and retry.
+    _jwks_cache.clear()
+    jwks = _fetch_jwks()
+    for key in jwks.get("keys", []):
+        if key.get("kid") == kid:
+            return key
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="No matching JWKS key for token kid",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 class TokenData:
@@ -14,7 +61,9 @@ class TokenData:
         self.payload = payload
         self.sub: str = payload.get("sub")
         self.scope: str = payload.get("scope", "")
-        self.tenant_id: str = payload.get("tenant_id")
+        # Keycloak tokens may not carry a tenant_id claim; fall back to the
+        # configured default so non-tenant-scoped requests still resolve.
+        self.tenant_id: str = payload.get("tenant_id") or settings.DEFAULT_TENANT_ID
         # region claim is optional; None means no region-scoped RLS filtering
         self.region: str | None = payload.get("region") or None
         self.realm_roles = payload.get("realm_access", {}).get("roles", [])
@@ -31,41 +80,37 @@ class TokenData:
 def validate_keycloak_token(
     token: str = Depends(oauth2_scheme),
 ) -> TokenData:
-    if not settings.JWT_SECRET_KEY:
-        logger.error("Authentication misconfiguration: JWT_SECRET_KEY missing")
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication service is not configured",
-        )
-
-    if not settings.KEYCLOAK_ISSUER:
-        logger.error("Authentication misconfiguration: KEYCLOAK_ISSUER missing")
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication service is not configured",
-        )
-
-    if not settings.KEYCLOAK_AUDIENCE:
-        logger.error("Authentication misconfiguration: KEYCLOAK_AUDIENCE missing")
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication service is not configured",
-        )
-
     try:
-        payload = jwt.decode(
-            token,
-            settings.JWT_SECRET_KEY,
-            algorithms=[settings.JWT_ALGORITHM],
-            audience=settings.KEYCLOAK_AUDIENCE,
-            issuer=settings.KEYCLOAK_ISSUER,
-            options={
-                "verify_exp": True,
-                "verify_aud": True,
-                "verify_iss": True,
-            },
-        )
+        if settings.VERIFY_TOKEN_SIGNATURE:
+            # Production: verify the RS256 signature against Keycloak's JWKS.
+            if not settings.KEYCLOAK_ISSUER or not settings.KEYCLOAK_AUDIENCE:
+                logger.error(
+                    "Authentication misconfiguration: KEYCLOAK_ISSUER/AUDIENCE missing"
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Authentication service is not configured",
+                )
+            header = jwt.get_unverified_header(token)
+            signing_key = _get_signing_key(header.get("kid"))
+            payload = jwt.decode(
+                token,
+                signing_key,
+                algorithms=[settings.KEYCLOAK_ALGORITHM],
+                audience=settings.KEYCLOAK_AUDIENCE,
+                issuer=settings.KEYCLOAK_ISSUER,
+                options={
+                    "verify_exp": True,
+                    "verify_aud": True,
+                    "verify_iss": True,
+                },
+            )
+        else:
+            # Dev/sandbox: decode the claims without verifying the signature.
+            payload = jwt.get_unverified_claims(token)
 
+    except HTTPException:
+        raise
     except JWTError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -75,9 +120,6 @@ def validate_keycloak_token(
 
     if "sub" not in payload:
         raise HTTPException(401, "Token missing subject")
-
-    if "tenant_id" not in payload:
-        raise HTTPException(401, "tenant_id claim missing")
 
     return TokenData(payload)
 

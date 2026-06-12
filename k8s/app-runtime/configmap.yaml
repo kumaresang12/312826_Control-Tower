@@ -17,10 +17,14 @@ data:
   # ─── Application ───────────────────────────────────────────────────
   APP_ENV: ${ENVIRONMENT}
   AUTH_DEV_MODE: "false"
-  KEYCLOAK_EXTERNAL_URL: ${KEYCLOAK_EXTERNAL_URL}
-  KEYCLOAK_REALM_NAME: ${KEYCLOAK_REALM_NAME}
-  KEYCLOAK_ISSUER: "${KEYCLOAK_EXTERNAL_URL}/realms/${KEYCLOAK_REALM_NAME}"
+  KEYCLOAK_URL: ${KEYCLOAK_URL}
+  REALM: ${REALM}
+  KEYCLOAK_ISSUER: "${KEYCLOAK_URL}/realms/${REALM}"
+  KEYCLOAK_JWKS_URL: ${KEYCLOAK_JWKS_URL}
   KEYCLOAK_AUDIENCE: "control-tower-backend-core"
+  # Verify the token's RS256 signature against Keycloak's JWKS. Set to
+  # "false" in sandbox to decode tokens without signature verification.
+  VERIFY_TOKEN_SIGNATURE: "true"
   LOG_LEVEL: "INFO"
   TENANT_ID: "all"
 

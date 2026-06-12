@@ -135,6 +135,18 @@ def test_memory_stage2_accepts_current_payload_shapes():
             },
         ),
         (
+            "memory.project.init.requested",
+            {
+                "description": "Project Initialization requested with a dedicated Milvus collection",
+                "severity": "info",
+                "project_name": None,
+                "classification_context": "sop",
+                "language": "en",
+                "product_caller": "bruno-api-client",
+                "transaction_id": "1f891532-baaf-4f8d-8a72-13bc0652c97e",
+            },
+        ),
+        (
             "memory.project.init.failed",
             {
                 "description": "Project initialization failed",

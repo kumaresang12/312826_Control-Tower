@@ -139,13 +139,13 @@ class HubStepExecutionCompleted(BasePayload):
 
 class HubStepExecutionFailed(BasePayload):
     """hub.step.execution.failed"""
-    timestamp: float | str
+    timestamp: float | str | None = None
     step_number: int
     step_name: str
     agent_id: str
     error: str
     duration_ms: int
-    output_length: int
+    output_length: int | None = None
     eventMessage: Optional[str] = None
     status: Optional[str] = None
     mcp_tool_name: Optional[str] = None
@@ -165,5 +165,38 @@ class HubStepExecutionRetry(BasePayload):
     retry_reason: str
     retry_type: str
     eventMessage: Optional[str] = None
+    description: Optional[str] = None
+    severity: Optional[str] = None
+
+
+class HubResourceNotFound(BasePayload):
+    """hub.resource.not_found"""
+    error: str
+    error_message: str
+    http_status: int
+    endpoint: str
+    method: str
+    description: Optional[str] = None
+    severity: Optional[str] = None
+
+
+class HubAuthFailed(BasePayload):
+    """hub.auth.failed"""
+    error: str
+    error_message: str
+    http_status: int
+    endpoint: str
+    method: str
+    description: Optional[str] = None
+    severity: Optional[str] = None
+
+
+class HubStateConflict(BasePayload):
+    """hub.state.conflict"""
+    error: str
+    error_message: str
+    http_status: int
+    endpoint: str
+    method: str
     description: Optional[str] = None
     severity: Optional[str] = None

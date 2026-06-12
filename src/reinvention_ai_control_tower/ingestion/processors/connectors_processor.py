@@ -26,7 +26,7 @@ class ConnectorsProcessor(BaseProcessor):
 
         fact_fields = self._extract_fact_fields(event, "connectors")
 
-        # Backward-compat summary consumed by NormalizedEventsDB.
+        # Summary used by downstream query and analytics surfaces.
         payload_summary = {
             k: v
             for k, v in {

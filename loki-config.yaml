@@ -1,0 +1,66 @@
+# Loki config for docker-compose. Replaces the image's default local-config so
+# the RULER is wired to Alertmanager (the default config leaves it unconfigured).
+# Mirrors k8s/loki.yaml but points the ruler at the compose `alertmanager` service.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+query_range:
+  results_cache:
+    cache:
+      embedded_cache:
+        enabled: true
+        max_size_mb: 100
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+# Ruler: evaluate LogQL alert rules and push firing alerts to Alertmanager,
+# which forwards them to CT (/v1/internal/alerts/prometheus) → incidents.
+ruler:
+  alertmanager_url: http://alertmanager:9093
+  enable_alertmanager_v2: true
+  enable_api: true
+  evaluation_interval: 1m
+  storage:
+    type: local
+    local:
+      directory: /etc/loki/rules        # rule files mounted here, under <tenant>/
+  rule_path: /tmp/loki-rule-eval
+
+# Promote OTel resource attributes to indexed labels (logs arrive via OTLP from
+# otel-collector). Lets the rules select by {service_name=...}.
+limits_config:
+  otlp_config:
+    resource_attributes:
+      attributes_config:
+        - action: index_label
+          regex: service\.name
+        - action: index_label
+          regex: service\.namespace
+        - action: index_label
+          regex: deployment\.environment
+
+analytics:
+  reporting_enabled: false

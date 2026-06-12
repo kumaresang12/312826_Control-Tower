@@ -123,6 +123,46 @@ async def init_db():
         ("hub_event_details",          "event_type", "VARCHAR(128)"),
         ("connectors_event_details",   "event_type", "VARCHAR(128)"),
         ("marketplace_event_details",  "event_type", "VARCHAR(128)"),
+        # monitor_metadata: query-definition columns added when the monitor
+        # catalog moved from catalog.py into Postgres (Option A). The table
+        # pre-exists with only the operational-metadata columns, and
+        # create_all() never ALTERs an existing table — so add them here.
+        ("monitor_metadata", "owner_user_id",        "TEXT"),
+        ("monitor_metadata", "title",                "TEXT"),
+        ("monitor_metadata", "owner_name",           "TEXT"),
+        ("monitor_metadata", "owner_short",          "TEXT"),
+        ("monitor_metadata", "runbook_url",          "TEXT"),
+        ("monitor_metadata", "expr",                 "TEXT"),
+        ("monitor_metadata", "unit",                 "TEXT"),
+        ("monitor_metadata", "service",              "TEXT"),
+        ("monitor_metadata", "env",                  "TEXT"),
+        ("monitor_metadata", "region",               "TEXT"),
+        ("monitor_metadata", "cluster",              "TEXT"),
+        ("monitor_metadata", "threshold_value",      "DOUBLE PRECISION"),
+        ("monitor_metadata", "threshold_comparator", "TEXT"),
+        ("monitor_metadata", "evaluated_every_ms",   "INTEGER NOT NULL DEFAULT 60000"),
+        ("monitor_metadata", "show_on_dashboard",    "BOOLEAN NOT NULL DEFAULT true"),
+        # Conditions-tab columns (GET /v1/monitors/{id}/conditions + /yaml).
+        ("monitor_metadata", "monitor_type",            "TEXT DEFAULT 'metric'"),
+        ("monitor_metadata", "aggregation",             "TEXT DEFAULT 'rate'"),
+        ("monitor_metadata", "evaluation_window_ms",    "INTEGER DEFAULT 300000"),
+        ("monitor_metadata", "threshold_warn",          "DOUBLE PRECISION"),
+        ("monitor_metadata", "threshold_critical",      "DOUBLE PRECISION"),
+        ("monitor_metadata", "recovery_threshold",      "DOUBLE PRECISION"),
+        ("monitor_metadata", "no_data_policy",          "TEXT DEFAULT 'ignore'"),
+        ("monitor_metadata", "flapping_required_evals", "INTEGER DEFAULT 3"),
+        ("monitor_metadata", "flapping_window_ms",      "INTEGER DEFAULT 300000"),
+        ("monitor_metadata", "edit_team",               "TEXT"),
+        ("monitor_metadata", "edit_scope",              "TEXT"),
+        ("monitor_metadata", "mute_team",               "TEXT"),
+        ("monitor_metadata", "mute_scope",              "TEXT"),
+        ("monitor_metadata", "muted_until",             "TIMESTAMPTZ"),
+        ("monitor_metadata", "muted_by",                "TEXT"),
+        ("monitor_metadata", "mute_reason",             "TEXT"),
+        # Notification routing + escalation policy — diffed into monitor_history
+        # CONFIG rows on edit (GET /v1/monitors/{id}/history).
+        ("monitor_metadata", "notification_channels",   "JSONB"),
+        ("monitor_metadata", "escalation_policy",       "JSONB"),
     ]
     for table, col, defn in _ADD_COLUMNS:
         async with engine.begin() as conn:
@@ -136,7 +176,6 @@ async def init_db():
 
     # ── Step 3: register hypertables (separate txn each, no cascading abort)
     _HYPERTABLES: list[tuple[str, int]] = [
-        ("normalized_events",          180),
         ("event_fact",                 180),
         ("tools_event_details",        120),
         ("memory_event_details",       120),

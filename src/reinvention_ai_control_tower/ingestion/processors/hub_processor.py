@@ -42,7 +42,7 @@ class HubProcessor(BaseProcessor):
             self._mapping_value(payload, "total_tokens"),
         )
 
-        # Backward-compat summary consumed by NormalizedEventsDB.
+        # Summary used by downstream query and analytics surfaces.
         payload_summary = {
             k: v
             for k, v in {

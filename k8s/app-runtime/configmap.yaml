@@ -68,3 +68,11 @@ data:
   ENABLE_SQL_FAST_PATH: "false"
   ENABLE_REDIS_LLM_CACHE: "true"
   LLM_SQL_CACHE_TTL_SECONDS: "300"
+
+  # ─── Incident / PagerDuty integration ─────────────────────────────
+  # Keep PagerDuty disabled for cluster deploys until external escalation is
+  # explicitly re-enabled. Prometheus/Alertmanager still create incidents in
+  # the Control Tower DB through the internal webhook path.
+  PAGERDUTY_ENABLED: "false"
+  PAGERDUTY_REST_API_URL: "https://api.pagerduty.com"
+  CONTROL_TOWER_BASE_URL: "${ENVIRONMENT_URL}/riai/control-tower"

@@ -15,11 +15,6 @@ from reinvention_ai_control_tower.db_operations.database import AsyncSessionLoca
 from reinvention_ai_control_tower.db_operations.evidence_exports_db import (
     EvidenceExportsDB,
 )
-# === LEGACY normalized_events (commented for module-routing migration) ===
-# from reinvention_ai_control_tower.db_operations.normalized_events_db import (
-#     NormalizedEventsDB,
-# )
-# === END LEGACY ===
 from reinvention_ai_control_tower.db_operations.event_fact_db import (
     EventFactDB,
 )
@@ -50,9 +45,6 @@ class EvidenceExportWorker:
         self._producer: Producer | None = None
         self._consumers: list[Consumer] = []
         self._exports_db = EvidenceExportsDB()
-        # === LEGACY normalized_events (commented for module-routing migration) ===
-        # self._events_db = NormalizedEventsDB()
-        # === END LEGACY ===
         self._events_db = EventFactDB()
         self._s3_client = S3Client()
         self._notification_service = ExportNotificationService()

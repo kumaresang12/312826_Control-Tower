@@ -17,7 +17,7 @@ from reinvention_ai_control_tower.security.auth.jwt_validator import _validate_t
 from reinvention_ai_control_tower.db_operations.database import get_db
 
 logger = logging.getLogger(__name__)
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
 _DEV_USER: dict = {
     "tenant_id": "riai-sec",
@@ -56,10 +56,12 @@ def _token_data_to_user_dict(token: TokenData) -> dict:
 
 
 async def get_current_tenant(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> str:
     if _is_dev_mode():
         return _DEV_USER["tenant_id"]
+    if credentials is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     token: TokenData = await _validate_token(credentials.credentials)
     if not token.tenant_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="tenant_id claim missing")
@@ -67,10 +69,12 @@ async def get_current_tenant(
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> dict:
     if _is_dev_mode():
         return _DEV_USER
+    if credentials is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     token: TokenData = await _validate_token(credentials.credentials)
     return _token_data_to_user_dict(token)
 

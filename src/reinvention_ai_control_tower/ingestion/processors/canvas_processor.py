@@ -58,7 +58,7 @@ class CanvasProcessor(BaseProcessor):
             or payload.get("unassigned_user_name")
         )
 
-        # Backward-compat summary consumed by NormalizedEventsDB.
+        # Summary used by downstream query and analytics surfaces.
         payload_summary = {
             k: v
             for k, v in {

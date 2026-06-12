@@ -1,0 +1,75 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: control-tower
+data:
+  alertmanager.yml: |
+    global:
+      resolve_timeout: 5m
+
+    # DB-only incident flow: Alertmanager sends firing/resolved alerts to the
+    # Control Tower internal webhook, and the API persists incidents locally.
+    # No PagerDuty receiver is configured here; external escalation stays
+    # disabled while PAGERDUTY_ENABLED=false in the app config.
+    route:
+      receiver: control-tower
+      group_by: ['alertname', 'service', 'environment', 'region', 'tenant_id']
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 30m
+
+    receivers:
+      - name: control-tower
+        webhook_configs:
+          - url: http://control-tower-api:8005/v1/internal/alerts/prometheus
+            send_resolved: true
+
+    inhibit_rules:
+      - source_matchers:
+          - severity="critical"
+        target_matchers:
+          - severity="warning"
+        equal: ['alertname', 'service', 'environment', 'region', 'tenant_id']
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  namespace: control-tower
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: alertmanager
+  template:
+    metadata:
+      labels:
+        app: alertmanager
+    spec:
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:latest
+          args:
+            - "--config.file=/etc/alertmanager/alertmanager.yml"
+          ports:
+            - containerPort: 9093
+          volumeMounts:
+            - name: alertmanager-config
+              mountPath: /etc/alertmanager
+      volumes:
+        - name: alertmanager-config
+          configMap:
+            name: alertmanager-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+  namespace: control-tower
+spec:
+  selector:
+    app: alertmanager
+  ports:
+    - port: 9093
+      targetPort: 9093

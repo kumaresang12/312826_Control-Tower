@@ -122,6 +122,11 @@ metadata:
     component: monitoring
 spec:
   replicas: 1
+  # SQLite on a ReadWriteOnce PVC: the old pod must release the DB before the
+  # new one starts, otherwise the new pod CrashLoopBackOffs on "database is
+  # locked". Recreate terminates the old pod first (brief downtime on deploy).
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: grafana

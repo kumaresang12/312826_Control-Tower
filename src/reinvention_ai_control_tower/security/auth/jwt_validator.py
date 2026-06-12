@@ -61,9 +61,17 @@ class TokenData:
         self.payload = payload
         self.sub: str = payload.get("sub")
         self.scope: str = payload.get("scope", "")
-        # Keycloak tokens may not carry a tenant_id claim; fall back to the
-        # configured default so non-tenant-scoped requests still resolve.
-        self.tenant_id: str = payload.get("tenant_id") or settings.DEFAULT_TENANT_ID
+        # Tenant resolution order:
+        #   1. an explicit tenant_id claim (when a Keycloak mapper provides one);
+        #   2. the realm segment of the issuer URL (".../realms/<realm>") — each
+        #      tenant is modelled as its own Keycloak realm, so the realm IS the
+        #      tenant (e.g. iss ".../realms/riai-sec" -> tenant "riai-sec");
+        #   3. the configured DEFAULT_TENANT_ID fallback.
+        self.tenant_id: str = (
+            payload.get("tenant_id")
+            or self._tenant_from_issuer(payload.get("iss"))
+            or settings.DEFAULT_TENANT_ID
+        )
         # region claim is optional; None means no region-scoped RLS filtering
         self.region: str | None = payload.get("region") or None
         self.realm_roles = payload.get("realm_access", {}).get("roles", [])
@@ -72,6 +80,19 @@ class TokenData:
             .get(settings.KEYCLOAK_AUDIENCE, {})
             .get("roles", [])
         )
+
+    @staticmethod
+    def _tenant_from_issuer(iss: str | None) -> str | None:
+        """Extract the Keycloak realm (== tenant) from an issuer URL of the form
+        '<base>/realms/<realm>'. Returns None when no realm segment is present."""
+        if not iss:
+            return None
+        marker = "/realms/"
+        idx = iss.find(marker)
+        if idx == -1:
+            return None
+        realm = iss[idx + len(marker):].split("/", 1)[0].strip()
+        return realm or None
 
 
 # ----------------------------------------------------

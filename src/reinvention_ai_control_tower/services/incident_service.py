@@ -933,8 +933,14 @@ class IncidentService:
         self,
         session: AsyncSession,
         payload: dict[str, Any],
+        override_tenant_id: str | None = None,
     ) -> dict[str, Any]:
-        """Process Alertmanager webhook payload and map alerts into CT incidents."""
+        """Process Alertmanager webhook payload and map alerts into CT incidents.
+
+        When ``override_tenant_id`` is provided (i.e. the webhook caller authenticated
+        with a Keycloak JWT), it is used as the tenant for every incident created from
+        this payload, overriding any ``tenant_id`` label on the individual alerts.
+        """
         alerts = payload.get("alerts")
         if not isinstance(alerts, list):
             return {"accepted": False, "processed": 0, "created": 0, "resolved": 0, "warnings": 0}
@@ -947,7 +953,7 @@ class IncidentService:
             if not isinstance(alert, dict):
                 continue
 
-            anomaly = self._map_alertmanager_alert_to_anomaly(alert, payload)
+            anomaly = self._map_alertmanager_alert_to_anomaly(alert, payload, override_tenant_id)
             alert_status = str(alert.get("status", "firing")).lower()
             severity = str(anomaly.get("severity", "warning")).lower()
 
@@ -1322,6 +1328,7 @@ class IncidentService:
         self,
         alert: dict[str, Any],
         payload: dict[str, Any],
+        override_tenant_id: str | None = None,
     ) -> dict[str, Any]:
         """Convert one Alertmanager alert into the anomaly shape used by CT routing."""
         labels = alert.get("labels") or {}
@@ -1330,7 +1337,9 @@ class IncidentService:
         starts_at = self._parse_datetime(alert.get("startsAt")) or datetime.now(UTC)
         rule_id = self._safe_value(labels.get("alertname"), "prometheus-alert")
         service_name = self._safe_value(labels.get("service") or labels.get("module"), "platform")
-        tenant_id = self._safe_value(labels.get("tenant_id"), "default")
+        # A verified JWT tenant (from the webhook's bearer token) is authoritative;
+        # only fall back to the alert label when no JWT tenant was resolved.
+        tenant_id = override_tenant_id or self._safe_value(labels.get("tenant_id"), "default")
         region = self._safe_value(labels.get("region"), settings.REGION)
         environment = self._safe_value(labels.get("environment") or labels.get("env"), settings.INCIDENT_DEFAULT_ENVIRONMENT)
         team_name = self._safe_value(labels.get("team"), settings.INCIDENT_DEFAULT_TEAM)

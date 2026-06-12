@@ -15,6 +15,7 @@ from reinvention_ai_control_tower.data_models.incident import (
     PagerDutyWebhookResponse,
 )
 from reinvention_ai_control_tower.db_operations.database import AsyncSessionLocal
+from reinvention_ai_control_tower.security.auth.jwt_validator import _validate_token
 from reinvention_ai_control_tower.security.rbac.rbac_service import require_permission
 from reinvention_ai_control_tower.services.auth_service import (
     get_current_user,
@@ -25,14 +26,38 @@ from reinvention_ai_control_tower.services.incident_service import IncidentServi
 router = APIRouter()
 
 
-def _require_internal_webhook_token(authorization: str | None) -> None:
-    """Validate optional bearer token for internal webhook endpoints."""
+async def _authenticate_internal_webhook(authorization: str | None) -> str | None:
+    """
+    Authenticate an internal alert webhook (Prometheus/Alertmanager, Loki) and,
+    when the caller presents a Keycloak JWT, return the tenant_id from its verified
+    claims. The resulting incident is then tenant-scoped from the trusted token
+    rather than from a (spoofable) alert label.
+
+    Two accepted credential types:
+      * A Keycloak bearer JWT  -> validated via JWKS; its tenant_id is returned and
+        becomes authoritative for every incident created from this payload.
+      * The legacy static shared secret (ALERTMANAGER_WEBHOOK_BEARER_TOKEN)
+        -> returns None (authenticated, but no JWT tenant; the alert label is used).
+
+    Raises 401 when a credential is presented but does not validate.
+    """
+    raw = (authorization or "").removeprefix("Bearer ").strip()
+
+    # A JWT has exactly two dots (header.payload.signature); the legacy static
+    # secret does not, so we can route on shape without ambiguity.
+    if raw.count(".") == 2:
+        token_data = await _validate_token(raw)  # raises 401 on an invalid token
+        return token_data.tenant_id
+
+    # Legacy static-token path (machine-to-machine shared secret).
     expected = settings.ALERTMANAGER_WEBHOOK_BEARER_TOKEN
     if not expected:
-        return
-    provided = (authorization or "").removeprefix("Bearer ").strip()
-    if provided != expected:
+        # No secret configured and no JWT presented: preserve prior open behaviour;
+        # tenant_id will be taken from the alert label downstream.
+        return None
+    if raw != expected:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid internal webhook token")
+    return None
 
 
 @router.get("/incidents", response_model=IncidentListResponse)
@@ -151,7 +176,7 @@ async def prometheus_alertmanager_webhook(
     authorization: str | None = Header(default=None),
 ):
     """Receive Alertmanager webhook payloads and map them into CT incidents."""
-    _require_internal_webhook_token(authorization)
+    jwt_tenant_id = await _authenticate_internal_webhook(authorization)
     raw_body = await request.body()
     try:
         payload = json.loads(raw_body.decode("utf-8") or "{}")
@@ -160,7 +185,9 @@ async def prometheus_alertmanager_webhook(
 
     service_layer = IncidentService()
     async with AsyncSessionLocal() as db:
-        result = await service_layer.process_alertmanager_webhook(db, payload)
+        result = await service_layer.process_alertmanager_webhook(
+            db, payload, override_tenant_id=jwt_tenant_id
+        )
         await db.commit()
         return result
 

@@ -1,89 +1,22 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
- 
+
 namespace: control-tower
- 
+
 resources:
   - namespace.yaml
-  - configmap.yaml
-  - secrets.yaml
-  - otel-collector.yaml
-  - deployment.yml
-  - service.yml
-  - consumers.yaml
-  - scheduler.yaml
-  - prometheus.yaml
-  - exporters.yaml
-  - k8s-metrics.yaml
-  - loki.yaml
-  - jaeger.yaml
-  - promtail.yaml
-  - grafana.yaml
-  - grafana-dashboards.yaml
-  - ingress.yaml
-  - hpa.yaml
-  - pdb.yaml
-  - networkpolicy.yaml
-# kafka-ui.yaml is applied separately (lives in the kafka namespace):
-#   kubectl apply -f k8s/base/kafka-ui.yaml
- 
-commonLabels:
-  app.kubernetes.io/part-of: control-tower
-  app.kubernetes.io/managed-by: kustomize
+  - ../app-runtime
+  - ../app-workers
+  - ../platform-exporters
 
-# Build Grafana dashboard ConfigMaps directly from JSON files on disk.
-# Each entry becomes a separate ConfigMap; grafana.yaml mounts each one at a
-# sub-path under /var/lib/grafana/dashboards, and Grafana's file provisioner
-# reads them recursively. Drop a new *.json into the right dashboards/
-# subfolder and `kubectl apply -k` redeploys it — no script needed.
-#
-# IMPORTANT — sizing constraint:
-#   `kubectl apply` writes the full resource into the
-#   `kubectl.kubernetes.io/last-applied-configuration` annotation, and that
-#   annotation has a HARD 256 KB limit (separate from the 1 MB ConfigMap
-#   data limit). Keep each generated CM under ~200 KB raw JSON content so
-#   the annotation stays under the limit. node-exporter-full (1860, 469 KB)
-#   cannot fit and was replaced with node-exporter-quickstart (13978, 24 KB).
-configMapGenerator:
-  - name: grafana-dashboards-ct
-    files:
-      - dashboards/ct/kafka.json
-      - dashboards/ct/knative.json
-      - dashboards/ct/redis.json
-      - dashboards/ct/temporal.json
-      - dashboards/ct/reinvention-ai-metrics.json
-  - name: grafana-dashboards-elasticsearch
-    files:
-      - dashboards/community/elasticsearch/elasticsearch.json
-  - name: grafana-dashboards-k8s-views
-    files:
-      - dashboards/community/k8s-views/k8s-views-nodes.json
-      - dashboards/community/k8s-views/k8s-views-pods.json
-  - name: grafana-dashboards-datastores
-    files:
-      - dashboards/community/datastores/minio.json
-      - dashboards/community/datastores/postgresql.json
-  - name: grafana-dashboards-auth-ingress
-    files:
-      - dashboards/community/auth-ingress/keycloak.json
-      - dashboards/community/auth-ingress/nginx-ingress.json
-      - dashboards/community/auth-ingress/k8s-views-namespaces.json
-  - name: grafana-dashboards-misc
-    files:
-      - dashboards/community/misc/cert-manager.json
-      - dashboards/community/misc/dcgm.json
-      - dashboards/community/misc/node-exporter-quickstart.json
+labels:
+  - pairs:
+      app.kubernetes.io/name: control-tower
+      app.kubernetes.io/part-of: control-tower
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: false
 
-# Stable CM names so grafana.yaml volume refs don't need rewriting.
-# Trade-off: a JSON edit won't auto-restart Grafana — but the file
-# provisioner re-scans every 30s, so changes appear within ~30s anyway.
-generatorOptions:
-  disableNameSuffixHash: true
-
-# All control-tower workloads share the same image; the CI workflow
-# substitutes the `:latest` tag with the built commit SHA.
 images:
   - name: reinvention-ai/control-tower-api
+    newName: reinvention-ai/control-tower-api
     newTag: latest
- 
- 

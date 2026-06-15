@@ -1,0 +1,8 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: control-tower-api
+  namespace: control-tower
+spec:
+  minReplicas: 3
+  maxReplicas: 5

@@ -1,0 +1,10 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: control-tower-api
+  namespace: control-tower
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: control-tower-api

@@ -1,0 +1,41 @@
+# LiteLLM Prometheus metrics enablement.
+#
+# LiteLLM only exposes proxy-level metrics (request counts, tokens, spend,
+# latency) when "prometheus" is listed in success_callback/failure_callback.
+# Without this config the /metrics endpoint returns only Python process
+# metrics, so the Grafana "CT LiteLLM / LLM Gateway" dashboard shows no data.
+#
+# Apply once to the litellm namespace:
+#   kubectl apply -f k8s/litellm-prometheus.yaml
+#
+# Then patch the running LiteLLM deployment to mount the config and use it:
+#   kubectl patch deployment litellm -n litellm --type=json -p='[
+#     {"op":"add","path":"/spec/template/spec/volumes/-","value":{"name":"litellm-config","configMap":{"name":"litellm-prometheus-config"}}},
+#     {"op":"add","path":"/spec/template/spec/containers/0/volumeMounts/-","value":{"name":"litellm-config","mountPath":"/app/config.yaml","subPath":"config.yaml","readOnly":true}},
+#     {"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--config"},
+#     {"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"/app/config.yaml"}
+#   ]'
+#
+# Note: if LiteLLM uses "command" instead of "args", adjust the patch above
+# to target /spec/template/spec/containers/0/command instead.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-prometheus-config
+  namespace: litellm
+  labels:
+    app: litellm
+    component: config
+data:
+  config.yaml: |
+    model_list: []
+
+    litellm_settings:
+      success_callback: ["prometheus"]
+      failure_callback: ["prometheus"]
+
+    general_settings:
+      master_key: os.environ/LITELLM_MASTER_KEY
+      store_model_in_db: true
+      database_url: os.environ/DATABASE_URL

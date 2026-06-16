@@ -12,6 +12,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import JWTError, jwt
 import httpx
+import logging
+import time
 
 from reinvention_ai_control_tower.config import settings
 
@@ -20,13 +22,113 @@ logger = logging.getLogger(__name__)
 # Per-realm JWKS cache: { issuer_url: { kid: key } }
 _jwks_cache: dict[str, dict] = {}
 
+# ── JWKS key cache (Keycloak public signing keys) ───────────────────────────
+# Mirrors the Tools service: fetch the realm's public keys once, cache for a
+# TTL, and refresh on a key-id miss (handles Keycloak key rotation).
+_jwks_cache: dict = {}
+_JWKS_CACHE_TTL = 300  # seconds
+
+
+def _jwks_url() -> str:
+    return (
+        settings.KEYCLOAK_JWKS_URL
+        or f"{settings.KEYCLOAK_ISSUER}/protocol/openid-connect/certs"
+    )
+
+
+def _fetch_jwks() -> dict:
+    """Fetch and cache JWKS keys from Keycloak."""
+    now = time.monotonic()
+    if _jwks_cache.get("keys") and now - _jwks_cache.get("fetched_at", 0) < _JWKS_CACHE_TTL:
+        return _jwks_cache
+    resp = httpx.get(_jwks_url(), timeout=10.0)
+    resp.raise_for_status()
+    data = resp.json()
+    _jwks_cache["keys"] = data.get("keys", [])
+    _jwks_cache["fetched_at"] = now
+    return _jwks_cache
+
+
+def _get_signing_key(kid: str) -> dict:
+    """Return the JWK matching `kid`, refreshing the cache once on a miss."""
+    jwks = _fetch_jwks()
+    for key in jwks.get("keys", []):
+        if key.get("kid") == kid:
+            return key
+    # kid not found — keys may have rotated; force-refresh once and retry.
+    _jwks_cache.clear()
+    jwks = _fetch_jwks()
+    for key in jwks.get("keys", []):
+        if key.get("kid") == kid:
+            return key
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="No matching JWKS key for token kid",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+# ── JWKS key cache (Keycloak public signing keys) ───────────────────────────
+# Mirrors the Tools service: fetch the realm's public keys once, cache for a
+# TTL, and refresh on a key-id miss (handles Keycloak key rotation).
+_jwks_cache: dict = {}
+_JWKS_CACHE_TTL = 300  # seconds
+
+
+def _jwks_url() -> str:
+    return (
+        settings.KEYCLOAK_JWKS_URL
+        or f"{settings.KEYCLOAK_ISSUER}/protocol/openid-connect/certs"
+    )
+
+
+def _fetch_jwks() -> dict:
+    """Fetch and cache JWKS keys from Keycloak."""
+    now = time.monotonic()
+    if _jwks_cache.get("keys") and now - _jwks_cache.get("fetched_at", 0) < _JWKS_CACHE_TTL:
+        return _jwks_cache
+    resp = httpx.get(_jwks_url(), timeout=10.0)
+    resp.raise_for_status()
+    data = resp.json()
+    _jwks_cache["keys"] = data.get("keys", [])
+    _jwks_cache["fetched_at"] = now
+    return _jwks_cache
+
+
+def _get_signing_key(kid: str) -> dict:
+    """Return the JWK matching `kid`, refreshing the cache once on a miss."""
+    jwks = _fetch_jwks()
+    for key in jwks.get("keys", []):
+        if key.get("kid") == kid:
+            return key
+    # kid not found — keys may have rotated; force-refresh once and retry.
+    _jwks_cache.clear()
+    jwks = _fetch_jwks()
+    for key in jwks.get("keys", []):
+        if key.get("kid") == kid:
+            return key
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="No matching JWKS key for token kid",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
 
 class TokenData:
     def __init__(self, payload: dict):
         self.payload = payload
         self.sub: str = payload.get("sub")
         self.scope: str = payload.get("scope", "")
-        self.tenant_id: str = payload.get("tenant_id") or payload.get("iss", "").split("/realms/")[-1] or None
+        # Tenant resolution order:
+        #   1. an explicit tenant_id claim (when a Keycloak mapper provides one);
+        #   2. the realm segment of the issuer URL (".../realms/<realm>") — each
+        #      tenant is modelled as its own Keycloak realm, so the realm IS the
+        #      tenant (e.g. iss ".../realms/riai-sec" -> tenant "riai-sec");
+        #   3. the configured DEFAULT_TENANT_ID fallback.
+        self.tenant_id: str = (
+            payload.get("tenant_id")
+            or self._tenant_from_issuer(payload.get("iss"))
+            or settings.DEFAULT_TENANT_ID
+        )
         # region claim is optional; None means no region-scoped RLS filtering
         self.region: str | None = payload.get("region") or None
         self.realm_roles = payload.get("realm_access", {}).get("roles", [])
@@ -38,131 +140,58 @@ class TokenData:
             .get("roles", [])
         )
 
+    @staticmethod
+    def _tenant_from_issuer(iss: str | None) -> str | None:
+        """Extract the Keycloak realm (== tenant) from an issuer URL of the form
+        '<base>/realms/<realm>'. Returns None when no realm segment is present."""
+        if not iss:
+            return None
+        marker = "/realms/"
+        idx = iss.find(marker)
+        if idx == -1:
+            return None
+        realm = iss[idx + len(marker):].split("/", 1)[0].strip()
+        return realm or None
 
-async def _fetch_jwks(issuer_url: str) -> None:
-    """Fetch JWKS for the given realm issuer URL into the per-realm cache."""
-    if settings.KEYCLOAK_JWKS_BASE_URL:
-        # Use the Docker-internal base URL but preserve the /realms/{realm} path
-        realm_name = issuer_url.split("/realms/", 1)[1]
-        jwks_url = f"{settings.KEYCLOAK_JWKS_BASE_URL.rstrip('/')}/realms/{realm_name}/protocol/openid-connect/certs"
-    else:
-        jwks_url = f"{issuer_url}/protocol/openid-connect/certs"
+
+# ----------------------------------------------------
+# CORE VALIDATOR
+# ----------------------------------------------------
+def validate_keycloak_token(
+    token: str = Depends(oauth2_scheme),
+) -> TokenData:
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            response = await client.get(jwks_url)
-            response.raise_for_status()
-            realm_keys = _jwks_cache.setdefault(issuer_url, {})
-            for key in response.json().get("keys", []):
-                realm_keys[key["kid"]] = key
-    except Exception as exc:
-        logger.error("Failed to fetch JWKS from %s: %s", jwks_url, exc)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication service unavailable",
-        )
+        if settings.VERIFY_TOKEN_SIGNATURE:
+            # Production: verify the RS256 signature against Keycloak's JWKS.
+            if not settings.KEYCLOAK_ISSUER or not settings.KEYCLOAK_AUDIENCE:
+                logger.error(
+                    "Authentication misconfiguration: KEYCLOAK_ISSUER/AUDIENCE missing"
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Authentication service is not configured",
+                )
+            header = jwt.get_unverified_header(token)
+            signing_key = _get_signing_key(header.get("kid"))
+            payload = jwt.decode(
+                token,
+                signing_key,
+                algorithms=[settings.KEYCLOAK_ALGORITHM],
+                audience=settings.KEYCLOAK_AUDIENCE,
+                issuer=settings.KEYCLOAK_ISSUER,
+                options={
+                    "verify_exp": True,
+                    "verify_aud": True,
+                    "verify_iss": True,
+                },
+            )
+        else:
+            # Dev/sandbox: decode the claims without verifying the signature.
+            payload = jwt.get_unverified_claims(token)
 
-
-async def _get_signing_key(kid: str, issuer_url: str) -> dict:
-    """Return cached key by (issuer, kid), auto-refreshing on rotation."""
-    realm_cache = _jwks_cache.get(issuer_url, {})
-    if kid not in realm_cache:
-        await _fetch_jwks(issuer_url)
-        realm_cache = _jwks_cache.get(issuer_url, {})
-    if kid not in realm_cache:
-        # Key may have rotated — clear this realm's cache and retry once
-        _jwks_cache.pop(issuer_url, None)
-        await _fetch_jwks(issuer_url)
-        realm_cache = _jwks_cache.get(issuer_url, {})
-    if kid not in realm_cache:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Unknown token signing key",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    return realm_cache[kid]
-
-
-async def _validate_token(token: str) -> TokenData:
-    """Core RS256 validation using JWKS. Issuer is derived from the token's
-    own 'iss' claim so realms can be selected dynamically within the trusted
-    KEYCLOAK_ISSUER namespace. The issuer must still match or sit under the
-    configured KEYCLOAK_ISSUER base URL."""
-    keycloak_base = settings.KEYCLOAK_ISSUER
-    if not keycloak_base:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication service is not configured",
-        )
-    try:
-        unverified_header = jwt.get_unverified_header(token)
-        unverified_claims = jwt.get_unverified_claims(token)
-    except JWTError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid token header: {exc!s}",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
-
-    token_issuer = unverified_claims.get("iss", "")
-    if not token_issuer:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token missing issuer claim",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    # Only accept tokens from the configured Keycloak host
-    normalized_base = keycloak_base.rstrip("/")
-    if not (token_issuer == normalized_base or token_issuer.startswith(normalized_base + "/")):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token issuer not trusted",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    if "/realms/" not in token_issuer:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token issuer must contain /realms/ path",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    kid = unverified_header.get("kid")
-    if not kid:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token missing kid header",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    signing_key = await _get_signing_key(kid, token_issuer)
-
-    # Derive expected audience dynamically from the token's aud claim.
-    # aud can be a string ("tools-backend-core") or a list (["control-tower-backend-core", "account"]).
-    # python-jose requires a string; pick the first non-generic entry from the list.
-    # OPA validates the full azp+audience policy combination per tenant.
-    raw_aud = unverified_claims.get("aud")
-    if not raw_aud:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token missing aud claim",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    if isinstance(raw_aud, list):
-        primary_aud = next((a for a in raw_aud if a != "account"), raw_aud[0])
-    else:
-        primary_aud = raw_aud
-
-    try:
-        payload = jwt.decode(
-            token,
-            signing_key,
-            algorithms=["RS256"],
-            audience=primary_aud,
-            issuer=token_issuer,
-            options={"verify_exp": True, "verify_aud": True, "verify_iss": True},
-        )
-    except JWTError as exc:
+    except HTTPException:
+        raise
+    except JWTError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid token: {exc!s}",
@@ -170,7 +199,7 @@ async def _validate_token(token: str) -> TokenData:
         ) from exc
 
     if "sub" not in payload:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token missing subject")
+        raise HTTPException(401, "Token missing subject")
 
     return TokenData(payload)
 

@@ -1,6 +1,9 @@
 """
-Authentication service. Uses JWKS-based validation — no static key.
-Dev mode: when AUTH_DEV_MODE=true in a non-production environment.
+Authentication service. Validates Keycloak JWTs via the realm's public JWKS
+(RS256) when VERIFY_TOKEN_SIGNATURE is true; otherwise decodes claims without
+signature verification (dev/sandbox). Issuer and audience are verified against
+KEYCLOAK_ISSUER and KEYCLOAK_AUDIENCE settings.
+Dev mode: when AUTH_DEV_MODE=true + non-prod env + JWT_SECRET_KEY not set.
 """
 import logging
 from typing import AsyncGenerator

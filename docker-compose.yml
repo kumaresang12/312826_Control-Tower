@@ -204,7 +204,9 @@ services:
       # Isolate LiteLLM in its own database — its Prisma migrate step drops
       # any table not in its schema, which used to wipe Control Tower tables.
       - DATABASE_URL=postgresql://user:pass@control-tower-timescaledb:5432/litellm_db
-    command: ["--port", "4000"]
+    volumes:
+      - ./litellm_config.yaml:/app/config.yaml:ro
+    command: ["--port", "4000", "--config", "/app/config.yaml"]
     depends_on:
       timescaledb:
         condition: service_healthy

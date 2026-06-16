@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: control-tower
+  labels:
+    app.kubernetes.io/name: control-tower
+    app.kubernetes.io/part-of: control-tower

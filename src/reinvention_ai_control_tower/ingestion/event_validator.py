@@ -35,6 +35,9 @@ class EventStatus(str, Enum):
     ACTIVE = "active"
     SUCCESS = "success"
     FAILURE = "failure"
+    STARTED = "started"
+    COMPLETED = "completed"
+    FAILED = "failed"
     DENIED = "denied"
     PENDING = "pending"
 
@@ -64,7 +67,7 @@ class EventEnvelope(BaseModel):
     workflow_id: UUID | None = None
     tool_id: str | None = Field(None, max_length=128)
     connector_id: str | None = Field(None, max_length=128)
-    artifact_id: UUID | None = None
+    artifact_id: str | None = Field(None, min_length=1, max_length=256)
     memory_id: UUID | None = None
     asset_id: UUID | None = None
     document_id: UUID | None = None

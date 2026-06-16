@@ -7,14 +7,27 @@ values:
   # ── From SSM Parameter Store ───────────────────────────────────────
   ENVIRONMENT_URL:              "ssm:///${ENVIRONMENT}/riai/environment/base_url"
   KAFKA_BOOTSTRAP_SERVERS:      "ssm:///${ENVIRONMENT}/riai/kafka/bootstrap_servers"
-  MINIO_ENDPOINT_URL:           "ssm:///${ENVIRONMENT}/riai/minio/endpoint"
+  MINIO_ENDPOINT_URL:           "ssm:///${ENVIRONMENT}/riai/minio/api_subdomain_url"
   REDIS_URL:                    "ssm:///${ENVIRONMENT}/riai/redis/url"
+  REDIS_PASSWORD:               "ssm:///${ENVIRONMENT}/riai/redis/password"
   ENVIRONMENT:                  "ssm:///${ENVIRONMENT}/riai/environment/name"
+  # Keycloak coordinates — shared across canvas → tools → control-tower
+  # (same realm/IdP for the whole auth chain). Sourced from the canvas-scoped
+  # SSM params, matching the Tools service.
+  KEYCLOAK_URL:                 "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/url"
+  REALM:                        "ssm:///${ENVIRONMENT}/riai/canvas/keycloak/realm"
+  KEYCLOAK_JWKS_URL:            "ssm:///${ENVIRONMENT}/riai/keycloak/oidc/jwks_url"
   MINIO_ACCESS_KEY:             "ssm:///${ENVIRONMENT}/riai/minio/access_key"
   MINIO_SECRET_KEY:             "ssm:///${ENVIRONMENT}/riai/minio/secret_key"
   TIMESCALEDB_CONNECTION_STRING: "ssm:///${ENVIRONMENT}/riai/timescaledb/connection_string"
-  TIMESCALEDB_EXPORTER_DSN:     "ssm:///${ENVIRONMENT}/riai/timescaledb/exporter_dsn"
-  LITELLM_PG_EXPORTER_DSN:     "ssm:///${ENVIRONMENT}/riai/litellm/pg_exporter_dsn"
+  # LITELLM_PG_EXPORTER_DSN:    "ssm:///${ENVIRONMENT}/riai/litellm/postgres/connection_string"
+  LITELLM_API_KEY:              "ssm:///${ENVIRONMENT}/riai/litellm/keys/key-tools-tenant1"
+  AURORA_CLUSTER_ENDPOINT:      "ssm:///${ENVIRONMENT}/riai/aurora/cluster_endpoint"
+  AURORA_PORT:                  "ssm:///${ENVIRONMENT}/riai/aurora/port"
+  AURORA_DATABASE_NAME:         "ssm:///${ENVIRONMENT}/riai/aurora/database_name"
+  AURORA_MASTER_USERNAME:       "ssm:///${ENVIRONMENT}/riai/aurora/master_username"
+  AURORA_MASTER_PASSWORD:       "ssm:///${ENVIRONMENT}/riai/aurora/master_password"
+ 
 
 # Optional: suggested values for local development
 localDefaults:
@@ -22,9 +35,13 @@ localDefaults:
   KAFKA_BOOTSTRAP_SERVERS: "localhost:9092"
   MINIO_ENDPOINT_URL: "http://localhost:9000"
   REDIS_URL: "redis://localhost:6379"
+  REDIS_PASSWORD: "devpassword"
   ENVIRONMENT: "local"
+  KEYCLOAK_URL: "http://localhost:8080"
+  REALM: "reinvention-ai"
+  KEYCLOAK_JWKS_URL: "http://localhost:8080/realms/reinvention-ai/protocol/openid-connect/certs"
   MINIO_ACCESS_KEY: "minioadmin"
   MINIO_SECRET_KEY: "minioadmin"
   TIMESCALEDB_CONNECTION_STRING: "postgresql://postgres:postgres@localhost:5432/control_tower"
-  TIMESCALEDB_EXPORTER_DSN: "postgresql://postgres:postgres@localhost:5432/control_tower?sslmode=disable"
-  LITELLM_PG_EXPORTER_DSN: "postgresql://postgres:postgres@localhost:5432/litellm?sslmode=disable"
+  LITELLM_PG_EXPORTER_DSN: "postgresql://postgres:postgres@localhost:5432/litellm"
+  LITELLM_API_KEY: "sk-dev-key"

@@ -8,69 +8,22 @@ If KEYCLOAK_ISSUER points to a specific realm issuer, validation is limited
 to that realm; broader multi-realm support requires configuring a shared base.
 """
 import logging
+import time
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import JWTError, jwt
 import httpx
-import logging
-import time
 
 from reinvention_ai_control_tower.config import settings
 
 _security = HTTPBearer()
 logger = logging.getLogger(__name__)
+
+# ── JWKS key cache (Keycloak public signing keys) ───────────────────────────
+# Mirrors the Tools service: fetch the realm's public keys once, cache for a
+# TTL, and refresh on a key-id miss (handles Keycloak key rotation).
 # Per-realm JWKS cache: { issuer_url: { kid: key } }
 _jwks_cache: dict[str, dict] = {}
-
-# ── JWKS key cache (Keycloak public signing keys) ───────────────────────────
-# Mirrors the Tools service: fetch the realm's public keys once, cache for a
-# TTL, and refresh on a key-id miss (handles Keycloak key rotation).
-_jwks_cache: dict = {}
-_JWKS_CACHE_TTL = 300  # seconds
-
-
-def _jwks_url() -> str:
-    return (
-        settings.KEYCLOAK_JWKS_URL
-        or f"{settings.KEYCLOAK_ISSUER}/protocol/openid-connect/certs"
-    )
-
-
-def _fetch_jwks() -> dict:
-    """Fetch and cache JWKS keys from Keycloak."""
-    now = time.monotonic()
-    if _jwks_cache.get("keys") and now - _jwks_cache.get("fetched_at", 0) < _JWKS_CACHE_TTL:
-        return _jwks_cache
-    resp = httpx.get(_jwks_url(), timeout=10.0)
-    resp.raise_for_status()
-    data = resp.json()
-    _jwks_cache["keys"] = data.get("keys", [])
-    _jwks_cache["fetched_at"] = now
-    return _jwks_cache
-
-
-def _get_signing_key(kid: str) -> dict:
-    """Return the JWK matching `kid`, refreshing the cache once on a miss."""
-    jwks = _fetch_jwks()
-    for key in jwks.get("keys", []):
-        if key.get("kid") == kid:
-            return key
-    # kid not found — keys may have rotated; force-refresh once and retry.
-    _jwks_cache.clear()
-    jwks = _fetch_jwks()
-    for key in jwks.get("keys", []):
-        if key.get("kid") == kid:
-            return key
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="No matching JWKS key for token kid",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-
-# ── JWKS key cache (Keycloak public signing keys) ───────────────────────────
-# Mirrors the Tools service: fetch the realm's public keys once, cache for a
-# TTL, and refresh on a key-id miss (handles Keycloak key rotation).
-_jwks_cache: dict = {}
 _JWKS_CACHE_TTL = 300  # seconds
 
 
@@ -157,9 +110,7 @@ class TokenData:
 # ----------------------------------------------------
 # CORE VALIDATOR
 # ----------------------------------------------------
-def validate_keycloak_token(
-    token: str = Depends(oauth2_scheme),
-) -> TokenData:
+def _validate_token(token: str) -> TokenData:
     try:
         if settings.VERIFY_TOKEN_SIGNATURE:
             # Production: verify the RS256 signature against Keycloak's JWKS.
@@ -194,9 +145,9 @@ def validate_keycloak_token(
     except JWTError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid token: {exc!s}",
+            detail=f"Invalid token: {e!s}",
             headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
+        ) from e
 
     if "sub" not in payload:
         raise HTTPException(401, "Token missing subject")
@@ -208,7 +159,7 @@ async def validate_keycloak_token(
     credentials: HTTPAuthorizationCredentials = Depends(_security),
 ) -> TokenData:
     """FastAPI dependency — validates Bearer token via JWKS."""
-    return await _validate_token(credentials.credentials)
+    return _validate_token(credentials.credentials)
 
 
 def require_roles(required_roles: list[str]):

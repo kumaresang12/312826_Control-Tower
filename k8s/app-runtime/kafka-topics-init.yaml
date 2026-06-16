@@ -11,23 +11,45 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: kafka-topics-init
-          image: bitnami/kafka:latest
+          image: reinvention-ai/control-tower-api:latest
+          imagePullPolicy: Always
           command:
-            - /bin/bash
+            - python3
             - -c
             - |
-              BOOTSTRAP=kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092
+              from confluent_kafka.admin import AdminClient, NewTopic
+              import sys
 
-              /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic controltower.evidence.export.requests --partitions 2 --replication-factor 1
-              /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic controltower.evidence.export.status --partitions 2 --replication-factor 1
-              /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic hub --partitions 1 --replication-factor 1
-              /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic tools --partitions 1 --replication-factor 1
-              /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic canvas --partitions 1 --replication-factor 1
-              /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic connectors --partitions 1 --replication-factor 1
-              /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic memory --partitions 1 --replication-factor 1
-              /opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server $BOOTSTRAP --create --if-not-exists --topic marketplace --partitions 1 --replication-factor 1
+              bootstrap = "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
+              admin = AdminClient({"bootstrap.servers": bootstrap})
 
-              echo "All Kafka topics created successfully."
+              topics = [
+                  NewTopic("controltower.evidence.export.requests", num_partitions=2, replication_factor=1),
+                  NewTopic("controltower.evidence.export.status", num_partitions=2, replication_factor=1),
+                  NewTopic("hub", num_partitions=1, replication_factor=1),
+                  NewTopic("tools", num_partitions=1, replication_factor=1),
+                  NewTopic("canvas", num_partitions=1, replication_factor=1),
+                  NewTopic("connectors", num_partitions=1, replication_factor=1),
+                  NewTopic("memory", num_partitions=1, replication_factor=1),
+                  NewTopic("marketplace", num_partitions=1, replication_factor=1),
+              ]
+
+              futures = admin.create_topics(topics)
+              failed = False
+              for topic, future in futures.items():
+                  try:
+                      future.result()
+                      print(f"Created topic: {topic}")
+                  except Exception as exc:
+                      if "TOPIC_ALREADY_EXISTS" in str(exc):
+                          print(f"Topic already exists (ok): {topic}")
+                      else:
+                          print(f"ERROR creating {topic}: {exc}", file=sys.stderr)
+                          failed = True
+
+              if failed:
+                  sys.exit(1)
+              print("All Kafka topics created successfully.")
           resources:
             requests:
               memory: "128Mi"

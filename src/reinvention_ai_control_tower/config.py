@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     SECURITY_SPINE_URL: str = "https://security-spine.example.com"
     OPA_URL: str = "http://localhost:8181"
     OPA_TIMEOUT: int = 5
+    DECISION_API_ENABLED: bool = False
+    DECISION_API_TIMEOUT_SECONDS: float = 2.0
 
     # Vault
     VAULT_URL: str = "http://localhost:8200"
@@ -69,6 +71,7 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     KEYCLOAK_ISSUER: str = ""
+    KEYCLOAK_JWKS_BASE_URL: str = ""
     KEYCLOAK_AUDIENCE: str = ""
     # Keycloak coordinates shared across canvas → tools → control-tower.
     # KEYCLOAK_ISSUER is built from these at deploy time (configmap).
@@ -136,3 +139,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+

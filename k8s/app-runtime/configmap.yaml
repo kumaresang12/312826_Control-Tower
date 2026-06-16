@@ -27,6 +27,10 @@ data:
   VERIFY_TOKEN_SIGNATURE: "true"
   LOG_LEVEL: "INFO"
   TENANT_ID: "all"
+  SECURITY_SPINE_URL: "https://dev01.riai-le.accenture.com/api/security-api"
+  DECISION_API_ENABLED: "false"
+  DECISION_API_TIMEOUT_SECONDS: "10"
+  KEYCLOAK_ISSUER: "https://dev01.riai-le.accenture.com/keycloak/realms/riai-sec"
 
   # ─── OpenTelemetry ─────────────────────────────────────────────────
   # All three signals are pushed via OTLP gRPC to the in-cluster collector:

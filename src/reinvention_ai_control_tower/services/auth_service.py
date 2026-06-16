@@ -17,7 +17,7 @@ from reinvention_ai_control_tower.security.auth.jwt_validator import _validate_t
 from reinvention_ai_control_tower.db_operations.database import get_db
 
 logger = logging.getLogger(__name__)
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
 _DEV_USER: dict = {
     "tenant_id": "riai-sec",
@@ -33,16 +33,14 @@ _DEV_USER: dict = {
 
 
 def _is_dev_mode() -> bool:
-    """Return True only for explicitly enabled non-production auth bypass."""
-    env = settings.APP_ENV.lower()
-    non_prod = any(
-        env == name.lower() or env.startswith(name.lower() + "-")
-        for name in settings.NON_PROD_ENVS
-    )
+    current_env = settings.APP_ENV.lower()
     return (
         settings.AUTH_DEV_MODE
-        and non_prod
-        and not settings.JWT_SECRET_KEY
+        and any(
+            current_env == env_name.lower()
+            or current_env.startswith(f"{env_name.lower()}-")
+            for env_name in settings.NON_PROD_ENVS
+        )
     )
 
 
@@ -56,10 +54,15 @@ def _token_data_to_user_dict(token: TokenData) -> dict:
 
 
 async def get_current_tenant(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> str:
     if _is_dev_mode():
         return _DEV_USER["tenant_id"]
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authenticated",
+        )
     token: TokenData = await _validate_token(credentials.credentials)
     if not token.tenant_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="tenant_id claim missing")
@@ -67,10 +70,15 @@ async def get_current_tenant(
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> dict:
     if _is_dev_mode():
         return _DEV_USER
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authenticated",
+        )
     token: TokenData = await _validate_token(credentials.credentials)
     return _token_data_to_user_dict(token)
 
@@ -93,3 +101,4 @@ async def get_tenant_db(
         region=current_user.get("region"),
     ):
         yield session
+

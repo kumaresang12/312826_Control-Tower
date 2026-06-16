@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPBearer
 
 from reinvention_ai_control_tower.services.auth_service import get_current_tenant
+from reinvention_ai_control_tower.security.rbac.rbac_service import require_decision
 
 router = APIRouter()
 security = HTTPBearer()
@@ -15,6 +16,7 @@ security = HTTPBearer()
 async def ingest_events(
     request: dict,
     tenant_id: str = Depends(get_current_tenant),
+    _: object = Depends(require_decision("/v1/events/ingest", "POST")),
 ):
     """
     Internal endpoint for event ingestion (testing only).

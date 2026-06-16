@@ -48,9 +48,9 @@ from reinvention_ai_control_tower.ingestion.module_schema_validator import (
 from reinvention_ai_control_tower.ingestion.normalizers.event_normalizer import (
     EventNormalizer,
 )
-# from reinvention_ai_control_tower.security.rbac.rbac_service import (
-#     require_decision,
-# )
+from reinvention_ai_control_tower.security.rbac.rbac_service import (
+    require_decision,
+)
 from reinvention_ai_control_tower.services.auth_service import (
     get_current_user,
     get_tenant_db,
@@ -155,9 +155,7 @@ def _resolve_query_window(
 async def ingest_events(
     request: dict,
     current_user: dict = Depends(get_current_user),
-    # _: object = Depends(
-    #     require_decision("/v1/telemetry/events:ingest", "POST")
-    # ),
+    _: object = Depends(require_decision("/v1/telemetry/events:ingest", "POST")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -232,6 +230,7 @@ async def ingest_events(
 async def query_telemetry(
     request: TelemetryQueryRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/telemetry:query", "POST")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -260,7 +259,7 @@ async def get_run_timeline(
         False, description="Include references to raw events in S3"
     ),
     current_user: dict = Depends(get_current_user),
-    # _: object = Depends(require_decision("/v1/telemetry/runs/*", "GET")),
+    _: object = Depends(require_decision("/v1/telemetry/runs/*", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -296,6 +295,7 @@ async def get_run_timeline(
 async def get_trace_timeline(
     trace_id: str,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/telemetry/traces/*", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -332,9 +332,7 @@ async def get_connector_health(
     connector_id: str,
     window: str = Query("24h", enum=["1h", "6h", "24h", "7d"]),
     current_user: dict = Depends(get_current_user),
-    # _: object = Depends(
-    #     require_decision("/v1/telemetry/connectors/*", "GET")
-    # ),
+    _: object = Depends(require_decision("/v1/telemetry/connectors/*", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -369,6 +367,7 @@ async def get_tool_health(
     tool_id: str,
     window: str = Query("24h", enum=["1h", "6h", "24h", "7d"]),
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/telemetry/tools/*", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -402,9 +401,7 @@ async def get_tool_health(
 async def get_memory_health(
     window: str = Query("24h", enum=["1h", "6h", "24h", "7d"]),
     current_user: dict = Depends(get_current_user),
-    # _: object = Depends(
-    #     require_decision("/v1/telemetry/memory/health", "GET")
-    # ),
+    _: object = Depends(require_decision("/v1/telemetry/memory/health", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -430,6 +427,7 @@ async def get_memory_health(
 async def get_telemetry_summary(
     window: str = Query("24h", enum=["1h", "6h", "24h", "7d"]),
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/telemetry/summary", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -465,6 +463,7 @@ async def get_llm_usage(
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/telemetry/llm-usage", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """List token and cost usage events from llm_usage."""
@@ -507,6 +506,7 @@ async def get_llm_usage(
 async def get_llm_usage_summary(
     window: str = Query("24h", enum=["1h", "6h", "24h", "7d"]),
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/telemetry/llm-usage/summary", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """Get aggregate token and cost summary from llm_usage."""
@@ -558,6 +558,7 @@ async def get_module_events(
     task_status: Optional[str] = Query(None),
     task_type: Optional[str] = Query(None),
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/telemetry/*/events", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """List events for a single module detail table using allow-listed filters."""
@@ -686,9 +687,7 @@ def apply_select_fields(sql: str) -> str:
 async def generate_sql_and_query_events(
     request: SQLPromptRequest,
     current_user: dict = Depends(get_current_user),
-    # _: object = Depends(
-    #     require_decision("/v1/telemetry/fetch_event_info", "POST")
-    # ),
+    _: object = Depends(require_decision("/v1/telemetry/fetch_event_info", "POST")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """

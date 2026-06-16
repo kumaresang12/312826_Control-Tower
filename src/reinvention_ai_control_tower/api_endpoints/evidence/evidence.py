@@ -30,7 +30,7 @@ from reinvention_ai_control_tower.services.evidence.export_event_bridge import (
     history_key_for,
 )
 from reinvention_ai_control_tower.services.auth_service import get_current_user, get_tenant_db
-from reinvention_ai_control_tower.security.rbac.rbac_service import require_permission
+from reinvention_ai_control_tower.security.rbac.rbac_service import require_decision, require_permission
 
 router = APIRouter()
 
@@ -39,6 +39,7 @@ router = APIRouter()
 async def create_evidence_export(
     request: EvidenceExportRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/evidence:export", "POST")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -77,6 +78,7 @@ async def create_evidence_export(
 async def get_export_status(
     export_id: UUID,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/evidence/exports/*", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -117,6 +119,7 @@ async def list_exports(
     end_time: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=200),
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/evidence/exports", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -154,6 +157,7 @@ async def list_exports(
 async def stream_export_status(
     export_id: UUID,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/evidence/exports/*", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ) -> StreamingResponse:
     """
@@ -306,6 +310,7 @@ async def download_export(
     export_id: UUID,
     format: ExportFormat = Query(ExportFormat.JSON),
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/evidence/exports/*", "GET")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
@@ -373,6 +378,7 @@ async def download_export(
 async def verify_evidence(
     request: VerificationRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/evidence/verify", "POST")),
 ):
     """
     Verify evidence integrity using cryptographic signature (GA feature).
@@ -402,6 +408,7 @@ async def verify_evidence(
 @router.get("/templates", response_model=ExportTemplateListResponse)
 async def list_export_templates(
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/evidence/templates", "GET")),
 ):
     """
     List available export templates with required and optional fields.

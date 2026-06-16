@@ -1,19 +1,29 @@
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
-import httpx
+"""
+JWT Validator using JWKS endpoint.
+Public keys are fetched dynamically from Keycloak — no static key needed.
+Key rotation is handled automatically via kid-based cache refresh.
+Issuer (realm) is resolved dynamically from the token's own 'iss' claim,
+but only for realms hosted under the configured KEYCLOAK_ISSUER base URL.
+If KEYCLOAK_ISSUER points to a specific realm issuer, validation is limited
+to that realm; broader multi-realm support requires configuring a shared base.
+"""
 import logging
 import time
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from jose import JWTError, jwt
+import httpx
 
 from reinvention_ai_control_tower.config import settings
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="not_used")
+_security = HTTPBearer()
 logger = logging.getLogger(__name__)
 
 # ── JWKS key cache (Keycloak public signing keys) ───────────────────────────
 # Mirrors the Tools service: fetch the realm's public keys once, cache for a
 # TTL, and refresh on a key-id miss (handles Keycloak key rotation).
-_jwks_cache: dict = {}
+# Per-realm JWKS cache: { issuer_url: { kid: key } }
+_jwks_cache: dict[str, dict] = {}
 _JWKS_CACHE_TTL = 300  # seconds
 
 
@@ -75,9 +85,11 @@ class TokenData:
         # region claim is optional; None means no region-scoped RLS filtering
         self.region: str | None = payload.get("region") or None
         self.realm_roles = payload.get("realm_access", {}).get("roles", [])
+        # Use azp claim dynamically — works for any client without config coupling
+        azp = payload.get("azp", "")
         self.client_roles = (
             payload.get("resource_access", {})
-            .get(settings.KEYCLOAK_AUDIENCE, {})
+            .get(azp, {})
             .get("roles", [])
         )
 
@@ -98,9 +110,7 @@ class TokenData:
 # ----------------------------------------------------
 # CORE VALIDATOR
 # ----------------------------------------------------
-def validate_keycloak_token(
-    token: str = Depends(oauth2_scheme),
-) -> TokenData:
+def _validate_token(token: str) -> TokenData:
     try:
         if settings.VERIFY_TOKEN_SIGNATURE:
             # Production: verify the RS256 signature against Keycloak's JWKS.
@@ -145,61 +155,34 @@ def validate_keycloak_token(
     return TokenData(payload)
 
 
-# ----------------------------------------------------
-# ROLE CHECKERS
-# ----------------------------------------------------
+async def validate_keycloak_token(
+    credentials: HTTPAuthorizationCredentials = Depends(_security),
+) -> TokenData:
+    """FastAPI dependency — validates Bearer token via JWKS."""
+    return _validate_token(credentials.credentials)
+
+
 def require_roles(required_roles: list[str]):
-    def checker(token: TokenData = Depends(validate_keycloak_token)):
-
+    async def checker(token: TokenData = Depends(validate_keycloak_token)):
         all_roles = set(token.realm_roles + token.client_roles)
-
         if not all(role in all_roles for role in required_roles):
-            raise HTTPException(
-                status_code=403,
-                detail=f"Missing required roles: {required_roles}",
-            )
-
+            raise HTTPException(status_code=403, detail=f"Missing required roles: {required_roles}")
         return token
-
     return checker
 
 
-# ----------------------------------------------------
-# SCOPE CHECKERS
-# ----------------------------------------------------
 def require_scopes(required_scopes: list[str]):
-    def checker(token: TokenData = Depends(validate_keycloak_token)):
-
+    async def checker(token: TokenData = Depends(validate_keycloak_token)):
         token_scopes = token.scope.split()
-
         if not all(scope in token_scopes for scope in required_scopes):
-            raise HTTPException(
-                status_code=403,
-                detail=f"Missing required scopes: {required_scopes}",
-            )
-
+            raise HTTPException(status_code=403, detail=f"Missing required scopes: {required_scopes}")
         return token
-
     return checker
 
 
-# ----------------------------------------------------
-# TENANT CHECK
-# ----------------------------------------------------
 def require_tenant(tenant_id: str):
-    def checker(token: TokenData = Depends(validate_keycloak_token)):
-
+    async def checker(token: TokenData = Depends(validate_keycloak_token)):
         if token.tenant_id != tenant_id:
-            raise HTTPException(
-                status_code=403,
-                detail="Invalid tenant",
-            )
-
+            raise HTTPException(status_code=403, detail="Invalid tenant")
         return token
-
     return checker
-
-
-async def _validate_token(token: str) -> TokenData:
-    """Async wrapper around validate_keycloak_token for use from auth_service."""
-    return validate_keycloak_token(token)

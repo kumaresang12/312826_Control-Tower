@@ -4,7 +4,6 @@ kind: Kustomization
 resources:
   - base
   - observability
-  - kafka-ui.yaml
 
 # All control-tower workloads share the same image; the deploy workflow
 # overrides this via `kustomize edit set image`.

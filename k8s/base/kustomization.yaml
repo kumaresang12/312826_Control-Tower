@@ -5,6 +5,7 @@ namespace: control-tower
 
 resources:
   - namespace.yaml
+  - kafka-ui.yaml
   - ../app-runtime
   - ../app-workers
   - ../platform-exporters

@@ -119,10 +119,11 @@ def require_permission(user: dict, permission: str) -> None:
     """
     Check if user dict has the required CT permission.
     Raises HTTP 403 if permission denied.
-    Called directly inside handler functions after get_current_user Depends.
-
-    Security: Checks roles sourced from validated JWT claims only.
+    No-op when DECISION_API_ENABLED is false — require_decision already gates the endpoint.
     """
+    if not _should_enforce_decision_api():
+        return
+
     user_roles = user.get("roles", [])
     user_permissions: Set[str] = set()
     for role in user_roles:

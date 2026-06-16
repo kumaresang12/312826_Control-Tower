@@ -34,12 +34,13 @@ def _jwks_url() -> str:
     )
 
 
-def _fetch_jwks() -> dict:
+async def _fetch_jwks() -> dict:
     """Fetch and cache JWKS keys from Keycloak."""
     now = time.monotonic()
     if _jwks_cache.get("keys") and now - _jwks_cache.get("fetched_at", 0) < _JWKS_CACHE_TTL:
         return _jwks_cache
-    resp = httpx.get(_jwks_url(), timeout=10.0)
+    async with httpx.AsyncClient() as client:
+        resp = await client.get(_jwks_url(), timeout=10.0)
     resp.raise_for_status()
     data = resp.json()
     _jwks_cache["keys"] = data.get("keys", [])
@@ -47,15 +48,15 @@ def _fetch_jwks() -> dict:
     return _jwks_cache
 
 
-def _get_signing_key(kid: str) -> dict:
+async def _get_signing_key(kid: str) -> dict:
     """Return the JWK matching `kid`, refreshing the cache once on a miss."""
-    jwks = _fetch_jwks()
+    jwks = await _fetch_jwks()
     for key in jwks.get("keys", []):
         if key.get("kid") == kid:
             return key
     # kid not found — keys may have rotated; force-refresh once and retry.
     _jwks_cache.clear()
-    jwks = _fetch_jwks()
+    jwks = await _fetch_jwks()
     for key in jwks.get("keys", []):
         if key.get("kid") == kid:
             return key
@@ -110,7 +111,7 @@ class TokenData:
 # ----------------------------------------------------
 # CORE VALIDATOR
 # ----------------------------------------------------
-def _validate_token(token: str) -> TokenData:
+async def _validate_token(token: str) -> TokenData:
     try:
         if settings.VERIFY_TOKEN_SIGNATURE:
             # Production: verify the RS256 signature against Keycloak's JWKS.
@@ -123,7 +124,7 @@ def _validate_token(token: str) -> TokenData:
                     detail="Authentication service is not configured",
                 )
             header = jwt.get_unverified_header(token)
-            signing_key = _get_signing_key(header.get("kid"))
+            signing_key = await _get_signing_key(header.get("kid"))
             payload = jwt.decode(
                 token,
                 signing_key,
@@ -159,7 +160,7 @@ async def validate_keycloak_token(
     credentials: HTTPAuthorizationCredentials = Depends(_security),
 ) -> TokenData:
     """FastAPI dependency — validates Bearer token via JWKS."""
-    return _validate_token(credentials.credentials)
+    return await _validate_token(credentials.credentials)
 
 
 def require_roles(required_roles: list[str]):

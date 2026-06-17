@@ -3,6 +3,7 @@ kind: PodDisruptionBudget
 metadata:
   name: control-tower-api
   namespace: control-tower
+  $patch: replace
 spec:
   minAvailable: 2
   selector:

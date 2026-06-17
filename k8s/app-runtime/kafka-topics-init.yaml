@@ -27,11 +27,17 @@ spec:
                   NewTopic("controltower.evidence.export.requests", num_partitions=2, replication_factor=1),
                   NewTopic("controltower.evidence.export.status", num_partitions=2, replication_factor=1),
                   NewTopic("hub", num_partitions=1, replication_factor=1),
+                  NewTopic("hub.dlq", num_partitions=1, replication_factor=1),
                   NewTopic("tools", num_partitions=1, replication_factor=1),
+                  NewTopic("tools.dlq", num_partitions=1, replication_factor=1),
                   NewTopic("canvas", num_partitions=1, replication_factor=1),
+                  NewTopic("canvas.dlq", num_partitions=1, replication_factor=1),
                   NewTopic("connectors", num_partitions=1, replication_factor=1),
+                  NewTopic("connectors.dlq", num_partitions=1, replication_factor=1),
                   NewTopic("memory", num_partitions=1, replication_factor=1),
+                  NewTopic("memory.dlq", num_partitions=1, replication_factor=1),
                   NewTopic("marketplace", num_partitions=1, replication_factor=1),
+                  NewTopic("marketplace.dlq", num_partitions=1, replication_factor=1),
               ]
 
               futures = admin.create_topics(topics)
@@ -49,7 +55,7 @@ spec:
 
               if failed:
                   sys.exit(1)
-              print("All Kafka topics created successfully.")
+              print("All Kafka topics created successfully, including DLQs.")
           resources:
             requests:
               memory: "128Mi"

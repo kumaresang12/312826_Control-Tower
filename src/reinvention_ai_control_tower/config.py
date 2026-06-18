@@ -46,6 +46,24 @@ class Settings(BaseSettings):
     KAFKA_TOPICS: str = "hub,tools,connectors,memory,canvas,marketplace"
     SCHEMA_REGISTRY_URL: str = "http://localhost:8081"
 
+    # LiteLLM Database (SpendLogs)
+    LITELLM_DB_HOST: str = "localhost"
+    LITELLM_DB_PORT: int = 5432
+    LITELLM_DB_NAME: str = "litellm"
+    LITELLM_DB_USER: str = "litellm_user"
+    LITELLM_DB_PASSWORD: str = ""
+    LITELLM_DB_POOL_SIZE: int = 5
+    LITELLM_DB_MAX_OVERFLOW: int = 2
+
+    # LiteLLM Spend Poller
+    LITELLM_SPEND_POLLER_ENABLED: bool = True
+    LITELLM_SPEND_POLLING_INTERVAL_SECONDS: int = 60
+    LITELLM_SPEND_POLLER_BATCH_SIZE: int = 100
+    LITELLM_SPEND_POLLER_LOOKBACK_DAYS: int = 7
+    LITELLM_SPEND_POLLER_RETRY_MAX_ATTEMPTS: int = 3
+    LITELLM_TENANT_MAPPING: str = "{}"  # JSON string: {"litellm_org_id": "tenant_id"}
+    DEFAULT_LITELLM_TENANT: str = "litellm-default"
+
     # S3 Storage (Raw Events Archive)
     S3_ENDPOINT_URL: str = "http://localhost:9000"
     S3_PUBLIC_URL: str = "http://localhost:9000"  # Overridden in k8s with public MinIO subdomain

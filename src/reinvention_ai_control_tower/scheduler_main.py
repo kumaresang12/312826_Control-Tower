@@ -4,6 +4,7 @@ Scheduler Service Entry Point
 Starts all scheduler services concurrently:
 - Health Check Scheduler (polls module /health endpoints)
 - Pattern Detector Service (runs anomaly detection rules)
+- LiteLLM Spend Poller (polls LiteLLM SpendLogs for token usage)
 
 Usage:
     python -m reinvention_ai_control_tower.scheduler_main
@@ -21,6 +22,10 @@ from reinvention_ai_control_tower.scheduler_service.health_check_scheduler impor
 from reinvention_ai_control_tower.scheduler_service.pattern_detector_service import (
     PatternDetectorService,
 )
+from reinvention_ai_control_tower.scheduler_service.litellm_spend_poller import (
+    LiteLLMSpendPollerService,
+)
+from reinvention_ai_control_tower.config import settings
 
 logging.basicConfig(
     level=getattr(logging, os.getenv("LOG_LEVEL", "INFO")),
@@ -39,6 +44,7 @@ class SchedulerServiceManager:
     def __init__(self):
         self.health_monitor: Optional[HealthMonitorService] = None
         self.pattern_detector: Optional[PatternDetectorService] = None
+        self.litellm_poller: Optional[LiteLLMSpendPollerService] = None
         self._shutdown_event = asyncio.Event()
         self._tasks: list[asyncio.Task] = []
 
@@ -58,12 +64,16 @@ class SchedulerServiceManager:
 
         # Initialize services
         tenant_id = os.getenv("TENANT_ID", "all")
-        
+
         self.health_monitor = HealthMonitorService()
         self.pattern_detector = PatternDetectorService(tenant_id=tenant_id)
 
         # Initialize pattern detector (loads rules)
         await self.pattern_detector.initialize()
+
+        # Initialize LiteLLM spend poller (if enabled)
+        if settings.LITELLM_SPEND_POLLER_ENABLED:
+            self.litellm_poller = LiteLLMSpendPollerService()
 
         logger.info("Starting all scheduler services...")
 
@@ -78,6 +88,15 @@ class SchedulerServiceManager:
                 name="pattern_detector"
             ),
         ]
+
+        # Add LiteLLM poller task if enabled
+        if self.litellm_poller:
+            self._tasks.append(
+                asyncio.create_task(
+                    self._run_litellm_poller(),
+                    name="litellm_spend_poller"
+                )
+            )
 
         logger.info(f"Started {len(self._tasks)} scheduler services")
 
@@ -122,17 +141,30 @@ class SchedulerServiceManager:
         try:
             logger.info("Starting Pattern Detector Service...")
             self.pattern_detector.scheduler.start()
-            
+
             logger.info(
                 f"Pattern Detector Service started with "
                 f"{len(self.pattern_detector.scheduler.get_jobs())} jobs"
             )
-            
+
             # Wait for shutdown
             await self._shutdown_event.wait()
-            
+
         except Exception as e:
             logger.error(f"Pattern Detector Service error: {e}", exc_info=True)
+            raise
+
+    async def _run_litellm_poller(self):
+        """Run LiteLLM spend poller service."""
+        try:
+            logger.info("Starting LiteLLM Spend Poller Service...")
+            await self.litellm_poller.start()
+
+            # Wait for shutdown
+            await self._shutdown_event.wait()
+
+        except Exception as e:
+            logger.error(f"LiteLLM Spend Poller Service error: {e}", exc_info=True)
             raise
 
     async def _handle_signal(self, sig: signal.Signals):
@@ -143,7 +175,7 @@ class SchedulerServiceManager:
     async def stop(self):
         """Stop all scheduler services gracefully."""
         logger.info("Stopping all scheduler services...")
-        
+
         # Signal all services to stop
         self._shutdown_event.set()
 
@@ -163,6 +195,14 @@ class SchedulerServiceManager:
                 logger.info("Pattern Detector Service stopped")
             except Exception as e:
                 logger.error(f"Error stopping Pattern Detector: {e}")
+
+        # Stop LiteLLM poller
+        if self.litellm_poller:
+            try:
+                await self.litellm_poller.stop()
+                logger.info("LiteLLM Spend Poller Service stopped")
+            except Exception as e:
+                logger.error(f"Error stopping LiteLLM Spend Poller: {e}")
 
         # Cancel any remaining tasks
         for task in self._tasks:

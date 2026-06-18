@@ -784,3 +784,27 @@ class LlmUsageDetail(Base):
               postgresql_ops={"event_time": "DESC"},
               postgresql_where=Column("module_name").isnot(None)),
     )
+
+
+class LiteLLMPollingState(Base):
+    """
+    LiteLLM Spend Poller State Tracking (audit table)
+
+    Tracks when each tenant was last polled from LiteLLM SpendLogs,
+    for debugging and compliance auditing.
+    """
+
+    __tablename__ = "litellm_polling_state"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    tenant_id = Column(String(255), nullable=False, index=True)
+    last_polled_at = Column(TIMESTAMP(timezone=True), nullable=False)
+    event_count_since_last_poll = Column(Integer, default=0)
+    error_message = Column(Text)
+    created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        Index("idx_litellm_polling_state_tenant_created",
+              "tenant_id", "created_at", postgresql_ops={"created_at": "DESC"}),
+    )
+

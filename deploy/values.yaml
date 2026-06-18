@@ -15,6 +15,10 @@ values:
   TIMESCALEDB_CONNECTION_STRING: "ssm:///${ENVIRONMENT}/riai/timescaledb/connection_string"
   TIMESCALEDB_EXPORTER_DSN:     "ssm:///${ENVIRONMENT}/riai/timescaledb/exporter_dsn"
   LITELLM_PG_EXPORTER_DSN:     "ssm:///${ENVIRONMENT}/riai/litellm/pg_exporter_dsn"
+  # TODO: Create SSM parameters before enabling these for deployment
+  # LITELLM_DB_HOST:             "ssm:///${ENVIRONMENT}/riai/litellm/db_host"
+  # LITELLM_DB_USER:             "ssm:///${ENVIRONMENT}/riai/litellm/db_user"
+  # LITELLM_DB_PASSWORD:         "ssm:///${ENVIRONMENT}/riai/litellm/db_password"
 
 # Optional: suggested values for local development
 localDefaults:
@@ -28,3 +32,7 @@ localDefaults:
   TIMESCALEDB_CONNECTION_STRING: "postgresql://postgres:postgres@localhost:5432/control_tower"
   TIMESCALEDB_EXPORTER_DSN: "postgresql://postgres:postgres@localhost:5432/control_tower?sslmode=disable"
   LITELLM_PG_EXPORTER_DSN: "postgresql://postgres:postgres@localhost:5432/litellm?sslmode=disable"
+  # Set these via environment variables during testing — do not hardcode
+  LITELLM_DB_HOST: ""
+  LITELLM_DB_USER: ""
+  LITELLM_DB_PASSWORD: ""

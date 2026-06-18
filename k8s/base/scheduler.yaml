@@ -63,6 +63,16 @@ spec:
                 secretKeyRef:
                   name: control-tower-secrets
                   key: AWS_SECRET_ACCESS_KEY
+            - name: LITELLM_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: control-tower-secrets
+                  key: LITELLM_DB_USER
+            - name: LITELLM_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: control-tower-secrets
+                  key: LITELLM_DB_PASSWORD
           resources:
             requests:
               memory: "256Mi"

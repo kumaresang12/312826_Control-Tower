@@ -2403,6 +2403,28 @@
       "id": 171
     },
     {
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus"
+      },
+      "title": "Token Cost (USD) by Caller / Module",
+      "description": "LLM spend attributed to the calling module/product (hub, memory, tools, etc.) via product_caller metadata from LiteLLM requests.",
+      "targets": [
+        {
+          "expr": "sum by(caller) (rate(reinvention_ai_platform_token_cost_usd_by_caller_total[5m]))",
+          "legendFormat": "{{caller}}",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "w": 24,
+        "h": 8,
+        "x": 0,
+        "y": 299
+      },
+      "id": 225
+    },
+    {
       "type": "row",
       "collapsed": false,
       "title": "Platform — End-to-End Lag (all modules)",
@@ -2411,7 +2433,7 @@
         "w": 24,
         "h": 1,
         "x": 0,
-        "y": 299
+        "y": 307
       }
     },
     {

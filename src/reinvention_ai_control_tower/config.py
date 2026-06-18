@@ -133,8 +133,8 @@ class Settings(BaseSettings):
     JAEGER_ENDPOINT: str = ""
 
     # Logs UI Configuration
-    LOKI_URL: str = "http://loki:3100"
-    JAEGER_URL: str = "http://jaeger:16686"
+    LOKI_URL: str = "http://loki.observability.svc.cluster.local:3100"
+    JAEGER_URL: str = "http://jaeger.observability.svc.cluster.local:16686"
 
     class Config:
         env_file = ".env"

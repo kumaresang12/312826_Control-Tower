@@ -519,3 +519,88 @@ spec:
   selector: { app: marketplace-consumer }
   ports:
     - { name: http, port: 8005, targetPort: 8005, protocol: TCP }
+---
+# ─────────────────────────────── LITELLM ────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm-consumer
+  namespace: control-tower
+  labels: { app: litellm-consumer, component: control-tower, role: consumer }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: litellm-consumer }
+  template:
+    metadata:
+      labels: { app: litellm-consumer, component: control-tower, role: consumer }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: litellm-consumer
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: litellm-consumer
+      containers:
+        - name: litellm-consumer
+          image: reinvention-ai/control-tower-api:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8005
+          envFrom:
+            - configMapRef: { name: control-tower-config }
+          env:
+            - name: PROMETHEUS_PORT
+              value: "9090"
+            - name: KAFKA_TOPICS
+              value: "litellm"
+            - name: KAFKA_CONSUMER_GROUP
+              value: "ct-litellm-group"
+            - name: DOMAIN
+              value: "litellm"
+            - name: OTEL_SERVICE_NAME
+              value: "control-tower-litellm-consumer"
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  { name: control-tower-secrets, key: AWS_ACCESS_KEY_ID }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  { name: control-tower-secrets, key: AWS_SECRET_ACCESS_KEY }
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  { name: control-tower-secrets, key: LITELLM_API_KEY }
+          livenessProbe:
+            httpGet: { path: /health, port: 8005 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 5
+          readinessProbe:
+            httpGet: { path: /health, port: 8005 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 5
+          resources:
+            requests: { memory: "256Mi", cpu: "100m" }
+            limits: { memory: "512Mi", cpu: "300m" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm-consumer
+  namespace: control-tower
+  labels: { app: litellm-consumer, component: control-tower }
+spec:
+  type: ClusterIP
+  selector: { app: litellm-consumer }
+  ports:
+    - { name: http, port: 8005, targetPort: 8005, protocol: TCP }

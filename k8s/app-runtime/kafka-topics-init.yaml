@@ -38,6 +38,7 @@ spec:
                   NewTopic("memory.dlq", num_partitions=1, replication_factor=1),
                   NewTopic("marketplace", num_partitions=1, replication_factor=1),
                   NewTopic("marketplace.dlq", num_partitions=1, replication_factor=1),
+                  NewTopic("litellm", num_partitions=1, replication_factor=1),
               ]
 
               futures = admin.create_topics(topics)

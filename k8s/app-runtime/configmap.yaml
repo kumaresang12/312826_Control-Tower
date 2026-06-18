@@ -73,12 +73,12 @@ data:
   LLM_SQL_CACHE_TTL_SECONDS: "300"
 
   # ─── LiteLLM SpendLogs Poller ───────────────────────────────────────
-  # TODO: Set LITELLM_DB_HOST via kubectl set env or SSM before enabling poller
-  LITELLM_DB_HOST: ""
+  # TODO: Move to SSM before production deployment
+  LITELLM_DB_HOST: "dev01-riai-sql.cluster-cinyaqqi8e17.us-east-1.rds.amazonaws.com"
   LITELLM_DB_PORT: "5432"
   LITELLM_DB_NAME: "litellm"
-  LITELLM_SPEND_POLLER_ENABLED: "false"
+  LITELLM_SPEND_POLLER_ENABLED: "true"
   LITELLM_SPEND_POLLING_INTERVAL_SECONDS: "60"
   LITELLM_SPEND_POLLER_BATCH_SIZE: "100"
-  LITELLM_SPEND_POLLER_LOOKBACK_DAYS: "7"
+  LITELLM_SPEND_POLLER_LOOKBACK_DAYS: "30"
   DEFAULT_LITELLM_TENANT: "litellm-default"

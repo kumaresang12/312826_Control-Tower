@@ -27,7 +27,10 @@ values:
   AURORA_DATABASE_NAME:         "ssm:///${ENVIRONMENT}/riai/aurora/database_name"
   AURORA_MASTER_USERNAME:       "ssm:///${ENVIRONMENT}/riai/aurora/master_username"
   AURORA_MASTER_PASSWORD:       "ssm:///${ENVIRONMENT}/riai/aurora/master_password"
- 
+  # TODO: Create SSM parameters before enabling these for deployment
+  # LITELLM_DB_HOST:             "ssm:///${ENVIRONMENT}/riai/litellm/db_host"
+  # LITELLM_DB_USER:             "ssm:///${ENVIRONMENT}/riai/litellm/db_user"
+  # LITELLM_DB_PASSWORD:         "ssm:///${ENVIRONMENT}/riai/litellm/db_password"
 
 # Optional: suggested values for local development
 localDefaults:
@@ -45,3 +48,7 @@ localDefaults:
   TIMESCALEDB_CONNECTION_STRING: "postgresql://postgres:postgres@localhost:5432/control_tower"
   LITELLM_PG_EXPORTER_DSN: "postgresql://postgres:postgres@localhost:5432/litellm"
   LITELLM_API_KEY: "sk-dev-key"
+  # Set these via environment variables during testing — do not hardcode
+  LITELLM_DB_HOST: ""
+  LITELLM_DB_USER: ""
+  LITELLM_DB_PASSWORD: ""

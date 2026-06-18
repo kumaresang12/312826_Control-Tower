@@ -93,9 +93,9 @@ class LiteLLMDatabase:
                         completion_tokens,
                         total_tokens,
                         spend,
-                        startTime,
-                        endTime,
-                        user,
+                        "startTime",
+                        "endTime",
+                        "user",
                         end_user,
                         organization_id,
                         team_id,
@@ -107,8 +107,8 @@ class LiteLLMDatabase:
                         api_key,
                         cache_hit
                     FROM "LiteLLM_SpendLogs"
-                    WHERE startTime >= :since_timestamp
-                    ORDER BY startTime ASC
+                    WHERE "startTime" >= :since_timestamp
+                    ORDER BY "startTime" ASC
                     LIMIT :limit
                 """)
 

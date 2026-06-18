@@ -5,7 +5,6 @@ APScheduler-based service that periodically polls LiteLLM's SpendLogs table,
 transforms records to Control Tower events, and publishes to Kafka.
 """
 
-import asyncio
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -30,6 +29,7 @@ class LiteLLMSpendPollerService:
     """Poll LiteLLM SpendLogs and emit Control Tower events."""
 
     def __init__(self):
+        self.logger = logging.getLogger(__name__)
         self.litellm_db = LiteLLMDatabase()
         self.redis_client: Optional[redis.Redis] = None
         self.scheduler: Optional[AsyncIOScheduler] = None
@@ -37,7 +37,6 @@ class LiteLLMSpendPollerService:
 
         # Parse tenant mapping from JSON
         self.tenant_mapping = self._parse_tenant_mapping()
-        self.logger = logging.getLogger(__name__)
 
     def _parse_tenant_mapping(self) -> dict[str, str]:
         """Parse LITELLM_TENANT_MAPPING JSON to dict."""

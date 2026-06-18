@@ -74,8 +74,11 @@ def calculate_token_cost_usd(total_tokens: Optional[int], model_name: Optional[s
 
 
 def is_token_usage_event(event_type: Optional[str]) -> bool:
-    """True when an event's type indicates token-accounting (token_usage, usage.recorded, etc.)."""
+    """True when an event's type indicates token-accounting (token_usage, usage.recorded, spend.recorded, etc.)."""
     if not event_type:
         return False
     lowered = str(event_type).lower()
-    return "token_usage" in lowered or "usage.recorded" in lowered or lowered.endswith(".token.usage")
+    return ("token_usage" in lowered
+            or "usage.recorded" in lowered
+            or "spend.recorded" in lowered
+            or lowered.endswith(".token.usage"))

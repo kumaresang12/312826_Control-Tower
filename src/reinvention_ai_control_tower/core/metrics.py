@@ -205,6 +205,11 @@ class MetricsCollector:
             ["user_id", "model", "tenant_id", "region"],
         )
         self.create_counter(
+            "platform_token_cost_usd_by_caller_total",
+            "Total LLM token cost in USD per calling module/product (from LiteLLM product_caller)",
+            ["caller", "tenant_id", "region"],
+        )
+        self.create_counter(
             "platform_byte_count_total",
             "Byte count extracted from ingested events",
             ["module"],
@@ -1487,6 +1492,7 @@ class MetricsCollector:
             if (
                 "token_usage" in lowered_type
                 or "usage.recorded" in lowered_type
+                or "spend.recorded" in lowered_type
                 or lowered_type.endswith(".token.usage")
             ):
                 tenant_id = self._safe_str(event.get("tenant_id"))
@@ -1513,7 +1519,7 @@ class MetricsCollector:
                         value=float(total_tokens),
                         labels={"user_id": user_id, "model": model, "tenant_id": tenant_id, "region": region},
                     )
-                cost_usd = payload.get("cost_usd")
+                cost_usd = payload.get("cost_usd") or payload.get("spend_usd")
                 if isinstance(cost_usd, (int, float)) and cost_usd >= 0:
                     self.increment(
                         "platform_token_cost_usd_total",
@@ -1524,6 +1530,13 @@ class MetricsCollector:
                         "platform_token_cost_usd_by_user_total",
                         value=float(cost_usd),
                         labels={"user_id": user_id, "model": model, "tenant_id": tenant_id, "region": region},
+                    )
+                caller = self._safe_str(payload.get("product_caller"), default="unknown")
+                if caller != "unknown":
+                    self.increment(
+                        "platform_token_cost_usd_by_caller_total",
+                        value=float(cost_usd) if isinstance(cost_usd, (int, float)) and cost_usd >= 0 else 0.0,
+                        labels={"caller": caller, "tenant_id": tenant_id, "region": region},
                     )
 
             byte_count = event.get("byte_count")

@@ -469,6 +469,18 @@ services:
       - CONNECTORS_API_URL=http://control-tower-connectors-consumer:8005
       - MEMORY_API_URL=http://control-tower-memory-consumer:8005
       - MARKETPLACE_API_URL=http://control-tower-marketplace-consumer:8005
+      # LiteLLM Spend Poller Configuration
+      - LITELLM_DB_HOST=${LITELLM_DB_HOST:-litellm-postgresql}
+      - LITELLM_DB_PORT=5432
+      - LITELLM_DB_NAME=litellm
+      - LITELLM_DB_USER=${LITELLM_DB_USER:-litellm}
+      - LITELLM_DB_PASSWORD=${LITELLM_DB_PASSWORD:-}
+      - LITELLM_SPEND_POLLER_ENABLED=true
+      - LITELLM_SPEND_POLLING_INTERVAL_SECONDS=60
+      - LITELLM_SPEND_POLLER_BATCH_SIZE=100
+      - LITELLM_SPEND_POLLER_LOOKBACK_DAYS=7
+      - LITELLM_TENANT_MAPPING='{"default": "default-tenant"}'
+      - DEFAULT_LITELLM_TENANT=litellm-default
     depends_on:
       kafka:
         condition: service_healthy

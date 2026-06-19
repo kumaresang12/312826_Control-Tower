@@ -1,0 +1,65 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topics-init
+  namespace: control-tower
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 5
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: kafka-topics-init
+          image: reinvention-ai/control-tower-api:latest
+          imagePullPolicy: Always
+          command:
+            - python3
+            - -c
+            - |
+              from confluent_kafka.admin import AdminClient, NewTopic
+              import sys
+
+              bootstrap = "kafka-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
+              admin = AdminClient({"bootstrap.servers": bootstrap})
+
+              topics = [
+                  NewTopic("controltower.evidence.export.requests", num_partitions=2, replication_factor=1),
+                  NewTopic("controltower.evidence.export.status", num_partitions=2, replication_factor=1),
+                  NewTopic("hub", num_partitions=1, replication_factor=1),
+                  NewTopic("hub.dlq", num_partitions=1, replication_factor=1),
+                  NewTopic("tools", num_partitions=1, replication_factor=1),
+                  NewTopic("tools.dlq", num_partitions=1, replication_factor=1),
+                  NewTopic("canvas", num_partitions=1, replication_factor=1),
+                  NewTopic("canvas.dlq", num_partitions=1, replication_factor=1),
+                  NewTopic("connectors", num_partitions=1, replication_factor=1),
+                  NewTopic("connectors.dlq", num_partitions=1, replication_factor=1),
+                  NewTopic("memory", num_partitions=1, replication_factor=1),
+                  NewTopic("memory.dlq", num_partitions=1, replication_factor=1),
+                  NewTopic("marketplace", num_partitions=1, replication_factor=1),
+                  NewTopic("marketplace.dlq", num_partitions=1, replication_factor=1),
+              ]
+
+              futures = admin.create_topics(topics)
+              failed = False
+              for topic, future in futures.items():
+                  try:
+                      future.result()
+                      print(f"Created topic: {topic}")
+                  except Exception as exc:
+                      if "TOPIC_ALREADY_EXISTS" in str(exc):
+                          print(f"Topic already exists (ok): {topic}")
+                      else:
+                          print(f"ERROR creating {topic}: {exc}", file=sys.stderr)
+                          failed = True
+
+              if failed:
+                  sys.exit(1)
+              print("All Kafka topics created successfully, including DLQs.")
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"

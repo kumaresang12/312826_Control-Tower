@@ -377,7 +377,7 @@ class MemoryRetrievalFailed(BasePayload):
 
 class MemoryProjectInitRequested(BasePayload):
     """memory.project.init.requested"""
-    project_name: str
+    project_name: Optional[str] = None
     classification_context: str
     language: str
 

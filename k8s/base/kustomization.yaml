@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: control-tower
+
+resources:
+  - namespace.yaml
+  - kafka-ui.yaml
+  - ../app-runtime
+  - ../app-workers
+  - ../platform-exporters
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: control-tower
+      app.kubernetes.io/part-of: control-tower
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: false
+
+images:
+  - name: reinvention-ai/control-tower-api
+    newName: reinvention-ai/control-tower-api
+    newTag: latest

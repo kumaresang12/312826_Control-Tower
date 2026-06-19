@@ -131,6 +131,9 @@ from .hub import (
     HubStepExecutionCompleted,
     HubStepExecutionFailed,
     HubStepExecutionRetry,
+    HubResourceNotFound,
+    HubAuthFailed,
+    HubStateConflict,
 )
 from .connectors import (
     ConnectorsConnectorInvoked,
@@ -312,6 +315,9 @@ PAYLOAD_REGISTRY: dict[str, Type[BasePayload]] = {
     "hub.step.execution.completed": HubStepExecutionCompleted,
     "hub.step.execution.failed": HubStepExecutionFailed,
     "hub.step.execution.retry": HubStepExecutionRetry,
+    "hub.resource.not_found": HubResourceNotFound,
+    "hub.auth.failed": HubAuthFailed,
+    "hub.state.conflict": HubStateConflict,
 
     # ── Connectors — Lifecycle ────────────────────────────────────────────────
     "connectors.connector.invoked": ConnectorsConnectorInvoked,

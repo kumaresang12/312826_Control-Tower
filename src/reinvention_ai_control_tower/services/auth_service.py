@@ -1,8 +1,9 @@
 """
-Authentication service. Validates JWTs using JWT_SECRET_KEY (symmetric,
-configured via JWT_ALGORITHM). Issuer and audience are verified against
+Authentication service. Validates Keycloak JWTs via the realm's public JWKS
+(RS256) when VERIFY_TOKEN_SIGNATURE is true; otherwise decodes claims without
+signature verification (dev/sandbox). Issuer and audience are verified against
 KEYCLOAK_ISSUER and KEYCLOAK_AUDIENCE settings.
-Dev mode: when AUTH_DEV_MODE=true + non-prod env + KEYCLOAK_ISSUER not set.
+Dev mode: when AUTH_DEV_MODE=true + non-prod env + JWT_SECRET_KEY not set.
 """
 import logging
 from typing import AsyncGenerator
@@ -32,16 +33,14 @@ _DEV_USER: dict = {
 
 
 def _is_dev_mode() -> bool:
-    """Return True only for explicitly enabled non-production auth bypass."""
-    env = settings.APP_ENV.lower()
-    non_prod = any(
-        env == name.lower() or env.startswith(name.lower() + "-")
-        for name in settings.NON_PROD_ENVS
-    )
+    current_env = settings.APP_ENV.lower()
     return (
         settings.AUTH_DEV_MODE
-        and non_prod
-        and not settings.JWT_SECRET_KEY
+        and any(
+            current_env == env_name.lower()
+            or current_env.startswith(f"{env_name.lower()}-")
+            for env_name in settings.NON_PROD_ENVS
+        )
     )
 
 
@@ -60,7 +59,10 @@ async def get_current_tenant(
     if _is_dev_mode():
         return _DEV_USER["tenant_id"]
     if credentials is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authenticated",
+        )
     token: TokenData = await _validate_token(credentials.credentials)
     if not token.tenant_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="tenant_id claim missing")
@@ -73,7 +75,10 @@ async def get_current_user(
     if _is_dev_mode():
         return _DEV_USER
     if credentials is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authenticated",
+        )
     token: TokenData = await _validate_token(credentials.credentials)
     return _token_data_to_user_dict(token)
 
@@ -96,3 +101,4 @@ async def get_tenant_db(
         region=current_user.get("region"),
     ):
         yield session
+

@@ -2,7 +2,7 @@
 Telemetry API endpoints
 """
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from reinvention_ai_control_tower.data_models.health import (
     ModuleHealthItem,
@@ -12,6 +12,7 @@ from reinvention_ai_control_tower.services.telemetry.health_service import (
     HealthService,
     MODULE_HEALTH_ORDER,
 )
+from reinvention_ai_control_tower.security.rbac.rbac_service import require_decision
 
 router = APIRouter()
 
@@ -21,7 +22,9 @@ router = APIRouter()
     response_model=ModulesHealthResponse,
     status_code=status.HTTP_200_OK,
 )
-async def get_modules_health():
+async def get_modules_health(
+    _: object = Depends(require_decision("/v1/telemetry/modules/health", "GET")),
+):
     """Get live health snapshot for all modules from Redis only."""
     health_service = HealthService()
     try:
@@ -38,7 +41,10 @@ async def get_modules_health():
     response_model=ModuleHealthItem,
     status_code=status.HTTP_200_OK,
 )
-async def get_module_health(module_name: str):
+async def get_module_health(
+    module_name: str,
+    _: object = Depends(require_decision("/v1/telemetry/module/*/health", "GET")),
+):
     """
     Get live health snapshot for a single module from Redis.
     

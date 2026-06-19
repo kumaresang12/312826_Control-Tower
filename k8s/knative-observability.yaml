@@ -1,9 +1,0 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: config-observability
-  namespace: knative-serving
-data:
-  metrics.backend-destination: prometheus
-  metrics.reporting-period-seconds: "5"
-  profiling.enable: "false"

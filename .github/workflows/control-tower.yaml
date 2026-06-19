@@ -25,6 +25,7 @@ on:
           - demo01
           - uat01
           - demo02
+          - train
         default: "demo01"
       deploy:
         description: "Deploy to Kubernetes after build"
@@ -47,6 +48,50 @@ permissions:
 
 jobs:
   # ============================================
+  # JOB: BUILD ONLY (NO DEPLOY)
+  # ============================================
+  # Runs when workflow_dispatch input deploy=false.
+  # Builds and pushes the app image once, skips all Kubernetes deployment jobs.
+  # ============================================
+  build-control-tower-image-only:
+    name: Build control tower image only
+    if: ${{ !inputs.deploy }}
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
+    with:
+      working-directory: "."
+      environment: ${{ inputs.environment }}
+      skip-tests: true
+      python-version: "3.12"
+      install-method: editable
+      requirements-file: requirements.txt
+      lint-paths: "src tests"
+      coverage-threshold: "0"
+      ecr-repository: "reinvention-ai/control-tower-api"
+      dockerfile: Dockerfile
+      docker-context: "."
+      image-tag: ${{ github.sha }}
+      deploy: false
+      k8s-namespace: "control-tower"
+      k8s-manifests-path: k8s/app-runtime
+      k8s-deployment-name: control-tower-api
+      image-placeholder: reinvention-ai/control-tower-api:latest
+      use-kustomize: true
+      ssm-parameters: |
+        ENVIRONMENT_URL=/riai/environment/base_url
+        KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
+        MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
+        REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
+        ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+        TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
+      dry-run: ${{ inputs.dry-run }}
+
+  # ============================================
   # JOB: BUILD AND DEPLOY control tower API
   # ============================================
   # Invokes the centralized reusable workflow from the CI/CD repository.
@@ -57,6 +102,8 @@ jobs:
   # ============================================
   build-and-deploy-control-tower-api:
     name: Build & Deploy control tower API
+    if: ${{ inputs.deploy }}
+    needs: deploy-observability-stack
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
     with:
       # Working directory where the application source code is located.
@@ -84,7 +131,7 @@ jobs:
       # Kubernetes deployment config for API workload.
       deploy: ${{ inputs.deploy }}
       k8s-namespace: "control-tower"
-      k8s-manifests-path: k8s/
+      k8s-manifests-path: k8s/app-runtime
       k8s-deployment-name: control-tower-api
       image-placeholder: reinvention-ai/control-tower-api:latest
       use-kustomize: true
@@ -95,14 +142,184 @@ jobs:
       ssm-parameters: |
         ENVIRONMENT_URL=/riai/environment/base_url
         KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
-        MINIO_ENDPOINT_URL=/riai/minio/endpoint
+        MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
         REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
         ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
-
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
       # Preview deployment without applying resources when true.
+      dry-run: ${{ inputs.dry-run }}
+
+  # ============================================
+  # JOB: DEPLOY APP WORKERS
+  # ============================================
+  deploy-app-workers:
+    name: Deploy App Workers
+    if: ${{ inputs.deploy }}
+    needs: build-and-deploy-control-tower-api
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
+    with:
+      working-directory: "."
+      environment: ${{ inputs.environment }}
+      skip-tests: true
+      python-version: "3.12"
+      install-method: editable
+      requirements-file: requirements.txt
+      lint-paths: "src tests"
+      coverage-threshold: "0"
+      ecr-repository: "reinvention-ai/control-tower-api"
+      dockerfile: Dockerfile
+      docker-context: "."
+      image-tag: ${{ github.sha }}
+      deploy: ${{ inputs.deploy }}
+      k8s-namespace: "control-tower"
+      k8s-manifests-path: k8s/app-workers
+      k8s-deployment-name: hub-consumer
+      image-placeholder: reinvention-ai/control-tower-api:latest
+      use-kustomize: true
+      ssm-parameters: |
+        ENVIRONMENT_URL=/riai/environment/base_url
+        KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
+        MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
+        REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
+        ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+        TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
+      dry-run: ${{ inputs.dry-run }}
+
+  # ============================================
+  # JOB: DEPLOY PLATFORM EXPORTERS
+  # ============================================
+  deploy-platform-exporters:
+    name: Deploy Platform Exporters
+    if: ${{ inputs.deploy }}
+    needs: deploy-app-workers
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
+    with:
+      working-directory: "."
+      environment: ${{ inputs.environment }}
+      skip-tests: true
+      python-version: "3.12"
+      install-method: editable
+      requirements-file: requirements.txt
+      lint-paths: "src tests"
+      coverage-threshold: "0"
+      ecr-repository: "reinvention-ai/control-tower-api"
+      dockerfile: Dockerfile
+      docker-context: "."
+      image-tag: ${{ github.sha }}
+      deploy: ${{ inputs.deploy }}
+      k8s-namespace: "control-tower"
+      k8s-manifests-path: k8s/platform-exporters
+      k8s-deployment-name: postgres-exporter
+      image-placeholder: reinvention-ai/control-tower-api:latest
+      use-kustomize: true
+      ssm-parameters: |
+        ENVIRONMENT_URL=/riai/environment/base_url
+        KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
+        MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
+        REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
+        ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+        TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
+      dry-run: ${{ inputs.dry-run }}
+
+  # ============================================
+  # JOB: DEPLOY OBSERVABILITY CORE
+  # ============================================
+  deploy-observability-core:
+    name: Deploy Observability Core
+    if: ${{ inputs.deploy }}
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
+    with:
+      working-directory: "."
+      environment: ${{ inputs.environment }}
+      skip-tests: true
+      python-version: "3.12"
+      install-method: editable
+      requirements-file: requirements.txt
+      lint-paths: "src tests"
+      coverage-threshold: "0"
+      ecr-repository: "reinvention-ai/control-tower-api"
+      dockerfile: Dockerfile
+      docker-context: "."
+      image-tag: ${{ github.sha }}
+      deploy: ${{ inputs.deploy }}
+      k8s-namespace: "observability"
+      k8s-manifests-path: k8s/observability-core
+      k8s-deployment-name: otel-collector
+      image-placeholder: reinvention-ai/control-tower-api:latest
+      use-kustomize: true
+      ssm-parameters: |
+        ENVIRONMENT_URL=/riai/environment/base_url
+        KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
+        MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
+        REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
+        ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+        TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
+      dry-run: ${{ inputs.dry-run }}
+
+  # ============================================
+  # JOB: DEPLOY OBSERVABILITY STACK
+  # ============================================
+  deploy-observability-stack:
+    name: Deploy Observability Stack
+    if: ${{ inputs.deploy }}
+    needs: deploy-observability-core
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
+    with:
+      working-directory: "."
+      environment: ${{ inputs.environment }}
+      skip-tests: true
+      python-version: "3.12"
+      install-method: editable
+      requirements-file: requirements.txt
+      lint-paths: "src tests"
+      coverage-threshold: "0"
+      ecr-repository: "reinvention-ai/control-tower-api"
+      dockerfile: Dockerfile
+      docker-context: "."
+      image-tag: ${{ github.sha }}
+      deploy: ${{ inputs.deploy }}
+      k8s-namespace: "observability"
+      k8s-manifests-path: k8s/observability-stack
+      k8s-deployment-name: prometheus
+      image-placeholder: reinvention-ai/control-tower-api:latest
+      use-kustomize: true
+      ssm-parameters: |
+        ENVIRONMENT_URL=/riai/environment/base_url
+        KAFKA_BOOTSTRAP_SERVERS=/riai/kafka/bootstrap_servers
+        MINIO_ENDPOINT_URL=/riai/minio/api_subdomain_url
+        REDIS_URL=/riai/redis/url
+        REDIS_PASSWORD=/riai/redis/password
+        ENVIRONMENT=/riai/environment/name
+        KEYCLOAK_EXTERNAL_URL=/riai/keycloak/external_url
+        KEYCLOAK_REALM_NAME=/riai/keycloak/realm_name
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+        TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
+        LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================

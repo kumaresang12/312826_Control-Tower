@@ -22,6 +22,10 @@ from reinvention_ai_control_tower.api_endpoints import (
 from reinvention_ai_control_tower.api_endpoints.health.health import (
     router as health_router,
 )
+from reinvention_ai_control_tower.api_endpoints.logs_ui import (
+    logs_router as logs_ui_router,
+    stream_router as log_stream_router,
+)
 from reinvention_ai_control_tower.config import settings
 from reinvention_ai_control_tower.core.metrics import MetricsCollector
 from reinvention_ai_control_tower.services.evidence.export_worker import (
@@ -164,9 +168,8 @@ app.include_router(
     evidence.router, prefix="/v1/evidence", tags=["Evidence"]
 )
 app.include_router(events.router, prefix="/v1/events", tags=["Events"])
-app.include_router(monitors.router, prefix="/v1/monitors", tags=["Monitors"])
-app.include_router(incidents.router, prefix="/v1", tags=["Incidents"])
-
+app.include_router(logs_ui_router, tags=["Logs UI"])
+app.include_router(log_stream_router, tags=["Log Streaming"])
 # Mount Prometheus metrics. Disable prometheus_client's built-in gzip so
 # GZipMiddleware below is the sole compressor — otherwise responses past
 # the GZipMiddleware threshold get double-encoded, producing two

@@ -18,7 +18,7 @@ class MemoryProcessor(BaseProcessor):
 
         fact_fields = self._extract_fact_fields(event, "memory")
 
-        # Build payload_summary (backward-compat for normalized_events).
+        # Build payload_summary for downstream query and analytics surfaces.
         payload_summary = {
             k: v
             for k, v in {

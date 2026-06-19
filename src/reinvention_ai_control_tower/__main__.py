@@ -15,6 +15,8 @@ from reinvention_ai_control_tower.api_endpoints import (
     admin,
     events,
     evidence,
+    incidents,
+    monitors,
     telemetry,
 )
 from reinvention_ai_control_tower.api_endpoints.health.health import (
@@ -79,6 +81,33 @@ async def lifespan(app: FastAPI):
     logger.info("Initializing database.")
     await init_db()
 
+    # 1b. Seed the monitor catalog into monitor_metadata (idempotent upsert).
+    #     Runs after init_db() created/migrated the schema so the dashboard's
+    #     source-of-truth table is populated automatically on every deploy /
+    #     container start. Gated by SEED_MONITORS_ON_STARTUP so only the api
+    #     (not the consumers/scheduler that share this image) seeds, and made
+    #     non-fatal so a seeding error never blocks app startup.
+    import os
+
+    if os.getenv("SEED_MONITORS_ON_STARTUP", "false").lower() == "true":
+        try:
+            from reinvention_ai_control_tower.db_operations.seed_monitors import (
+                seed,
+            )
+
+            logger.info("Seeding monitor catalog into monitor_metadata.")
+            count = await seed()
+            logger.info("Monitor catalog seed complete: %d monitors.", count)
+        except Exception:
+            logger.exception(
+                "Monitor catalog seeding failed; continuing startup. "
+                "Assembler will fall back to the static catalog.py."
+            )
+    else:
+        logger.info(
+            "SEED_MONITORS_ON_STARTUP not enabled; skipping monitor seed."
+        )
+
     # 2. Initialize S3 Storage (Self-healing)
     from reinvention_ai_control_tower.storage.s3_client import S3Client
 
@@ -89,8 +118,6 @@ async def lifespan(app: FastAPI):
     )
 
     # 3. Start Ingestion Consumer in background (unless disabled)
-    import os
-
     consumer_task = None
     if os.getenv("DISABLE_CONSUMER", "false").lower() == "true":
         logger.info("Consumer disabled via environment variable.")
@@ -141,6 +168,8 @@ app.include_router(
     evidence.router, prefix="/v1/evidence", tags=["Evidence"]
 )
 app.include_router(events.router, prefix="/v1/events", tags=["Events"])
+app.include_router(monitors.router, prefix="/v1/monitors", tags=["Monitors"])
+app.include_router(incidents.router, prefix="/v1", tags=["Incidents"])
 app.include_router(logs_ui_router, tags=["Logs UI"])
 app.include_router(log_stream_router, tags=["Log Streaming"])
 # Mount Prometheus metrics. Disable prometheus_client's built-in gzip so

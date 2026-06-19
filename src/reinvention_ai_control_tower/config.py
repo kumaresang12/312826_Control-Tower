@@ -128,6 +128,24 @@ class Settings(BaseSettings):
     BATCH_COMMIT_MAX_WAIT_S: float = 2.0
     # ALERT_ROUTING_CONFIG_PATH: str = "config/alert-routing.yaml"
 
+    # Incident Management
+    # PagerDuty dispatch toggle. When False, incidents are persisted to the
+    # incidents DB only and no external PagerDuty event is sent (local/test mode).
+    # Set to True (with a routing key) to re-enable external escalation.
+    PAGERDUTY_ENABLED: bool = False
+    PAGERDUTY_EVENTS_API_URL: str = "https://events.pagerduty.com/v2/enqueue"
+    PAGERDUTY_ROUTING_KEY: str = ""
+    PAGERDUTY_REST_API_URL: str = "https://api.pagerduty.com"
+    PAGERDUTY_REST_API_TOKEN: str = ""
+    PAGERDUTY_WEBHOOK_SECRET: str = ""
+    PAGERDUTY_TIMEOUT_SECONDS: int = 10
+    PAGERDUTY_SYNC_LOG_LIMIT: int = 100
+    INCIDENT_WEBHOOK_MAX_BYTES: int = 1048576
+    CONTROL_TOWER_BASE_URL: str = "http://localhost:8005"
+    INCIDENT_DEFAULT_ENVIRONMENT: str = "staging"
+    INCIDENT_DEFAULT_TEAM: str = "AI Platform"
+    ALERTMANAGER_WEBHOOK_BEARER_TOKEN: str = ""
+
     # Monitoring
     PROMETHEUS_PORT: int = 9090
     JAEGER_ENDPOINT: str = ""

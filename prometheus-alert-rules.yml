@@ -1,0 +1,2582 @@
+groups:
+  - name: control-tower-incidents
+    rules:
+      - alert: ControlTowerModuleErrorRateWarning
+        expr: |
+          (
+            sum(rate(reinvention_ai_module_errors_total[5m])) by (module)
+            /
+            clamp_min(sum(rate(reinvention_ai_module_events_total[5m])) by (module), 1)
+          ) > 0.05
+          and sum(rate(reinvention_ai_module_events_total[5m])) by (module) > 1
+        for: 10m
+        labels:
+          severity: warning
+          service: platform
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Module error rate warning"
+          description: "Module {{ $labels.module }} error rate is above 5% for 10 minutes."
+          threshold: "0.05"
+
+      - alert: ControlTowerModuleErrorRateCritical
+        expr: |
+          (
+            sum(rate(reinvention_ai_module_errors_total[5m])) by (module)
+            /
+            clamp_min(sum(rate(reinvention_ai_module_events_total[5m])) by (module), 1)
+          ) > 0.10
+          and sum(rate(reinvention_ai_module_events_total[5m])) by (module) > 1
+        for: 10m
+        labels:
+          severity: critical
+          service: platform
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Module error rate critical"
+          description: "Module {{ $labels.module }} error rate is above 10% for 10 minutes."
+          threshold: "0.10"
+
+      - alert: ControlTowerModuleLatencyP99Warning
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_module_latency_ms_bucket[5m])) by (le, module)
+          ) > 15000
+        for: 10m
+        labels:
+          severity: warning
+          service: platform
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Module p99 latency warning"
+          description: "Module {{ $labels.module }} p99 latency exceeded 15s for 10 minutes."
+          threshold: "15000"
+
+      - alert: ControlTowerModuleLatencyP99Critical
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_module_latency_ms_bucket[5m])) by (le, module)
+          ) > 30000
+        for: 10m
+        labels:
+          severity: critical
+          service: platform
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Module p99 latency critical"
+          description: "Module {{ $labels.module }} p99 latency exceeded 30s for 10 minutes."
+          threshold: "30000"
+
+      - alert: MemoryIngestionFailuresCritical
+        expr: sum(rate(reinvention_ai_memory_ingestion_failed_total[10m])) by (failed_step) > 0.05
+        for: 15m
+        labels:
+          severity: critical
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory ingestion failures critical"
+          description: "Memory ingestion failures for step {{ $labels.failed_step }} are sustained above threshold."
+          threshold: "0.05"
+
+      - alert: MemoryIngestionFailuresWarning
+        expr: sum(rate(reinvention_ai_memory_ingestion_failed_total[10m])) by (failed_step) > 0.02
+        for: 10m
+        labels:
+          severity: warning
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory ingestion failures warning"
+          description: "Memory ingestion failures for step {{ $labels.failed_step }} are above warning threshold."
+          threshold: "0.02"
+
+      - alert: MemoryRetrievalFailuresWarning
+        expr: sum(rate(reinvention_ai_memory_retrieval_failed_total[10m])) by (failed_step) > 0.02
+        for: 10m
+        labels:
+          severity: warning
+          service: memory
+          team: AI Platform
+          environment: staging
+          tenant_id: riai-sec
+        annotations:
+          summary: "Memory retrieval failures warning"
+          description: "Memory retrieval failures for step {{ $labels.failed_step }} are above warning threshold."
+          threshold: "0.02"
+
+      - alert: MemoryRetrievalFailuresCritical
+        expr: sum(rate(reinvention_ai_memory_retrieval_failed_total[10m])) by (failed_step) > 0.05
+        for: 10m
+        labels:
+          severity: critical
+          service: memory
+          team: AI Platform
+          environment: staging
+          tenant_id: riai-sec
+        annotations:
+          summary: "Memory retrieval failures critical"
+          description: "Memory retrieval failures for step {{ $labels.failed_step }} are above critical threshold."
+          threshold: "0.05"
+
+      - alert: ToolFailureRateWarning
+        expr: |
+          (
+            sum(rate(reinvention_ai_tool_completed_total{status="failure"}[10m])) by (tool_id)
+            /
+            clamp_min(sum(rate(reinvention_ai_tool_completed_total[10m])) by (tool_id), 1)
+          ) > 0.10
+          and sum(rate(reinvention_ai_tool_invoked_total[10m])) by (tool_id) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+          service: tools
+          team: AI Platform
+          environment: staging
+          tenant_id: riai-sec
+        annotations:
+          summary: "Tool failure rate warning"
+          description: "Tool {{ $labels.tool_id }} failure rate is above 10% for 10 minutes."
+          threshold: "0.10"
+
+      - alert: ToolFailureRateCritical
+        expr: |
+          (
+            sum(rate(reinvention_ai_tool_completed_total{status="failure"}[10m])) by (tool_id)
+            /
+            clamp_min(sum(rate(reinvention_ai_tool_completed_total[10m])) by (tool_id), 1)
+          ) > 0.20
+          and sum(rate(reinvention_ai_tool_invoked_total[10m])) by (tool_id) > 0.2
+        for: 10m
+        labels:
+          severity: critical
+          service: tools
+          team: AI Platform
+          environment: staging
+          tenant_id: riai-sec
+        annotations:
+          summary: "Tool failure rate critical"
+          description: "Tool {{ $labels.tool_id }} failure rate is above 20% for 10 minutes."
+          threshold: "0.20"
+
+      - alert: ToolRegistrationSpikeWarning
+        expr: sum(increase(reinvention_ai_tool_registered_total[15m])) > 10
+        for: 15m
+        labels:
+          severity: warning
+          service: tools
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Tool registration spike warning"
+          description: "Tool registrations exceeded 10 events in 15 minutes, which may indicate unexpected lifecycle churn."
+          threshold: "10"
+
+      - alert: ToolRegistrationSpikeCritical
+        expr: sum(increase(reinvention_ai_tool_registered_total[15m])) > 25
+        for: 15m
+        labels:
+          severity: critical
+          service: tools
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Tool registration spike critical"
+          description: "Tool registrations exceeded 25 events in 15 minutes, which may indicate severe lifecycle churn or repeated re-registration."
+          threshold: "25"
+
+      - alert: MemoryConsumerLagWarning
+        expr: histogram_quantile(0.99, sum(rate(reinvention_ai_memory_event_end_to_end_lag_ms_bucket[5m])) by (le)) > 60000
+        for: 10m
+        labels:
+          severity: warning
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory consumer lag warning"
+          description: "Memory end-to-end lag p99 exceeded 60 seconds."
+          threshold: "60000"
+
+      - alert: MemoryConsumerLagCritical
+        expr: histogram_quantile(0.99, sum(rate(reinvention_ai_memory_event_end_to_end_lag_ms_bucket[5m])) by (le)) > 120000
+        for: 10m
+        labels:
+          severity: critical
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory consumer lag critical"
+          description: "Memory end-to-end lag p99 exceeded 120 seconds."
+          threshold: "120000"
+
+      - alert: MemoryApiErrorRateWarning
+        expr: |
+          (
+            sum(rate(reinvention_ai_memory_api_responses_total{status_code=~"5.."}[5m])) by (http_method, path)
+            /
+            clamp_min(sum(rate(reinvention_ai_memory_api_responses_total[5m])) by (http_method, path), 1)
+          ) > 0.05
+          and sum(rate(reinvention_ai_memory_api_responses_total[5m])) by (http_method, path) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory API error rate warning"
+          description: "Memory API {{ $labels.http_method }} {{ $labels.path }} 5xx rate is above 5% for 10 minutes."
+          threshold: "0.05"
+
+      - alert: MemoryApiErrorRateCritical
+        expr: |
+          (
+            sum(rate(reinvention_ai_memory_api_responses_total{status_code=~"5.."}[5m])) by (http_method, path)
+            /
+            clamp_min(sum(rate(reinvention_ai_memory_api_responses_total[5m])) by (http_method, path), 1)
+          ) > 0.10
+          and sum(rate(reinvention_ai_memory_api_responses_total[5m])) by (http_method, path) > 0.1
+        for: 10m
+        labels:
+          severity: critical
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory API error rate critical"
+          description: "Memory API {{ $labels.http_method }} {{ $labels.path }} 5xx rate is above 10% for 10 minutes."
+          threshold: "0.10"
+
+      - alert: MemoryApiLatencyP99Warning
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_memory_api_request_duration_ms_bucket[5m])) by (le, http_method, path)
+          ) > 3000
+        for: 10m
+        labels:
+          severity: warning
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory API latency warning"
+          description: "Memory API {{ $labels.http_method }} {{ $labels.path }} p99 latency exceeded 3 seconds for 10 minutes."
+          threshold: "3000"
+
+      - alert: MemoryApiLatencyP99Critical
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_memory_api_request_duration_ms_bucket[5m])) by (le, http_method, path)
+          ) > 7000
+        for: 10m
+        labels:
+          severity: critical
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory API latency critical"
+          description: "Memory API {{ $labels.http_method }} {{ $labels.path }} p99 latency exceeded 7 seconds for 10 minutes."
+          threshold: "7000"
+
+      - alert: MemoryAuthFailureRateWarning
+        expr: |
+          (
+            sum(rate(reinvention_ai_memory_auth_validations_total{status="failure"}[10m]))
+            /
+            clamp_min(sum(rate(reinvention_ai_memory_auth_validations_total[10m])), 1)
+          ) > 0.05
+          and sum(rate(reinvention_ai_memory_auth_validations_total[10m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory auth failure rate warning"
+          description: "Memory token validation failures are above 5% for 10 minutes."
+          threshold: "0.05"
+
+      - alert: MemoryAuthFailureRateCritical
+        expr: |
+          (
+            sum(rate(reinvention_ai_memory_auth_validations_total{status="failure"}[10m]))
+            /
+            clamp_min(sum(rate(reinvention_ai_memory_auth_validations_total[10m])), 1)
+          ) > 0.10
+          and sum(rate(reinvention_ai_memory_auth_validations_total[10m])) > 0.05
+        for: 10m
+        labels:
+          severity: critical
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory auth failure rate critical"
+          description: "Memory token validation failures are above 10% for 10 minutes."
+          threshold: "0.10"
+
+      - alert: MemoryTenantConfigFailureRateWarning
+        expr: |
+          (
+            sum(rate(reinvention_ai_memory_tenant_config_lookups_total{status="failure"}[10m])) by (classification_context, language)
+            /
+            clamp_min(sum(rate(reinvention_ai_memory_tenant_config_lookups_total[10m])) by (classification_context, language), 1)
+          ) > 0.05
+          and sum(rate(reinvention_ai_memory_tenant_config_lookups_total[10m])) by (classification_context, language) > 0.02
+        for: 10m
+        labels:
+          severity: warning
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory tenant config lookup warning"
+          description: "Memory tenant config lookup failures for {{ $labels.classification_context }} / {{ $labels.language }} are above 5% for 10 minutes."
+          threshold: "0.05"
+
+      - alert: MemoryTenantConfigFailureRateCritical
+        expr: |
+          (
+            sum(rate(reinvention_ai_memory_tenant_config_lookups_total{status="failure"}[10m])) by (classification_context, language)
+            /
+            clamp_min(sum(rate(reinvention_ai_memory_tenant_config_lookups_total[10m])) by (classification_context, language), 1)
+          ) > 0.10
+          and sum(rate(reinvention_ai_memory_tenant_config_lookups_total[10m])) by (classification_context, language) > 0.02
+        for: 10m
+        labels:
+          severity: critical
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory tenant config lookup critical"
+          description: "Memory tenant config lookup failures for {{ $labels.classification_context }} / {{ $labels.language }} are above 10% for 10 minutes."
+          threshold: "0.10"
+
+      - alert: MemoryIngestionLatencyP99Warning
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_memory_ingestion_pipeline_duration_ms_bucket[10m])) by (le, classification_context)
+          ) > 60000
+        for: 10m
+        labels:
+          severity: warning
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory ingestion latency warning"
+          description: "Memory ingestion p99 latency for {{ $labels.classification_context }} exceeded 60 seconds for 10 minutes."
+          threshold: "60000"
+
+      - alert: MemoryIngestionLatencyP99Critical
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_memory_ingestion_pipeline_duration_ms_bucket[10m])) by (le, classification_context)
+          ) > 120000
+        for: 10m
+        labels:
+          severity: critical
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory ingestion latency critical"
+          description: "Memory ingestion p99 latency for {{ $labels.classification_context }} exceeded 120 seconds for 10 minutes."
+          threshold: "120000"
+
+      - alert: MemoryRetrievalLatencyP99Warning
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_memory_retrieval_pipeline_duration_ms_bucket[10m])) by (le, retrieval_method)
+          ) > 5000
+        for: 10m
+        labels:
+          severity: warning
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory retrieval latency warning"
+          description: "Memory retrieval p99 latency for {{ $labels.retrieval_method }} exceeded 5 seconds for 10 minutes."
+          threshold: "5000"
+
+      - alert: MemoryRetrievalLatencyP99Critical
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_memory_retrieval_pipeline_duration_ms_bucket[10m])) by (le, retrieval_method)
+          ) > 10000
+        for: 10m
+        labels:
+          severity: critical
+          service: memory
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Memory retrieval latency critical"
+          description: "Memory retrieval p99 latency for {{ $labels.retrieval_method }} exceeded 10 seconds for 10 minutes."
+          threshold: "10000"
+
+      - alert: ToolLatencyP99Warning
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_tool_latency_ms_bucket[10m])) by (le, tool_id)
+          ) > 15000
+          and sum(rate(reinvention_ai_tool_invoked_total[10m])) by (tool_id) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+          service: tools
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Tool latency warning"
+          description: "Tool {{ $labels.tool_id }} p99 latency exceeded 15 seconds for 10 minutes."
+          threshold: "15000"
+
+      - alert: ToolLatencyP99Critical
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_tool_latency_ms_bucket[10m])) by (le, tool_id)
+          ) > 30000
+          and sum(rate(reinvention_ai_tool_invoked_total[10m])) by (tool_id) > 0.1
+        for: 10m
+        labels:
+          severity: critical
+          service: tools
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Tool latency critical"
+          description: "Tool {{ $labels.tool_id }} p99 latency exceeded 30 seconds for 10 minutes."
+          threshold: "30000"
+
+      - alert: ToolsConsumerLagWarning
+        expr: histogram_quantile(0.99, sum(rate(reinvention_ai_tools_event_end_to_end_lag_ms_bucket[5m])) by (le)) > 60000
+        for: 10m
+        labels:
+          severity: warning
+          service: tools
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Tools consumer lag warning"
+          description: "Tools end-to-end lag p99 exceeded 60 seconds."
+          threshold: "60000"
+
+      - alert: ToolsConsumerLagCritical
+        expr: histogram_quantile(0.99, sum(rate(reinvention_ai_tools_event_end_to_end_lag_ms_bucket[5m])) by (le)) > 120000
+        for: 10m
+        labels:
+          severity: critical
+          service: tools
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Tools consumer lag critical"
+          description: "Tools end-to-end lag p99 exceeded 120 seconds."
+          threshold: "120000"
+
+      - alert: HubStepFailureRateWarning
+        expr: |
+          (
+            sum(rate(reinvention_ai_hub_step_execution_total{status="failed"}[10m]))
+            /
+            clamp_min(sum(rate(reinvention_ai_hub_step_execution_total{status=~"completed|failed"}[10m])), 1)
+          ) > 0.10
+          and sum(rate(reinvention_ai_hub_step_execution_total{status=~"completed|failed"}[10m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+          service: hub
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Hub step failure rate warning"
+          description: "Hub step execution failure rate is above 10% for 10 minutes."
+          threshold: "0.10"
+
+      - alert: HubStepFailureRateCritical
+        expr: |
+          (
+            sum(rate(reinvention_ai_hub_step_execution_total{status="failed"}[10m]))
+            /
+            clamp_min(sum(rate(reinvention_ai_hub_step_execution_total{status=~"completed|failed"}[10m])), 1)
+          ) > 0.20
+          and sum(rate(reinvention_ai_hub_step_execution_total{status=~"completed|failed"}[10m])) > 0.05
+        for: 10m
+        labels:
+          severity: critical
+          service: hub
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Hub step failure rate critical"
+          description: "Hub step execution failure rate is above 20% for 10 minutes."
+          threshold: "0.20"
+
+      - alert: HubJourneyFailedStepsWarning
+        expr: |
+          (
+            sum(rate(reinvention_ai_hub_journey_steps_total{outcome="failed"}[10m]))
+            /
+            clamp_min(sum(rate(reinvention_ai_hub_journey_steps_total[10m])), 1)
+          ) > 0.10
+          and sum(rate(reinvention_ai_hub_journey_steps_total[10m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+          service: hub
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Hub journey failed steps warning"
+          description: "Hub journey failed-step ratio is above 10% for 10 minutes."
+          threshold: "0.10"
+
+      - alert: HubJourneyFailedStepsCritical
+        expr: |
+          (
+            sum(rate(reinvention_ai_hub_journey_steps_total{outcome="failed"}[10m]))
+            /
+            clamp_min(sum(rate(reinvention_ai_hub_journey_steps_total[10m])), 1)
+          ) > 0.20
+          and sum(rate(reinvention_ai_hub_journey_steps_total[10m])) > 0.05
+        for: 10m
+        labels:
+          severity: critical
+          service: hub
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Hub journey failed steps critical"
+          description: "Hub journey failed-step ratio is above 20% for 10 minutes."
+          threshold: "0.20"
+
+      - alert: HubJourneyCompletionGapWarning
+        expr: |
+          (
+            sum(increase(reinvention_ai_hub_journey_execution_total{status="started"}[15m]))
+            -
+            sum(increase(reinvention_ai_hub_journey_execution_total{status="completed"}[15m]))
+          ) > 2
+        for: 15m
+        labels:
+          severity: warning
+          service: hub
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Hub journey completion gap warning"
+          description: "Started hub journeys exceeded completed journeys by more than 2 in the last 15 minutes."
+          threshold: "2"
+
+      - alert: HubJourneyCompletionGapCritical
+        expr: |
+          (
+            sum(increase(reinvention_ai_hub_journey_execution_total{status="started"}[15m]))
+            -
+            sum(increase(reinvention_ai_hub_journey_execution_total{status="completed"}[15m]))
+          ) > 5
+        for: 15m
+        labels:
+          severity: critical
+          service: hub
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Hub journey completion gap critical"
+          description: "Started hub journeys exceeded completed journeys by more than 5 in the last 15 minutes."
+          threshold: "5"
+
+      - alert: HubStreamLatencyP99Warning
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_hub_stream_latency_ms_bucket[10m])) by (le, task_name)
+          ) > 15000
+        for: 10m
+        labels:
+          severity: warning
+          service: hub
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Hub stream latency warning"
+          description: "Hub stream {{ $labels.task_name }} p99 latency exceeded 15 seconds for 10 minutes."
+          threshold: "15000"
+
+      - alert: HubStreamLatencyP99Critical
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(reinvention_ai_hub_stream_latency_ms_bucket[10m])) by (le, task_name)
+          ) > 30000
+        for: 10m
+        labels:
+          severity: critical
+          service: hub
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Hub stream latency critical"
+          description: "Hub stream {{ $labels.task_name }} p99 latency exceeded 30 seconds for 10 minutes."
+          threshold: "30000"
+
+      - alert: HubConsumerLagWarning
+        expr: histogram_quantile(0.99, sum(rate(reinvention_ai_hub_event_end_to_end_lag_ms_bucket[5m])) by (le)) > 30000
+        for: 10m
+        labels:
+          severity: warning
+          service: hub
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Hub consumer lag warning"
+          description: "Hub end-to-end lag p99 exceeded 30 seconds."
+          threshold: "30000"
+
+      - alert: HubConsumerLagCritical
+        expr: histogram_quantile(0.99, sum(rate(reinvention_ai_hub_event_end_to_end_lag_ms_bucket[5m])) by (le)) > 60000
+        for: 10m
+        labels:
+          severity: critical
+          service: hub
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Hub consumer lag critical"
+          description: "Hub end-to-end lag p99 exceeded 60 seconds."
+          threshold: "60000"
+
+      - alert: CanvasProjectFailureRateWarning
+        expr: |
+          (
+            sum(rate(reinvention_ai_canvas_project_failed_total[10m]))
+            /
+            clamp_min(sum(rate(reinvention_ai_canvas_project_created_total[10m])), 1)
+          ) > 0.10
+          and sum(rate(reinvention_ai_canvas_project_created_total[10m])) > 0.02
+        for: 10m
+        labels:
+          severity: warning
+          service: canvas
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Canvas project failure rate warning"
+          description: "Canvas project creation failure rate is above 10% for 10 minutes."
+          threshold: "0.10"
+
+      - alert: CanvasProjectFailureRateCritical
+        expr: |
+          (
+            sum(rate(reinvention_ai_canvas_project_failed_total[10m]))
+            /
+            clamp_min(sum(rate(reinvention_ai_canvas_project_created_total[10m])), 1)
+          ) > 0.20
+          and sum(rate(reinvention_ai_canvas_project_created_total[10m])) > 0.02
+        for: 10m
+        labels:
+          severity: critical
+          service: canvas
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Canvas project failure rate critical"
+          description: "Canvas project creation failure rate is above 20% for 10 minutes."
+          threshold: "0.20"
+
+      - alert: CanvasTaskAssignFailureRateWarning
+        expr: |
+          (
+            sum(rate(reinvention_ai_canvas_task_assign_failed_total[10m])) by (task_type)
+            /
+            clamp_min(sum(rate(reinvention_ai_canvas_task_assigned_total[10m])) by (task_type), 1)
+          ) > 0.10
+          and sum(rate(reinvention_ai_canvas_task_assigned_total[10m])) by (task_type) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+          service: canvas
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Canvas task assignment failure warning"
+          description: "Canvas task assignment failure rate for {{ $labels.task_type }} is above 10% for 10 minutes."
+          threshold: "0.10"
+
+      - alert: CanvasTaskAssignFailureRateCritical
+        expr: |
+          (
+            sum(rate(reinvention_ai_canvas_task_assign_failed_total[10m])) by (task_type)
+            /
+            clamp_min(sum(rate(reinvention_ai_canvas_task_assigned_total[10m])) by (task_type), 1)
+          ) > 0.20
+          and sum(rate(reinvention_ai_canvas_task_assigned_total[10m])) by (task_type) > 0.05
+        for: 10m
+        labels:
+          severity: critical
+          service: canvas
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Canvas task assignment failure critical"
+          description: "Canvas task assignment failure rate for {{ $labels.task_type }} is above 20% for 10 minutes."
+          threshold: "0.20"
+
+      - alert: CanvasSessionFailureRateWarning
+        expr: |
+          (
+            sum(rate(reinvention_ai_canvas_session_failures_total[10m])) by (session_type)
+            /
+            clamp_min(sum(rate(reinvention_ai_canvas_sessions_total{action="created"}[10m])) by (session_type), 1)
+          ) > 0.10
+          and sum(rate(reinvention_ai_canvas_sessions_total{action="created"}[10m])) by (session_type) > 0.02
+        for: 10m
+        labels:
+          severity: warning
+          service: canvas
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Canvas session failure warning"
+          description: "Canvas session creation failure rate for {{ $labels.session_type }} is above 10% for 10 minutes."
+          threshold: "0.10"
+
+      - alert: CanvasSessionFailureRateCritical
+        expr: |
+          (
+            sum(rate(reinvention_ai_canvas_session_failures_total[10m])) by (session_type)
+            /
+            clamp_min(sum(rate(reinvention_ai_canvas_sessions_total{action="created"}[10m])) by (session_type), 1)
+          ) > 0.20
+          and sum(rate(reinvention_ai_canvas_sessions_total{action="created"}[10m])) by (session_type) > 0.02
+        for: 10m
+        labels:
+          severity: critical
+          service: canvas
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Canvas session failure critical"
+          description: "Canvas session creation failure rate for {{ $labels.session_type }} is above 20% for 10 minutes."
+          threshold: "0.20"
+
+      - alert: CanvasConsumerLagWarning
+        expr: histogram_quantile(0.99, sum(rate(reinvention_ai_canvas_event_end_to_end_lag_ms_bucket[5m])) by (le)) > 60000
+        for: 10m
+        labels:
+          severity: warning
+          service: canvas
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Canvas consumer lag warning"
+          description: "Canvas end-to-end lag p99 exceeded 60 seconds."
+          threshold: "60000"
+
+      - alert: CanvasConsumerLagCritical
+        expr: histogram_quantile(0.99, sum(rate(reinvention_ai_canvas_event_end_to_end_lag_ms_bucket[5m])) by (le)) > 120000
+        for: 10m
+        labels:
+          severity: critical
+          service: canvas
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Canvas consumer lag critical"
+          description: "Canvas end-to-end lag p99 exceeded 120 seconds."
+          threshold: "120000"
+
+      - alert: ControlTowerConsumerLagWarning
+        expr: histogram_quantile(0.99, sum(rate(reinvention_ai_controltower_event_end_to_end_lag_ms_bucket[5m])) by (le)) > 60000
+        for: 10m
+        labels:
+          severity: warning
+          service: controltower
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Control Tower consumer lag warning"
+          description: "Control Tower end-to-end lag p99 exceeded 60 seconds."
+          threshold: "60000"
+
+      - alert: ControlTowerConsumerLagCritical
+        expr: histogram_quantile(0.99, sum(rate(reinvention_ai_controltower_event_end_to_end_lag_ms_bucket[5m])) by (le)) > 120000
+        for: 10m
+        labels:
+          severity: critical
+          service: controltower
+          team: AI Platform
+          environment: staging
+        annotations:
+          summary: "Control Tower consumer lag critical"
+          description: "Control Tower end-to-end lag p99 exceeded 120 seconds."
+          threshold: "120000"
+
+  # ── Auto-generated from monitor_data.xlsx (warning=80%/critical=threshold). Invalid workbook exprs skipped. ──
+  - name: excel-imported-monitors
+    rules:
+    - alert: ToolFailureRateWarning
+      expr: sum(rate(reinvention_ai_module_errors_total{module="tools"}[5m]))/sum(rate(reinvention_ai_module_events_total{module="tools"}[5m]))*100 > 1.6
+      for: 10m
+      labels:
+        severity: warning
+        service: tools
+        team: Tools
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Tool Failure Rate warning
+        description: Tool Failure Rate is > 1.6 (warning threshold).
+        threshold: '1.6'
+    - alert: ToolFailureRateCritical
+      expr: sum(rate(reinvention_ai_module_errors_total{module="tools"}[5m]))/sum(rate(reinvention_ai_module_events_total{module="tools"}[5m]))*100 > 2
+      for: 10m
+      labels:
+        severity: critical
+        service: tools
+        team: Tools
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Tool Failure Rate critical
+        description: Tool Failure Rate is > 2 (critical threshold).
+        threshold: '2'
+    - alert: ToolsEventE2eLagWarning
+      expr: max(reinvention_ai_tools_event_end_to_end_lag_ms) > 4000
+      for: 10m
+      labels:
+        severity: warning
+        service: tools
+        team: Tools
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Tools Event E2E Lag warning
+        description: Tools Event E2E Lag is > 4000 (warning threshold).
+        threshold: '4000'
+    - alert: ToolsEventE2eLagCritical
+      expr: max(reinvention_ai_tools_event_end_to_end_lag_ms) > 5000
+      for: 10m
+      labels:
+        severity: critical
+        service: tools
+        team: Tools
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Tools Event E2E Lag critical
+        description: Tools Event E2E Lag is > 5000 (critical threshold).
+        threshold: '5000'
+    - alert: HubEventE2eLagWarning
+      expr: max(reinvention_ai_hub_event_end_to_end_lag_ms) > 4000
+      for: 10m
+      labels:
+        severity: warning
+        service: integration-hub
+        team: Integration Hub
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Hub Event E2E Lag warning
+        description: Hub Event E2E Lag is > 4000 (warning threshold).
+        threshold: '4000'
+    - alert: HubEventE2eLagCritical
+      expr: max(reinvention_ai_hub_event_end_to_end_lag_ms) > 5000
+      for: 10m
+      labels:
+        severity: critical
+        service: integration-hub
+        team: Integration Hub
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Hub Event E2E Lag critical
+        description: Hub Event E2E Lag is > 5000 (critical threshold).
+        threshold: '5000'
+    - alert: HubStreamCompletionDeficitWarning
+      expr: sum(rate(reinvention_ai_hub_stream_started_total[5m]))-sum(rate(reinvention_ai_hub_stream_completed_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: integration-hub
+        team: Integration Hub
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Hub Stream Completion Deficit warning
+        description: Hub Stream Completion Deficit is > 0 (warning threshold).
+        threshold: '0'
+    - alert: HubStreamCompletionDeficitCritical
+      expr: sum(rate(reinvention_ai_hub_stream_started_total[5m]))-sum(rate(reinvention_ai_hub_stream_completed_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: integration-hub
+        team: Integration Hub
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Hub Stream Completion Deficit critical
+        description: Hub Stream Completion Deficit is > 0 (critical threshold).
+        threshold: '0'
+    - alert: CanvasSessionFailureRateWarning
+      expr: sum(rate(reinvention_ai_canvas_session_failures_total[5m]))/sum(rate(reinvention_ai_canvas_sessions_total[5m]))*100 > 4
+      for: 10m
+      labels:
+        severity: warning
+        service: canvas
+        team: Canvas
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Canvas Session Failure Rate warning
+        description: Canvas Session Failure Rate is > 4 (warning threshold).
+        threshold: '4'
+    - alert: CanvasSessionFailureRateCritical
+      expr: sum(rate(reinvention_ai_canvas_session_failures_total[5m]))/sum(rate(reinvention_ai_canvas_sessions_total[5m]))*100 > 5
+      for: 10m
+      labels:
+        severity: critical
+        service: canvas
+        team: Canvas
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Canvas Session Failure Rate critical
+        description: Canvas Session Failure Rate is > 5 (critical threshold).
+        threshold: '5'
+    - alert: CanvasJourneyStepFailuresWarning
+      expr: sum(rate(reinvention_ai_canvas_journey_step_failures_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: canvas
+        team: Canvas
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Canvas Journey Step Failures warning
+        description: Canvas Journey Step Failures is > 0 (warning threshold).
+        threshold: '0'
+    - alert: CanvasJourneyStepFailuresCritical
+      expr: sum(rate(reinvention_ai_canvas_journey_step_failures_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: canvas
+        team: Canvas
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Canvas Journey Step Failures critical
+        description: Canvas Journey Step Failures is > 0 (critical threshold).
+        threshold: '0'
+    - alert: CanvasEventE2eLagWarning
+      expr: max(reinvention_ai_canvas_event_end_to_end_lag_ms) > 4000
+      for: 10m
+      labels:
+        severity: warning
+        service: canvas
+        team: Canvas
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Canvas Event E2E Lag warning
+        description: Canvas Event E2E Lag is > 4000 (warning threshold).
+        threshold: '4000'
+    - alert: CanvasEventE2eLagCritical
+      expr: max(reinvention_ai_canvas_event_end_to_end_lag_ms) > 5000
+      for: 10m
+      labels:
+        severity: critical
+        service: canvas
+        team: Canvas
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Canvas Event E2E Lag critical
+        description: Canvas Event E2E Lag is > 5000 (critical threshold).
+        threshold: '5000'
+    - alert: CanvasTaskAssignFailuresWarning
+      expr: sum(rate(reinvention_ai_canvas_task_assign_failed_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: canvas
+        team: Canvas
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Canvas Task-Assign Failures warning
+        description: Canvas Task-Assign Failures is > 0 (warning threshold).
+        threshold: '0'
+    - alert: CanvasTaskAssignFailuresCritical
+      expr: sum(rate(reinvention_ai_canvas_task_assign_failed_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: canvas
+        team: Canvas
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Canvas Task-Assign Failures critical
+        description: Canvas Task-Assign Failures is > 0 (critical threshold).
+        threshold: '0'
+    - alert: CanvasProjectFailuresWarning
+      expr: sum(rate(reinvention_ai_canvas_project_failed_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: canvas
+        team: Canvas
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Canvas Project Failures warning
+        description: Canvas Project Failures is > 0 (warning threshold).
+        threshold: '0'
+    - alert: CanvasProjectFailuresCritical
+      expr: sum(rate(reinvention_ai_canvas_project_failed_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: canvas
+        team: Canvas
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Canvas Project Failures critical
+        description: Canvas Project Failures is > 0 (critical threshold).
+        threshold: '0'
+    - alert: CanvasHitlBacklogWarning
+      expr: sum(rate(reinvention_ai_canvas_hitl_requested_total[5m]))-sum(rate(reinvention_ai_canvas_hitl_completed_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: canvas
+        team: Canvas
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Canvas HITL Backlog warning
+        description: Canvas HITL Backlog is > 0 (warning threshold).
+        threshold: '0'
+    - alert: CanvasHitlBacklogCritical
+      expr: sum(rate(reinvention_ai_canvas_hitl_requested_total[5m]))-sum(rate(reinvention_ai_canvas_hitl_completed_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: canvas
+        team: Canvas
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Canvas HITL Backlog critical
+        description: Canvas HITL Backlog is > 0 (critical threshold).
+        threshold: '0'
+    - alert: ConnectorErrorRateWarning
+      expr: sum(rate(reinvention_ai_module_errors_total{module="connectors"}[5m]))/sum(rate(reinvention_ai_module_events_total{module="connectors"}[5m]))*100 > 1.6
+      for: 10m
+      labels:
+        severity: warning
+        service: connectors
+        team: Connectors
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Connector Error Rate warning
+        description: Connector Error Rate is > 1.6 (warning threshold).
+        threshold: '1.6'
+    - alert: ConnectorErrorRateCritical
+      expr: sum(rate(reinvention_ai_module_errors_total{module="connectors"}[5m]))/sum(rate(reinvention_ai_module_events_total{module="connectors"}[5m]))*100 > 2
+      for: 10m
+      labels:
+        severity: critical
+        service: connectors
+        team: Connectors
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Connector Error Rate critical
+        description: Connector Error Rate is > 2 (critical threshold).
+        threshold: '2'
+    - alert: ConnectorEventE2eLagWarning
+      expr: max(reinvention_ai_connectors_event_end_to_end_lag_ms) > 4000
+      for: 10m
+      labels:
+        severity: warning
+        service: connectors
+        team: Connectors
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Connector Event E2E Lag warning
+        description: Connector Event E2E Lag is > 4000 (warning threshold).
+        threshold: '4000'
+    - alert: ConnectorEventE2eLagCritical
+      expr: max(reinvention_ai_connectors_event_end_to_end_lag_ms) > 5000
+      for: 10m
+      labels:
+        severity: critical
+        service: connectors
+        team: Connectors
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Connector Event E2E Lag critical
+        description: Connector Event E2E Lag is > 5000 (critical threshold).
+        threshold: '5000'
+    - alert: MemoryApiErrorRateWarning
+      expr: sum(rate(reinvention_ai_memory_api_responses_total{status=~"5.."}[5m]))/sum(rate(reinvention_ai_memory_api_responses_total[5m]))*100 > 1.6
+      for: 10m
+      labels:
+        severity: warning
+        service: memory-api
+        team: "Memory \u2014 API"
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Memory API Error Rate warning
+        description: Memory API Error Rate is > 1.6 (warning threshold).
+        threshold: '1.6'
+    - alert: MemoryApiErrorRateCritical
+      expr: sum(rate(reinvention_ai_memory_api_responses_total{status=~"5.."}[5m]))/sum(rate(reinvention_ai_memory_api_responses_total[5m]))*100 > 2
+      for: 10m
+      labels:
+        severity: critical
+        service: memory-api
+        team: "Memory \u2014 API"
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Memory API Error Rate critical
+        description: Memory API Error Rate is > 2 (critical threshold).
+        threshold: '2'
+    - alert: MemoryEventE2eLagWarning
+      expr: max(reinvention_ai_memory_event_end_to_end_lag_ms) > 4000
+      for: 10m
+      labels:
+        severity: warning
+        service: memory-api
+        team: "Memory \u2014 API"
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Memory Event E2E Lag warning
+        description: Memory Event E2E Lag is > 4000 (warning threshold).
+        threshold: '4000'
+    - alert: MemoryEventE2eLagCritical
+      expr: max(reinvention_ai_memory_event_end_to_end_lag_ms) > 5000
+      for: 10m
+      labels:
+        severity: critical
+        service: memory-api
+        team: "Memory \u2014 API"
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Memory Event E2E Lag critical
+        description: Memory Event E2E Lag is > 5000 (critical threshold).
+        threshold: '5000'
+    - alert: MemoryIngestionFailureRateWarning
+      expr: sum(rate(reinvention_ai_memory_ingestion_failed_total[5m]))/sum(rate(reinvention_ai_memory_ingestion_requests_total[5m]))*100 > 1.6
+      for: 10m
+      labels:
+        severity: warning
+        service: memory-ingestion
+        team: "Memory \u2014 Ingestion"
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Memory Ingestion Failure Rate warning
+        description: Memory Ingestion Failure Rate is > 1.6 (warning threshold).
+        threshold: '1.6'
+    - alert: MemoryIngestionFailureRateCritical
+      expr: sum(rate(reinvention_ai_memory_ingestion_failed_total[5m]))/sum(rate(reinvention_ai_memory_ingestion_requests_total[5m]))*100 > 2
+      for: 10m
+      labels:
+        severity: critical
+        service: memory-ingestion
+        team: "Memory \u2014 Ingestion"
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Memory Ingestion Failure Rate critical
+        description: Memory Ingestion Failure Rate is > 2 (critical threshold).
+        threshold: '2'
+    - alert: MemoryIngestionPendingWarning
+      expr: sum(reinvention_ai_memory_ingestion_pending_total) > 80
+      for: 10m
+      labels:
+        severity: warning
+        service: memory-ingestion
+        team: "Memory \u2014 Ingestion"
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Memory Ingestion Pending warning
+        description: Memory Ingestion Pending is > 80 (warning threshold).
+        threshold: '80'
+    - alert: MemoryIngestionPendingCritical
+      expr: sum(reinvention_ai_memory_ingestion_pending_total) > 100
+      for: 10m
+      labels:
+        severity: critical
+        service: memory-ingestion
+        team: "Memory \u2014 Ingestion"
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Memory Ingestion Pending critical
+        description: Memory Ingestion Pending is > 100 (critical threshold).
+        threshold: '100'
+    - alert: MemoryFilesRejectedWarning
+      expr: sum(rate(reinvention_ai_memory_ingestion_files_rejected_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: memory-ingestion
+        team: "Memory \u2014 Ingestion"
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Memory Files Rejected warning
+        description: Memory Files Rejected is > 0 (warning threshold).
+        threshold: '0'
+    - alert: MemoryFilesRejectedCritical
+      expr: sum(rate(reinvention_ai_memory_ingestion_files_rejected_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: memory-ingestion
+        team: "Memory \u2014 Ingestion"
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Memory Files Rejected critical
+        description: Memory Files Rejected is > 0 (critical threshold).
+        threshold: '0'
+    - alert: MemoryRetrievalFailureRateWarning
+      expr: sum(rate(reinvention_ai_memory_retrieval_failed_total[5m]))/sum(rate(reinvention_ai_memory_retrieval_requests_total[5m]))*100 > 1.6
+      for: 10m
+      labels:
+        severity: warning
+        service: memory-retrieval
+        team: "Memory \u2014 Retrieval"
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Memory Retrieval Failure Rate warning
+        description: Memory Retrieval Failure Rate is > 1.6 (warning threshold).
+        threshold: '1.6'
+    - alert: MemoryRetrievalFailureRateCritical
+      expr: sum(rate(reinvention_ai_memory_retrieval_failed_total[5m]))/sum(rate(reinvention_ai_memory_retrieval_requests_total[5m]))*100 > 2
+      for: 10m
+      labels:
+        severity: critical
+        service: memory-retrieval
+        team: "Memory \u2014 Retrieval"
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Memory Retrieval Failure Rate critical
+        description: Memory Retrieval Failure Rate is > 2 (critical threshold).
+        threshold: '2'
+    - alert: MemoryRetrievalCacheHitWarning
+      expr: sum(rate(reinvention_ai_memory_retrieval_cache_total{result="hit"}[5m]))/sum(rate(reinvention_ai_memory_retrieval_cache_total[5m]))*100 < 84
+      for: 10m
+      labels:
+        severity: warning
+        service: memory-retrieval
+        team: "Memory \u2014 Retrieval"
+        priority: P4
+        environment: prod
+      annotations:
+        summary: Memory Retrieval Cache Hit % warning
+        description: Memory Retrieval Cache Hit % is < 84 (warning threshold).
+        threshold: '84'
+    - alert: MemoryRetrievalCacheHitCritical
+      expr: sum(rate(reinvention_ai_memory_retrieval_cache_total{result="hit"}[5m]))/sum(rate(reinvention_ai_memory_retrieval_cache_total[5m]))*100 < 70
+      for: 10m
+      labels:
+        severity: critical
+        service: memory-retrieval
+        team: "Memory \u2014 Retrieval"
+        priority: P4
+        environment: prod
+      annotations:
+        summary: Memory Retrieval Cache Hit % critical
+        description: Memory Retrieval Cache Hit % is < 70 (critical threshold).
+        threshold: '70'
+    - alert: MemoryMilvusRollbacksWarning
+      expr: sum(rate(reinvention_ai_memory_project_milvus_rollbacks_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: memory-arc-method-one-project-llm
+        team: "Memory \u2014 ARC / Method-One / Project / LLM"
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Memory Milvus Rollbacks warning
+        description: Memory Milvus Rollbacks is > 0 (warning threshold).
+        threshold: '0'
+    - alert: MemoryMilvusRollbacksCritical
+      expr: sum(rate(reinvention_ai_memory_project_milvus_rollbacks_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: memory-arc-method-one-project-llm
+        team: "Memory \u2014 ARC / Method-One / Project / LLM"
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Memory Milvus Rollbacks critical
+        description: Memory Milvus Rollbacks is > 0 (critical threshold).
+        threshold: '0'
+    - alert: MemoryProjectDuplicatesWarning
+      expr: sum(rate(reinvention_ai_memory_project_duplicates_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: memory-arc-method-one-project-llm
+        team: "Memory \u2014 ARC / Method-One / Project / LLM"
+        priority: P4
+        environment: prod
+      annotations:
+        summary: Memory Project Duplicates warning
+        description: Memory Project Duplicates is > 0 (warning threshold).
+        threshold: '0'
+    - alert: MemoryProjectDuplicatesCritical
+      expr: sum(rate(reinvention_ai_memory_project_duplicates_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: memory-arc-method-one-project-llm
+        team: "Memory \u2014 ARC / Method-One / Project / LLM"
+        priority: P4
+        environment: prod
+      annotations:
+        summary: Memory Project Duplicates critical
+        description: Memory Project Duplicates is > 0 (critical threshold).
+        threshold: '0'
+    - alert: MarketplaceRollbackRateWarning
+      expr: sum(rate(reinvention_ai_marketplace_asset_rollback_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: marketplace
+        team: Marketplace
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Marketplace Rollback Rate warning
+        description: Marketplace Rollback Rate is > 0 (warning threshold).
+        threshold: '0'
+    - alert: MarketplaceRollbackRateCritical
+      expr: sum(rate(reinvention_ai_marketplace_asset_rollback_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: marketplace
+        team: Marketplace
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Marketplace Rollback Rate critical
+        description: Marketplace Rollback Rate is > 0 (critical threshold).
+        threshold: '0'
+    - alert: MarketplaceEventE2eLagWarning
+      expr: max(reinvention_ai_marketplace_event_end_to_end_lag_ms) > 4000
+      for: 10m
+      labels:
+        severity: warning
+        service: marketplace
+        team: Marketplace
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Marketplace Event E2E Lag warning
+        description: Marketplace Event E2E Lag is > 4000 (warning threshold).
+        threshold: '4000'
+    - alert: MarketplaceEventE2eLagCritical
+      expr: max(reinvention_ai_marketplace_event_end_to_end_lag_ms) > 5000
+      for: 10m
+      labels:
+        severity: critical
+        service: marketplace
+        team: Marketplace
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Marketplace Event E2E Lag critical
+        description: Marketplace Event E2E Lag is > 5000 (critical threshold).
+        threshold: '5000'
+    - alert: CtPipelineE2eLagWarning
+      expr: max(reinvention_ai_controltower_event_end_to_end_lag_ms) > 4000
+      for: 10m
+      labels:
+        severity: warning
+        service: control-tower
+        team: Control Tower
+        priority: P1
+        environment: prod
+      annotations:
+        summary: CT Pipeline E2E Lag warning
+        description: CT Pipeline E2E Lag is > 4000 (warning threshold).
+        threshold: '4000'
+    - alert: CtPipelineE2eLagCritical
+      expr: max(reinvention_ai_controltower_event_end_to_end_lag_ms) > 5000
+      for: 10m
+      labels:
+        severity: critical
+        service: control-tower
+        team: Control Tower
+        priority: P1
+        environment: prod
+      annotations:
+        summary: CT Pipeline E2E Lag critical
+        description: CT Pipeline E2E Lag is > 5000 (critical threshold).
+        threshold: '5000'
+    - alert: CtAnomalyDetectionP95Warning
+      expr: histogram_quantile(0.95,sum by(le)(rate(reinvention_ai_controltower_anomaly_detection_latency_seconds_bucket[5m]))) > 0.8
+      for: 10m
+      labels:
+        severity: warning
+        service: control-tower
+        team: Control Tower
+        priority: P3
+        environment: prod
+      annotations:
+        summary: CT Anomaly Detection p95 warning
+        description: CT Anomaly Detection p95 is > 0.8 (warning threshold).
+        threshold: '0.8'
+    - alert: CtAnomalyDetectionP95Critical
+      expr: histogram_quantile(0.95,sum by(le)(rate(reinvention_ai_controltower_anomaly_detection_latency_seconds_bucket[5m]))) > 1
+      for: 10m
+      labels:
+        severity: critical
+        service: control-tower
+        team: Control Tower
+        priority: P3
+        environment: prod
+      annotations:
+        summary: CT Anomaly Detection p95 critical
+        description: CT Anomaly Detection p95 is > 1 (critical threshold).
+        threshold: '1'
+    - alert: GlobalModuleErrorRateWarning
+      expr: sum(rate(reinvention_ai_module_errors_total[5m]))/sum(rate(reinvention_ai_module_events_total[5m]))*100 > 1.6
+      for: 10m
+      labels:
+        severity: warning
+        service: shared-cross-module
+        team: Shared / cross-module
+        priority: P1
+        environment: prod
+      annotations:
+        summary: Global Module Error Rate warning
+        description: Global Module Error Rate is > 1.6 (warning threshold).
+        threshold: '1.6'
+    - alert: GlobalModuleErrorRateCritical
+      expr: sum(rate(reinvention_ai_module_errors_total[5m]))/sum(rate(reinvention_ai_module_events_total[5m]))*100 > 2
+      for: 10m
+      labels:
+        severity: critical
+        service: shared-cross-module
+        team: Shared / cross-module
+        priority: P1
+        environment: prod
+      annotations:
+        summary: Global Module Error Rate critical
+        description: Global Module Error Rate is > 2 (critical threshold).
+        threshold: '2'
+    - alert: GenericRequestP99Warning
+      expr: histogram_quantile(0.99,sum by(le)(rate(reinvention_ai_request_duration_seconds_bucket[5m])))*1000 > 800
+      for: 10m
+      labels:
+        severity: warning
+        service: shared-cross-module
+        team: Shared / cross-module
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Generic Request p99 warning
+        description: Generic Request p99 is > 800 (warning threshold).
+        threshold: '800'
+    - alert: GenericRequestP99Critical
+      expr: histogram_quantile(0.99,sum by(le)(rate(reinvention_ai_request_duration_seconds_bucket[5m])))*1000 > 1000
+      for: 10m
+      labels:
+        severity: critical
+        service: shared-cross-module
+        team: Shared / cross-module
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Generic Request p99 critical
+        description: Generic Request p99 is > 1000 (critical threshold).
+        threshold: '1000'
+    - alert: LitellmErrorRateWarning
+      expr: sum(rate(litellm_proxy_failed_requests_metric_total[5m]))/sum(rate(litellm_requests_metric_total[5m]))*100 > 1.6
+      for: 10m
+      labels:
+        severity: warning
+        service: llm-litellm
+        team: "LLM \u2014 LiteLLM"
+        priority: P1
+        environment: prod
+      annotations:
+        summary: LiteLLM Error Rate warning
+        description: LiteLLM Error Rate is > 1.6 (warning threshold).
+        threshold: '1.6'
+    - alert: LitellmErrorRateCritical
+      expr: sum(rate(litellm_proxy_failed_requests_metric_total[5m]))/sum(rate(litellm_requests_metric_total[5m]))*100 > 2
+      for: 10m
+      labels:
+        severity: critical
+        service: llm-litellm
+        team: "LLM \u2014 LiteLLM"
+        priority: P1
+        environment: prod
+      annotations:
+        summary: LiteLLM Error Rate critical
+        description: LiteLLM Error Rate is > 2 (critical threshold).
+        threshold: '2'
+    - alert: LitellmInFlightRequestsWarning
+      expr: sum(litellm_in_flight_requests) > 40
+      for: 10m
+      labels:
+        severity: warning
+        service: llm-litellm
+        team: "LLM \u2014 LiteLLM"
+        priority: P3
+        environment: prod
+      annotations:
+        summary: LiteLLM In-Flight Requests warning
+        description: LiteLLM In-Flight Requests is > 40 (warning threshold).
+        threshold: '40'
+    - alert: LitellmInFlightRequestsCritical
+      expr: sum(litellm_in_flight_requests) > 50
+      for: 10m
+      labels:
+        severity: critical
+        service: llm-litellm
+        team: "LLM \u2014 LiteLLM"
+        priority: P3
+        environment: prod
+      annotations:
+        summary: LiteLLM In-Flight Requests critical
+        description: LiteLLM In-Flight Requests is > 50 (critical threshold).
+        threshold: '50'
+    - alert: RedisUpWarning
+      expr: min(redis_up) < 1.2
+      for: 10m
+      labels:
+        severity: warning
+        service: redis-redis-exporter
+        team: Redis (redis-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: Redis Up warning
+        description: Redis Up is < 1.2 (warning threshold).
+        threshold: '1.2'
+    - alert: RedisUpCritical
+      expr: min(redis_up) < 1
+      for: 10m
+      labels:
+        severity: critical
+        service: redis-redis-exporter
+        team: Redis (redis-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: Redis Up critical
+        description: Redis Up is < 1 (critical threshold).
+        threshold: '1'
+    - alert: RedisMemoryWarning
+      expr: redis_memory_used_bytes/redis_memory_max_bytes*100 > 68
+      for: 10m
+      labels:
+        severity: warning
+        service: redis-redis-exporter
+        team: Redis (redis-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Redis Memory % warning
+        description: Redis Memory % is > 68 (warning threshold).
+        threshold: '68'
+    - alert: RedisMemoryCritical
+      expr: redis_memory_used_bytes/redis_memory_max_bytes*100 > 85
+      for: 10m
+      labels:
+        severity: critical
+        service: redis-redis-exporter
+        team: Redis (redis-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Redis Memory % critical
+        description: Redis Memory % is > 85 (critical threshold).
+        threshold: '85'
+    - alert: RedisCacheHitRateWarning
+      expr: sum(rate(redis_keyspace_hits_total[5m]))/(sum(rate(redis_keyspace_hits_total[5m]))+sum(rate(redis_keyspace_misses_total[5m])))*100 < 96
+      for: 10m
+      labels:
+        severity: warning
+        service: redis-redis-exporter
+        team: Redis (redis-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Redis Cache Hit Rate warning
+        description: Redis Cache Hit Rate is < 96 (warning threshold).
+        threshold: '96'
+    - alert: RedisCacheHitRateCritical
+      expr: sum(rate(redis_keyspace_hits_total[5m]))/(sum(rate(redis_keyspace_hits_total[5m]))+sum(rate(redis_keyspace_misses_total[5m])))*100 < 80
+      for: 10m
+      labels:
+        severity: critical
+        service: redis-redis-exporter
+        team: Redis (redis-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Redis Cache Hit Rate critical
+        description: Redis Cache Hit Rate is < 80 (critical threshold).
+        threshold: '80'
+    - alert: RedisEvictionsWarning
+      expr: sum(rate(redis_evicted_keys_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: redis-redis-exporter
+        team: Redis (redis-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Redis Evictions warning
+        description: Redis Evictions is > 0 (warning threshold).
+        threshold: '0'
+    - alert: RedisEvictionsCritical
+      expr: sum(rate(redis_evicted_keys_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: redis-redis-exporter
+        team: Redis (redis-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Redis Evictions critical
+        description: Redis Evictions is > 0 (critical threshold).
+        threshold: '0'
+    - alert: RedisBlockedClientsWarning
+      expr: redis_blocked_clients > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: redis-redis-exporter
+        team: Redis (redis-exporter)
+        priority: P4
+        environment: prod
+      annotations:
+        summary: Redis Blocked Clients warning
+        description: Redis Blocked Clients is > 0 (warning threshold).
+        threshold: '0'
+    - alert: RedisBlockedClientsCritical
+      expr: redis_blocked_clients > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: redis-redis-exporter
+        team: Redis (redis-exporter)
+        priority: P4
+        environment: prod
+      annotations:
+        summary: Redis Blocked Clients critical
+        description: Redis Blocked Clients is > 0 (critical threshold).
+        threshold: '0'
+    - alert: KafkaConsumerLagWarning
+      expr: sum by(consumergroup)(kafka_consumergroup_lag) > 4000
+      for: 10m
+      labels:
+        severity: warning
+        service: kafka-kafka-exporter
+        team: Kafka (kafka-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: Kafka Consumer Lag warning
+        description: Kafka Consumer Lag is > 4000 (warning threshold).
+        threshold: '4000'
+    - alert: KafkaConsumerLagCritical
+      expr: sum by(consumergroup)(kafka_consumergroup_lag) > 5000
+      for: 10m
+      labels:
+        severity: critical
+        service: kafka-kafka-exporter
+        team: Kafka (kafka-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: Kafka Consumer Lag critical
+        description: Kafka Consumer Lag is > 5000 (critical threshold).
+        threshold: '5000'
+    - alert: KafkaBrokersOnlineWarning
+      expr: count(kafka_brokers) < 1.2
+      for: 10m
+      labels:
+        severity: warning
+        service: kafka-kafka-exporter
+        team: Kafka (kafka-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: Kafka Brokers Online warning
+        description: Kafka Brokers Online is < 1.2 (warning threshold).
+        threshold: '1.2'
+    - alert: KafkaBrokersOnlineCritical
+      expr: count(kafka_brokers) < 1
+      for: 10m
+      labels:
+        severity: critical
+        service: kafka-kafka-exporter
+        team: Kafka (kafka-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: Kafka Brokers Online critical
+        description: Kafka Brokers Online is < 1 (critical threshold).
+        threshold: '1'
+    - alert: KafkaConsumerGroupMembersWarning
+      expr: min by(consumergroup)(kafka_consumergroup_members) < 1.2
+      for: 10m
+      labels:
+        severity: warning
+        service: kafka-kafka-exporter
+        team: Kafka (kafka-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Kafka Consumer Group Members warning
+        description: Kafka Consumer Group Members is < 1.2 (warning threshold).
+        threshold: '1.2'
+    - alert: KafkaConsumerGroupMembersCritical
+      expr: min by(consumergroup)(kafka_consumergroup_members) < 1
+      for: 10m
+      labels:
+        severity: critical
+        service: kafka-kafka-exporter
+        team: Kafka (kafka-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Kafka Consumer Group Members critical
+        description: Kafka Consumer Group Members is < 1 (critical threshold).
+        threshold: '1'
+    - alert: MinioFreeCapacityWarning
+      expr: minio_cluster_capacity_usable_free_bytes/minio_cluster_capacity_usable_total_bytes*100 < 18
+      for: 10m
+      labels:
+        severity: warning
+        service: minio-native-metrics
+        team: MinIO (native /metrics)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: MinIO Free Capacity % warning
+        description: MinIO Free Capacity % is < 18 (warning threshold).
+        threshold: '18'
+    - alert: MinioFreeCapacityCritical
+      expr: minio_cluster_capacity_usable_free_bytes/minio_cluster_capacity_usable_total_bytes*100 < 15
+      for: 10m
+      labels:
+        severity: critical
+        service: minio-native-metrics
+        team: MinIO (native /metrics)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: MinIO Free Capacity % critical
+        description: MinIO Free Capacity % is < 15 (critical threshold).
+        threshold: '15'
+    - alert: Minio5xxRateWarning
+      expr: sum(rate(minio_s3_requests_5xx_errors_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: minio-native-metrics
+        team: MinIO (native /metrics)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: MinIO 5xx Rate warning
+        description: MinIO 5xx Rate is > 0 (warning threshold).
+        threshold: '0'
+    - alert: Minio5xxRateCritical
+      expr: sum(rate(minio_s3_requests_5xx_errors_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: minio-native-metrics
+        team: MinIO (native /metrics)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: MinIO 5xx Rate critical
+        description: MinIO 5xx Rate is > 0 (critical threshold).
+        threshold: '0'
+    - alert: MinioDrivesOfflineWarning
+      expr: minio_cluster_drive_offline_total > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: minio-native-metrics
+        team: MinIO (native /metrics)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: MinIO Drives Offline warning
+        description: MinIO Drives Offline is > 0 (warning threshold).
+        threshold: '0'
+    - alert: MinioDrivesOfflineCritical
+      expr: minio_cluster_drive_offline_total > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: minio-native-metrics
+        team: MinIO (native /metrics)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: MinIO Drives Offline critical
+        description: MinIO Drives Offline is > 0 (critical threshold).
+        threshold: '0'
+    - alert: PgConnectionsWarning
+      expr: sum(pg_stat_activity_count)/max(pg_settings_max_connections)*100 > 68
+      for: 10m
+      labels:
+        severity: warning
+        service: postgres-timescaledb-postgres-exporter
+        team: Postgres / TimescaleDB (postgres-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: PG Connections % warning
+        description: PG Connections % is > 68 (warning threshold).
+        threshold: '68'
+    - alert: PgConnectionsCritical
+      expr: sum(pg_stat_activity_count)/max(pg_settings_max_connections)*100 > 85
+      for: 10m
+      labels:
+        severity: critical
+        service: postgres-timescaledb-postgres-exporter
+        team: Postgres / TimescaleDB (postgres-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: PG Connections % critical
+        description: PG Connections % is > 85 (critical threshold).
+        threshold: '85'
+    - alert: PgCacheHitRatioWarning
+      expr: sum(rate(pg_stat_database_blks_hit[5m]))/(sum(rate(pg_stat_database_blks_hit[5m]))+sum(rate(pg_stat_database_blks_read[5m])))*100 < 114
+      for: 10m
+      labels:
+        severity: warning
+        service: postgres-timescaledb-postgres-exporter
+        team: Postgres / TimescaleDB (postgres-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: PG Cache Hit Ratio warning
+        description: PG Cache Hit Ratio is < 114 (warning threshold).
+        threshold: '114'
+    - alert: PgCacheHitRatioCritical
+      expr: sum(rate(pg_stat_database_blks_hit[5m]))/(sum(rate(pg_stat_database_blks_hit[5m]))+sum(rate(pg_stat_database_blks_read[5m])))*100 < 95
+      for: 10m
+      labels:
+        severity: critical
+        service: postgres-timescaledb-postgres-exporter
+        team: Postgres / TimescaleDB (postgres-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: PG Cache Hit Ratio critical
+        description: PG Cache Hit Ratio is < 95 (critical threshold).
+        threshold: '95'
+    - alert: PgDeadlocksWarning
+      expr: sum(rate(pg_stat_database_deadlocks[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: postgres-timescaledb-postgres-exporter
+        team: Postgres / TimescaleDB (postgres-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: PG Deadlocks warning
+        description: PG Deadlocks is > 0 (warning threshold).
+        threshold: '0'
+    - alert: PgDeadlocksCritical
+      expr: sum(rate(pg_stat_database_deadlocks[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: postgres-timescaledb-postgres-exporter
+        team: Postgres / TimescaleDB (postgres-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: PG Deadlocks critical
+        description: PG Deadlocks is > 0 (critical threshold).
+        threshold: '0'
+    - alert: PgReplicaLagWarning
+      expr: max(pg_replication_lag_seconds) > 4
+      for: 10m
+      labels:
+        severity: warning
+        service: postgres-timescaledb-postgres-exporter
+        team: Postgres / TimescaleDB (postgres-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: "PG Replica Lag \u26A0\uFE0F warning"
+        description: "PG Replica Lag \u26A0\uFE0F is > 4 (warning threshold)."
+        threshold: '4'
+    - alert: PgReplicaLagCritical
+      expr: max(pg_replication_lag_seconds) > 5
+      for: 10m
+      labels:
+        severity: critical
+        service: postgres-timescaledb-postgres-exporter
+        team: Postgres / TimescaleDB (postgres-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: "PG Replica Lag \u26A0\uFE0F critical"
+        description: "PG Replica Lag \u26A0\uFE0F is > 5 (critical threshold)."
+        threshold: '5'
+    - alert: PgRollbackRatioWarning
+      expr: sum(rate(pg_stat_database_xact_rollback[5m]))/(sum(rate(pg_stat_database_xact_commit[5m]))+sum(rate(pg_stat_database_xact_rollback[5m])))*100 > 4
+      for: 10m
+      labels:
+        severity: warning
+        service: postgres-timescaledb-postgres-exporter
+        team: Postgres / TimescaleDB (postgres-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: PG Rollback Ratio warning
+        description: PG Rollback Ratio is > 4 (warning threshold).
+        threshold: '4'
+    - alert: PgRollbackRatioCritical
+      expr: sum(rate(pg_stat_database_xact_rollback[5m]))/(sum(rate(pg_stat_database_xact_commit[5m]))+sum(rate(pg_stat_database_xact_rollback[5m])))*100 > 5
+      for: 10m
+      labels:
+        severity: critical
+        service: postgres-timescaledb-postgres-exporter
+        team: Postgres / TimescaleDB (postgres-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: PG Rollback Ratio critical
+        description: PG Rollback Ratio is > 5 (critical threshold).
+        threshold: '5'
+    - alert: NodeCpuWarning
+      expr: 100*(1-avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 68
+      for: 10m
+      labels:
+        severity: warning
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Node CPU % warning
+        description: Node CPU % is > 68 (warning threshold).
+        threshold: '68'
+    - alert: NodeCpuCritical
+      expr: 100*(1-avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 85
+      for: 10m
+      labels:
+        severity: critical
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Node CPU % critical
+        description: Node CPU % is > 85 (critical threshold).
+        threshold: '85'
+    - alert: NodeMemoryWarning
+      expr: (1-node_memory_MemAvailable_bytes/node_memory_MemTotal_bytes)*100 > 68
+      for: 10m
+      labels:
+        severity: warning
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: "Node Memory % \u26A0\uFE0F warning"
+        description: "Node Memory % \u26A0\uFE0F is > 68 (warning threshold)."
+        threshold: '68'
+    - alert: NodeMemoryCritical
+      expr: (1-node_memory_MemAvailable_bytes/node_memory_MemTotal_bytes)*100 > 85
+      for: 10m
+      labels:
+        severity: critical
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: "Node Memory % \u26A0\uFE0F critical"
+        description: "Node Memory % \u26A0\uFE0F is > 85 (critical threshold)."
+        threshold: '85'
+    - alert: NodeDiskWarning
+      expr: (1-min(node_filesystem_avail_bytes/node_filesystem_size_bytes))*100 > 68
+      for: 10m
+      labels:
+        severity: warning
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Node Disk % warning
+        description: Node Disk % is > 68 (warning threshold).
+        threshold: '68'
+    - alert: NodeDiskCritical
+      expr: (1-min(node_filesystem_avail_bytes/node_filesystem_size_bytes))*100 > 85
+      for: 10m
+      labels:
+        severity: critical
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Node Disk % critical
+        description: Node Disk % is > 85 (critical threshold).
+        threshold: '85'
+    - alert: NodeLoadPerCoreWarning
+      expr: max(node_load1)/min(machine_cpu_cores) > 1.6
+      for: 10m
+      labels:
+        severity: warning
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Node Load per Core warning
+        description: Node Load per Core is > 1.6 (warning threshold).
+        threshold: '1.6'
+    - alert: NodeLoadPerCoreCritical
+      expr: max(node_load1)/min(machine_cpu_cores) > 2
+      for: 10m
+      labels:
+        severity: critical
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Node Load per Core critical
+        description: Node Load per Core is > 2 (critical threshold).
+        threshold: '2'
+    - alert: NodeNetErrorsWarning
+      expr: sum(rate(node_network_receive_errs_total[5m])+rate(node_network_transmit_errs_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Node Net Errors warning
+        description: Node Net Errors is > 0 (warning threshold).
+        threshold: '0'
+    - alert: NodeNetErrorsCritical
+      expr: sum(rate(node_network_receive_errs_total[5m])+rate(node_network_transmit_errs_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Node Net Errors critical
+        description: Node Net Errors is > 0 (critical threshold).
+        threshold: '0'
+    - alert: NodeDiskIoUtilWarning
+      expr: max(rate(node_disk_io_time_seconds_total[5m]))*100 > 72
+      for: 10m
+      labels:
+        severity: warning
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Node Disk IO Util warning
+        description: Node Disk IO Util is > 72 (warning threshold).
+        threshold: '72'
+    - alert: NodeDiskIoUtilCritical
+      expr: max(rate(node_disk_io_time_seconds_total[5m]))*100 > 90
+      for: 10m
+      labels:
+        severity: critical
+        service: node-host-node-exporter
+        team: Node / host (node-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Node Disk IO Util critical
+        description: Node Disk IO Util is > 90 (critical threshold).
+        threshold: '90'
+    - alert: CrashloopbackoffPodsWarning
+      expr: count(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}==1) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: CrashLoopBackOff Pods warning
+        description: CrashLoopBackOff Pods is > 0 (warning threshold).
+        threshold: '0'
+    - alert: CrashloopbackoffPodsCritical
+      expr: count(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}==1) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: CrashLoopBackOff Pods critical
+        description: CrashLoopBackOff Pods is > 0 (critical threshold).
+        threshold: '0'
+    - alert: PodRestarts1hWarning
+      expr: max(increase(kube_pod_container_status_restarts_total[1h])) > 2.4
+      for: 10m
+      labels:
+        severity: warning
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Pod Restarts (1h) warning
+        description: Pod Restarts (1h) is > 2.4 (warning threshold).
+        threshold: '2.4'
+    - alert: PodRestarts1hCritical
+      expr: max(increase(kube_pod_container_status_restarts_total[1h])) > 3
+      for: 10m
+      labels:
+        severity: critical
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Pod Restarts (1h) critical
+        description: Pod Restarts (1h) is > 3 (critical threshold).
+        threshold: '3'
+    - alert: ContainerOomKills1hWarning
+      expr: sum(increase(container_oom_events_total[1h])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Container OOM Kills (1h) warning
+        description: Container OOM Kills (1h) is > 0 (warning threshold).
+        threshold: '0'
+    - alert: ContainerOomKills1hCritical
+      expr: sum(increase(container_oom_events_total[1h])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Container OOM Kills (1h) critical
+        description: Container OOM Kills (1h) is > 0 (critical threshold).
+        threshold: '0'
+    - alert: CpuThrottlingWarning
+      expr: sum(rate(container_cpu_cfs_throttled_seconds_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: CPU Throttling warning
+        description: CPU Throttling is > 0 (warning threshold).
+        threshold: '0'
+    - alert: CpuThrottlingCritical
+      expr: sum(rate(container_cpu_cfs_throttled_seconds_total[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: CPU Throttling critical
+        description: CPU Throttling is > 0 (critical threshold).
+        threshold: '0'
+    - alert: PodsNotRunningWarning
+      expr: count(kube_pod_status_phase{phase!="Running"}==1) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Pods Not Running warning
+        description: Pods Not Running is > 0 (warning threshold).
+        threshold: '0'
+    - alert: PodsNotRunningCritical
+      expr: count(kube_pod_status_phase{phase!="Running"}==1) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Pods Not Running critical
+        description: Pods Not Running is > 0 (critical threshold).
+        threshold: '0'
+    - alert: ContainerMemVsLimitWarning
+      expr: max by(pod)(container_memory_working_set_bytes/ on(pod) kube_pod_container_resource_limits{resource="memory"})*100 > 72
+      for: 10m
+      labels:
+        severity: warning
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Container Mem vs Limit warning
+        description: Container Mem vs Limit is > 72 (warning threshold).
+        threshold: '72'
+    - alert: ContainerMemVsLimitCritical
+      expr: max by(pod)(container_memory_working_set_bytes/ on(pod) kube_pod_container_resource_limits{resource="memory"})*100 > 90
+      for: 10m
+      labels:
+        severity: critical
+        service: kubernetes-workloads-kube-state-metrics-cadvisor
+        team: Kubernetes workloads (kube-state-metrics + cAdvisor)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Container Mem vs Limit critical
+        description: Container Mem vs Limit is > 90 (critical threshold).
+        threshold: '90'
+    - alert: EsClusterHealthWarning
+      expr: max(elasticsearch_cluster_health_status) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: elasticsearch-elasticsearch-exporter
+        team: Elasticsearch (elasticsearch-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: ES Cluster Health warning
+        description: ES Cluster Health is > 0 (warning threshold).
+        threshold: '0'
+    - alert: EsClusterHealthCritical
+      expr: max(elasticsearch_cluster_health_status) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: elasticsearch-elasticsearch-exporter
+        team: Elasticsearch (elasticsearch-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: ES Cluster Health critical
+        description: ES Cluster Health is > 0 (critical threshold).
+        threshold: '0'
+    - alert: EsUnassignedShardsWarning
+      expr: sum(elasticsearch_cluster_health_unassigned_shards) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: elasticsearch-elasticsearch-exporter
+        team: Elasticsearch (elasticsearch-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: ES Unassigned Shards warning
+        description: ES Unassigned Shards is > 0 (warning threshold).
+        threshold: '0'
+    - alert: EsUnassignedShardsCritical
+      expr: sum(elasticsearch_cluster_health_unassigned_shards) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: elasticsearch-elasticsearch-exporter
+        team: Elasticsearch (elasticsearch-exporter)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: ES Unassigned Shards critical
+        description: ES Unassigned Shards is > 0 (critical threshold).
+        threshold: '0'
+    - alert: EsJvmHeapWarning
+      expr: 100*max(elasticsearch_jvm_memory_used_bytes/elasticsearch_jvm_memory_max_bytes) > 68
+      for: 10m
+      labels:
+        severity: warning
+        service: elasticsearch-elasticsearch-exporter
+        team: Elasticsearch (elasticsearch-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: ES JVM Heap % warning
+        description: ES JVM Heap % is > 68 (warning threshold).
+        threshold: '68'
+    - alert: EsJvmHeapCritical
+      expr: 100*max(elasticsearch_jvm_memory_used_bytes/elasticsearch_jvm_memory_max_bytes) > 85
+      for: 10m
+      labels:
+        severity: critical
+        service: elasticsearch-elasticsearch-exporter
+        team: Elasticsearch (elasticsearch-exporter)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: ES JVM Heap % critical
+        description: ES JVM Heap % is > 85 (critical threshold).
+        threshold: '85'
+    - alert: EsSearchLatencyAvgWarning
+      expr: rate(elasticsearch_indices_search_query_time_seconds[5m])/rate(elasticsearch_indices_search_query_total[5m])*1000 > 240
+      for: 10m
+      labels:
+        severity: warning
+        service: elasticsearch-elasticsearch-exporter
+        team: Elasticsearch (elasticsearch-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: ES Search Latency (avg) warning
+        description: ES Search Latency (avg) is > 240 (warning threshold).
+        threshold: '240'
+    - alert: EsSearchLatencyAvgCritical
+      expr: rate(elasticsearch_indices_search_query_time_seconds[5m])/rate(elasticsearch_indices_search_query_total[5m])*1000 > 300
+      for: 10m
+      labels:
+        severity: critical
+        service: elasticsearch-elasticsearch-exporter
+        team: Elasticsearch (elasticsearch-exporter)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: ES Search Latency (avg) critical
+        description: ES Search Latency (avg) is > 300 (critical threshold).
+        threshold: '300'
+    - alert: TemporalWorkflowFailureRateWarning
+      expr: sum(rate(temporal_workflow_failed_total[5m]))/(sum(rate(temporal_workflow_completed_total[5m]))+sum(rate(temporal_workflow_failed_total[5m])))*100 > 4
+      for: 10m
+      labels:
+        severity: warning
+        service: temporal-native-metrics
+        team: Temporal (native /metrics)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Temporal Workflow Failure Rate warning
+        description: Temporal Workflow Failure Rate is > 4 (warning threshold).
+        threshold: '4'
+    - alert: TemporalWorkflowFailureRateCritical
+      expr: sum(rate(temporal_workflow_failed_total[5m]))/(sum(rate(temporal_workflow_completed_total[5m]))+sum(rate(temporal_workflow_failed_total[5m])))*100 > 5
+      for: 10m
+      labels:
+        severity: critical
+        service: temporal-native-metrics
+        team: Temporal (native /metrics)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Temporal Workflow Failure Rate critical
+        description: Temporal Workflow Failure Rate is > 5 (critical threshold).
+        threshold: '5'
+    - alert: TemporalWorkerSlotsFreeWarning
+      expr: min(temporal_worker_task_slots_available) < 1.2
+      for: 10m
+      labels:
+        severity: warning
+        service: temporal-native-metrics
+        team: Temporal (native /metrics)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Temporal Worker Slots Free warning
+        description: Temporal Worker Slots Free is < 1.2 (warning threshold).
+        threshold: '1.2'
+    - alert: TemporalWorkerSlotsFreeCritical
+      expr: min(temporal_worker_task_slots_available) < 1
+      for: 10m
+      labels:
+        severity: critical
+        service: temporal-native-metrics
+        team: Temporal (native /metrics)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Temporal Worker Slots Free critical
+        description: Temporal Worker Slots Free is < 1 (critical threshold).
+        threshold: '1'
+    - alert: KeycloakResponseErrorsWarning
+      expr: sum(rate(keycloak_response_errors[5m])) > 0
+      for: 10m
+      labels:
+        severity: warning
+        service: keycloak-native-metrics
+        team: Keycloak (native /metrics)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Keycloak Response Errors warning
+        description: Keycloak Response Errors is > 0 (warning threshold).
+        threshold: '0'
+    - alert: KeycloakResponseErrorsCritical
+      expr: sum(rate(keycloak_response_errors[5m])) > 0
+      for: 10m
+      labels:
+        severity: critical
+        service: keycloak-native-metrics
+        team: Keycloak (native /metrics)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: Keycloak Response Errors critical
+        description: Keycloak Response Errors is > 0 (critical threshold).
+        threshold: '0'
+    - alert: Ingress5xxRateWarning
+      expr: sum(rate(nginx_ingress_controller_requests{status=~"5.."}[5m]))/sum(rate(nginx_ingress_controller_requests[5m]))*100 > 0.8
+      for: 10m
+      labels:
+        severity: warning
+        service: ingress-certs-nginx-ingress-cert-manager
+        team: Ingress & certs (nginx-ingress, cert-manager)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: Ingress 5xx Rate warning
+        description: Ingress 5xx Rate is > 0.8 (warning threshold).
+        threshold: '0.8'
+    - alert: Ingress5xxRateCritical
+      expr: sum(rate(nginx_ingress_controller_requests{status=~"5.."}[5m]))/sum(rate(nginx_ingress_controller_requests[5m]))*100 > 1
+      for: 10m
+      labels:
+        severity: critical
+        service: ingress-certs-nginx-ingress-cert-manager
+        team: Ingress & certs (nginx-ingress, cert-manager)
+        priority: P1
+        environment: prod
+      annotations:
+        summary: Ingress 5xx Rate critical
+        description: Ingress 5xx Rate is > 1 (critical threshold).
+        threshold: '1'
+    - alert: IngressP99LatencyWarning
+      expr: histogram_quantile(0.99,sum by(le)(rate(nginx_ingress_controller_request_duration_seconds_bucket[5m])))*1000 > 400
+      for: 10m
+      labels:
+        severity: warning
+        service: ingress-certs-nginx-ingress-cert-manager
+        team: Ingress & certs (nginx-ingress, cert-manager)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Ingress p99 Latency warning
+        description: Ingress p99 Latency is > 400 (warning threshold).
+        threshold: '400'
+    - alert: IngressP99LatencyCritical
+      expr: histogram_quantile(0.99,sum by(le)(rate(nginx_ingress_controller_request_duration_seconds_bucket[5m])))*1000 > 500
+      for: 10m
+      labels:
+        severity: critical
+        service: ingress-certs-nginx-ingress-cert-manager
+        team: Ingress & certs (nginx-ingress, cert-manager)
+        priority: P2
+        environment: prod
+      annotations:
+        summary: Ingress p99 Latency critical
+        description: Ingress p99 Latency is > 500 (critical threshold).
+        threshold: '500'
+    - alert: TlsCertDaysLeftWarning
+      expr: min((certmanager_certificate_expiration_timestamp_seconds-time())/86400) < 16.8
+      for: 10m
+      labels:
+        severity: warning
+        service: ingress-certs-nginx-ingress-cert-manager
+        team: Ingress & certs (nginx-ingress, cert-manager)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: TLS Cert Days Left warning
+        description: TLS Cert Days Left is < 16.8 (warning threshold).
+        threshold: '16.8'
+    - alert: TlsCertDaysLeftCritical
+      expr: min((certmanager_certificate_expiration_timestamp_seconds-time())/86400) < 14
+      for: 10m
+      labels:
+        severity: critical
+        service: ingress-certs-nginx-ingress-cert-manager
+        team: Ingress & certs (nginx-ingress, cert-manager)
+        priority: P3
+        environment: prod
+      annotations:
+        summary: TLS Cert Days Left critical
+        description: TLS Cert Days Left is < 14 (critical threshold).
+        threshold: '14'

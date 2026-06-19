@@ -37,9 +37,6 @@ class NormalizedStore:
     """Stores normalized events in TimescaleDB"""
 
     def __init__(self):
-        # === LEGACY normalized_events write path (commented, table retained) ===
-        # self.events_db = NormalizedEventsDB()
-        # === END LEGACY ===
         self.event_fact_db = EventFactDB()
         self.module_detail_db = ModuleDetailDB()
 
@@ -53,8 +50,7 @@ class NormalizedStore:
         Post-migration write path:
         1. Derive fact row + module detail row from incoming dict
         2. Write event_fact + {module}_event_details
-        3. Keep normalized_events path commented (table retained)
-        4. Return event_id
+        3. Return event_id
         """
         # TODO: Implement storage
         import logging
@@ -86,12 +82,6 @@ class NormalizedStore:
                     detail_fields=normalized_event,
                 )
 
-                # === LEGACY normalized_events write path (commented, table retained) ===
-                # event_id = await self.events_db.store_event(
-                #     session=session,
-                #     event_data=normalized_event,
-                # )
-                # === END LEGACY ===
                 event_id = str(normalized_event.get("event_id", ""))
                 logger.info(f"Stored event with ID: {event_id}")
                 return event_id

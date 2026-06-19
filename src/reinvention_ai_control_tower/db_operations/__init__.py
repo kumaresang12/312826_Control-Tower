@@ -1,7 +1,6 @@
 """Database operations"""
 
 from reinvention_ai_control_tower.db_operations.models import (
-    NormalizedEvent,
     AdminAction,
     EvidenceExport,
     Anomaly,
@@ -12,7 +11,6 @@ from reinvention_ai_control_tower.db_operations.database import Base, get_db, in
 
 __all__ = [
     "Base",
-    "NormalizedEvent",
     "AdminAction",
     "EvidenceExport",
     "Anomaly",

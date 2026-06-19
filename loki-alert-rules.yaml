@@ -1,0 +1,134 @@
+# Loki ruler — log-based alert rules for Control Tower.
+#
+# These flow through the SAME path as the Prometheus metric alerts:
+#   Loki ruler --(Alertmanager API)--> Alertmanager --(webhook)-->
+#   POST /v1/internal/alerts/prometheus  -> CT creates an incident (severity=critical)
+#
+# Label scheme matches the metric rules so Alertmanager routing + inhibit rules
+# and CT's incident mapping work unchanged:
+#   - severity: critical  -> CT opens an incident; warning -> recorded, no incident
+#   - service / team / environment / tenant_id -> dedup key + incident fields
+#   - the `alert:` name becomes the CT monitor id (rule_id), so history /
+#     notifications are keyed by it (e.g. GET /v1/monitors/PagerDutyDeliveryFailed/history)
+#
+# STREAM SELECTOR — depends on how logs reach Loki:
+#   - docker-compose (this repo): logs arrive via OTLP (otel-collector). Loki
+#     promotes `service.name` to the `service_name` label -> use {service_name=~".+"}.
+#   - k8s (Promtail): logs are labeled by `namespace`/`app`/`level` -> swap the
+#     selector to {namespace="control-tower"} (and you can use level="ERROR").
+# The line filters (|= / |~) match the raw message text, so they work in both.
+#
+# Only critical/no-metric-equivalent signals are alerted here. Error-RATE alerting
+# stays on Prometheus to avoid duplicate pages.
+
+groups:
+  # ── CRITICAL: no metric equivalent → these OPEN incidents in CT ──────────
+  - name: control-tower-log-critical
+    interval: 1m
+    rules:
+      - alert: PagerDutyDeliveryFailed
+        # Meta-monitor: if the PagerDuty path is down, the metric path can't warn us.
+        expr: |
+          sum(count_over_time({service_name=~".+"} |= "PagerDuty event failed" [5m])) > 0
+        for: 0m
+        labels: { severity: critical, service: control-tower, team: AI Platform, environment: staging, tenant_id: riai-sec }
+        annotations:
+          summary: "PagerDuty delivery failing"
+          description: "Control Tower logged 'PagerDuty event failed' — the alerting/escalation path itself may be down."
+          threshold: "0"
+
+      - alert: AuthMisconfiguration
+        expr: |
+          sum(count_over_time({service_name=~".+"} |~ "Authentication misconfiguration" [5m])) > 0
+        for: 0m
+        labels: { severity: critical, service: control-tower, team: AI Platform, environment: staging, tenant_id: riai-sec }
+        annotations:
+          summary: "Auth misconfiguration at startup"
+          description: "JWT_SECRET_KEY / KEYCLOAK_ISSUER / KEYCLOAK_AUDIENCE missing — a one-shot boot error a counter can't catch."
+          threshold: "0"
+
+      - alert: FatalServiceCrash
+        expr: |
+          sum(count_over_time({service_name=~".+"} |~ "Fatal error in .* Service" [5m])) > 0
+        for: 0m
+        labels: { severity: critical, service: control-tower, team: AI Platform, environment: staging, tenant_id: riai-sec }
+        annotations:
+          summary: "Fatal service crash"
+          description: "A Scheduler / Health Monitor / Pattern Detector service logged a fatal error. A single fatal exit barely moves a rate()."
+          threshold: "0"
+
+      # ── DISABLED until the target stream is confirmed present ──────────────
+      # Log-absence catches a hung/dead process (its metric gauges stay flat).
+      # BUT absent_over_time fires whenever the selector matches NOTHING — so if
+      # the label/value doesn't exist yet, it fires CONTINUOUSLY (false positive).
+      # Enable ONLY after confirming the service actually logs to Loki with this
+      # exact label, e.g.:
+      #   curl -s http://localhost:3100/loki/api/v1/label/service_name/values | jq
+      # then set the selector to a value that appears there and uncomment.
+      #
+      # - alert: ServiceLogSilence
+      #   expr: |
+      #     absent_over_time({service_name="<REAL-SCHEDULER-service_name>"}[10m])
+      #   for: 5m
+      #   labels: { severity: critical, service: scheduler, team: AI Platform, environment: staging, tenant_id: riai-sec }
+      #   annotations:
+      #     summary: "Service log silence (possibly hung/dead)"
+      #     description: "No logs from the scheduler service for 10m — it may be hung or crashed without emitting a fatal line."
+      #     threshold: "10m"
+
+  # ── WARNING: visible in Alertmanager, NOT paged as incidents ─────────────
+  - name: control-tower-log-warning
+    interval: 1m
+    rules:
+      - alert: ServiceErrorSpike
+        # Catch-all: any ERROR with no dedicated metric counter yet.
+        # OTLP: use `| detected_level="error"` (Loki auto-detects level).
+        # Promtail/k8s: use `| json | level="ERROR"` (level is extracted).
+        expr: |
+          sum by (service_name) (count_over_time({service_name=~".+"} | detected_level="error" [5m])) > 10
+        for: 5m
+        labels: { severity: warning, incident: "true",service: control-tower, team: AI Platform, environment: staging, tenant_id: riai-sec }
+        annotations:
+          summary: "Error log spike on {{ $labels.service_name }}"
+          description: "More than 10 ERROR log lines in 5m on {{ $labels.service_name }} with no dedicated metric."
+          threshold: "10"
+
+      - alert: DependencyConnectionLoss
+        expr: |
+          sum(count_over_time({service_name=~".+"} |~ "Failed to connect to Redis|create_all failed" [5m])) > 0
+        for: 1m
+        labels: { severity: warning, incident: "true",service: control-tower, team: AI Platform, environment: staging, tenant_id: riai-sec }
+        annotations:
+          summary: "Dependency connection loss"
+          description: "Redis connection failure or DB schema (create_all) failure logged — no dedicated metric exists."
+          threshold: "0"
+
+      - alert: DLQFailure
+        expr: |
+          sum(count_over_time({service_name=~".+"} |~ "DLQ (flush|publish) failed" [5m])) > 0
+        for: 1m
+        labels: { severity: warning, incident: "true",service: ct-ingestion, team: AI Platform, environment: staging, tenant_id: riai-sec }
+        annotations:
+          summary: "Dead-letter queue flush/publish failing"
+          description: "DLQ flush/publish failed — only batch_commit_failures_total exists as a metric; the reason lives in logs."
+          threshold: "0"
+
+      - alert: ConfigLoadFailure
+        expr: |
+          sum(count_over_time({service_name=~".+"} |~ "Rules file not found|Error loading rules config" [5m])) > 0
+        for: 1m
+        labels: { severity: warning, incident: "true",service: control-tower, team: AI Platform, environment: staging, tenant_id: riai-sec }
+        annotations:
+          summary: "Config/rules load failure"
+          description: "Anomaly rules config failed to load — silent degradation with no metric."
+          threshold: "0"
+
+      - alert: HealthPollException
+        expr: |
+          sum(count_over_time({service_name=~".+"} |= "[HEALTH POLL]" |= "UNEXPECTED ERROR" [5m])) > 0
+        for: 1m
+        labels: { severity: warning, incident: "true",service: scheduler, team: AI Platform, environment: staging, tenant_id: riai-sec }
+        annotations:
+          summary: "Health poll exception"
+          description: "A per-module health poll crashed unexpectedly."
+          threshold: "0"

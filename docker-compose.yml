@@ -111,10 +111,22 @@ services:
       - "9090:9090"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./prometheus-alert-rules.yml:/etc/prometheus/prometheus-alert-rules.yml
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       - hub-consumer
+      - alertmanager
+
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: control-tower-alertmanager
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml
 
   grafana:
     image: grafana/grafana:latest
@@ -136,7 +148,13 @@ services:
     container_name: control-tower-loki
     ports:
       - "3100:3100"
-    command: -config.file=/etc/loki/local-config.yaml
+    command: -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      # auth_enabled:false → single tenant "fake"; ruler reads /etc/loki/rules/<tenant>/
+      - ./loki-alert-rules.yaml:/etc/loki/rules/fake/loki-alert-rules.yaml:ro
+    depends_on:
+      - alertmanager
     restart: unless-stopped
 
   otel-collector:
@@ -230,6 +248,10 @@ services:
       - AUTH_DEV_MODE=false
       - LITELLM_API_BASE=http://litellm:4000
       - LITELLM_API_KEY=
+      # Monitor endpoints query/validate PromQL against Prometheus. Without this
+      # the code falls back to a k8s cluster-DNS default that is unreachable in
+      # docker-compose, so create/update fail with "could not reach Prometheus".
+      - PROMETHEUS_URL=http://prometheus:9090
       - SECURITY_SPINE_URL=http://host.docker.internal:8003
       - DECISION_API_ENABLED=false
       - DECISION_API_TIMEOUT_SECONDS=10
@@ -241,7 +263,24 @@ services:
       - AWS_ACCESS_KEY_ID=minioadmin
       - AWS_SECRET_ACCESS_KEY=minioadmin
       - REDIS_URL=redis://redis:6379/0
+      # Keep PagerDuty disabled in local compose so alerts create incidents only
+      # in Control Tower DB. Re-enable later by changing this to true together
+      # with the routing key + REST token settings below.
+      - PAGERDUTY_ENABLED=false
+      - PAGERDUTY_ROUTING_KEY=${PAGERDUTY_ROUTING_KEY:-}
+      - PAGERDUTY_EVENTS_API_URL=${PAGERDUTY_EVENTS_API_URL:-https://events.pagerduty.com/v2/enqueue}
+      - PAGERDUTY_REST_API_TOKEN=${PAGERDUTY_REST_API_TOKEN:-}
+      - PAGERDUTY_REST_API_URL=${PAGERDUTY_REST_API_URL:-https://api.pagerduty.com}
+      - PAGERDUTY_WEBHOOK_SECRET=${PAGERDUTY_WEBHOOK_SECRET:-}
+      - PAGERDUTY_TIMEOUT_SECONDS=${PAGERDUTY_TIMEOUT_SECONDS:-10}
+      - PAGERDUTY_SYNC_LOG_LIMIT=${PAGERDUTY_SYNC_LOG_LIMIT:-100}
+      - CONTROL_TOWER_BASE_URL=${CONTROL_TOWER_BASE_URL:-http://localhost:8005}
+      - ALERTMANAGER_WEBHOOK_BEARER_TOKEN=${ALERTMANAGER_WEBHOOK_BEARER_TOKEN:-}
       - DISABLE_CONSUMER=true
+      # Auto-seed the monitor catalog (~107 rows) into monitor_metadata on
+      # startup. Idempotent upsert, runs after init_db() in the api lifespan.
+      # Enabled only on the api so the consumers/scheduler don't race it.
+      - SEED_MONITORS_ON_STARTUP=true
       - MEMORY_API_URL=http://control-tower-memory-consumer:8005
       - MARKETPLACE_API_URL=http://control-tower-marketplace-consumer:8005
       - CANVAS_API_URL=http://control-tower-canvas-consumer:8005
@@ -271,6 +310,8 @@ services:
       redis:
         condition: service_healthy
       otel-collector:
+        condition: service_started
+      prometheus:
         condition: service_started
 
   # 2. Hub Consumer

@@ -100,15 +100,6 @@ def _cache_set(key: str, value: str) -> None:
 
 
 def build_system_prompt(caller_tenant_id: str) -> str:
-    # === LEGACY normalized_events system prompt (commented for module-routing migration) ===
-    # return f\"\"\"Generate PostgreSQL SELECT for normalized_events table.
-    # SCHEMA: event_time, tenant_id, region, event_id, event_type, event_category,
-    # schema_version, trace_id, run_id, step_id, invocation_id, workflow_id, tool_id,
-    # connector_id, artifact_id, memory_id, asset_id, document_id, action_id, export_id,
-    # anomaly_id, user_id, actor_type, status, error_code, error_message, latency_ms,
-    # token_count, byte_count, ingested_at, raw_event_ref.
-    # (full body retained in git history)
-    # === END LEGACY ===
     current_year = datetime.now(timezone.utc).year
     return f"""Generate PostgreSQL SELECT against the module-routed event tables.
 
@@ -319,14 +310,6 @@ def _build_between_dates_sql(user_prompt: str) -> Optional[str]:
     )
     exclusive_end_date = inclusive_end_date + timedelta(days=1)
 
-    # === LEGACY normalized_events (commented for module-routing migration) ===
-    # return (
-    #     "sql: SELECT * FROM normalized_events "
-    #     "WHERE tenant_id=:caller_tenant_id "
-    #     f"AND event_time >= '{start_date.isoformat()} 00:00:00' "
-    #     f"AND event_time < '{exclusive_end_date.isoformat()} 00:00:00'"
-    # )
-    # === END LEGACY ===
     return (
         "sql: SELECT event_time, event_id, event_type, module_name, status, error_code, latency_ms "
         "FROM event_fact "
@@ -401,14 +384,6 @@ def _build_fast_path_sql(user_prompt: str) -> Optional[str]:
             "'Exclude all events' would always return an empty result."
         )
 
-    # === LEGACY normalized_events fast-path SQL (commented for module-routing migration) ===
-    # if "failed" in prompt or "failure" in prompt or "errors" in prompt:
-    #     return ("sql: SELECT ... FROM normalized_events WHERE ... status='failure' ...")
-    # if "latest" in prompt or "recent" in prompt:
-    #     return ("sql: SELECT ... FROM normalized_events WHERE ... ORDER BY event_time DESC")
-    # if "count" in prompt and "status" in prompt:
-    #     return ("sql: SELECT status, COUNT(*) ... FROM normalized_events ...")
-    # === END LEGACY ===
     if "failed" in prompt or "failure" in prompt or "errors" in prompt:
         return (
             "sql: SELECT event_time, event_id, event_type, module_name, status, error_code "
@@ -506,11 +481,11 @@ def extract_sql_from_response(content: str) -> tuple[str, Optional[str]]:
     Extract pure SQL from LLM response, handling notes/explanations.
     Returns (sql_string, note_string or None)
 
-    Examples:
-    - "sql: SELECT * FROM normalized_events WHERE ...\n\nNote: Using 7-day window."
-      → ("SELECT * FROM normalized_events WHERE ...", "Using 7-day window.")
-    - "```sql\nSELECT * FROM normalized_events\n```\n\nNote: explanation"
-      → ("SELECT * FROM normalized_events", "explanation")
+        Examples:
+        - "sql: SELECT * FROM event_fact WHERE ...\n\nNote: Using 7-day window."
+            → ("SELECT * FROM event_fact WHERE ...", "Using 7-day window.")
+        - "```sql\nSELECT * FROM event_fact\n```\n\nNote: explanation"
+            → ("SELECT * FROM event_fact", "explanation")
     """
     cleaned = content.strip()
     note = None

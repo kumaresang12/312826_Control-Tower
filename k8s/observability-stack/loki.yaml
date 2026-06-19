@@ -60,7 +60,16 @@ data:
             period: 24h
 
     ruler:
-      alertmanager_url: http://localhost:9093
+      # Was localhost:9093 (unreachable in-cluster). Point at the alertmanager
+      # Service so firing LogQL rules reach the same Alertmanager → CT pipeline.
+      alertmanager_url: http://alertmanager:9093
+      enable_alertmanager_v2: true
+      enable_api: true
+      evaluation_interval: 1m
+      # rules_directory (/loki/rules, set under common.storage) is on the PVC and
+      # starts empty. Mount loki-alert-rules.yaml as a ConfigMap at
+      # /loki/rules/fake/loki-alert-rules.yaml (single tenant "fake" since
+      # auth_enabled=false) — using the Promtail label scheme {namespace="control-tower"}.
 
     # Promote OTel resource attributes to indexed Loki stream labels so
     # logs pushed via otel-collector (app services) are filterable by

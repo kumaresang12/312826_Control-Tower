@@ -95,7 +95,12 @@ spec:
             # API-only flags (override / supplement configmap)
             - name: PROMETHEUS_PORT
               value: "9090"
+            - name: PROMETHEUS_URL
+              value: "http://prometheus.observability.svc.cluster.local:9090"
             - name: DISABLE_CONSUMER
+              value: "true"
+            # Seed monitor catalog into monitor_metadata on startup.
+            - name: SEED_MONITORS_ON_STARTUP
               value: "true"
             # Per-component OTEL service name (overrides configmap's generic "control-tower")
             - name: OTEL_SERVICE_NAME
@@ -129,6 +134,23 @@ spec:
                 secretKeyRef:
                   name: control-tower-secrets
                   key: LITELLM_API_KEY
+            # PagerDuty/Alertmanager integration is disabled for now.
+            # Uncomment these env vars once corresponding secret keys are configured.
+            # - name: PAGERDUTY_ROUTING_KEY
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: control-tower-secrets
+            #       key: PAGERDUTY_ROUTING_KEY
+            # - name: PAGERDUTY_REST_API_TOKEN
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: control-tower-secrets
+            #       key: PAGERDUTY_REST_API_TOKEN
+            # - name: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: control-tower-secrets
+            #       key: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
 
           livenessProbe:
             httpGet:

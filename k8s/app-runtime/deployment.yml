@@ -132,21 +132,23 @@ spec:
                 secretKeyRef:
                   name: control-tower-secrets
                   key: LITELLM_API_KEY
-            - name: PAGERDUTY_ROUTING_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: control-tower-secrets
-                  key: PAGERDUTY_ROUTING_KEY
-            - name: PAGERDUTY_REST_API_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: control-tower-secrets
-                  key: PAGERDUTY_REST_API_TOKEN
-            - name: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: control-tower-secrets
-                  key: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
+            # PagerDuty/Alertmanager integration is disabled for now.
+            # Uncomment these env vars once corresponding secret keys are configured.
+            # - name: PAGERDUTY_ROUTING_KEY
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: control-tower-secrets
+            #       key: PAGERDUTY_ROUTING_KEY
+            # - name: PAGERDUTY_REST_API_TOKEN
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: control-tower-secrets
+            #       key: PAGERDUTY_REST_API_TOKEN
+            # - name: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: control-tower-secrets
+            #       key: ALERTMANAGER_WEBHOOK_BEARER_TOKEN
 
           livenessProbe:
             httpGet:

@@ -63,6 +63,11 @@ from reinvention_ai_control_tower.api_endpoints.monitors.models import (
 
 logger = logging.getLogger(__name__)
 
+# Limit concurrent Prometheus round-trips during list assembly.
+# 173 monitors × 3 calls = 519 connections without this; 20 × 3 = 60 with it.
+# Prevents Redis "Too many connections" and Prometheus connection-storm.
+_LIST_CONCURRENCY = asyncio.Semaphore(20)
+
 EVAL_HISTORY_BUCKET_SECONDS = 300        # 5-min cells → 288 cells in 24h
 
 CORRELATION_WINDOW_SECONDS = 60 * 60     # 1h of points for Pearson computation
@@ -217,9 +222,16 @@ async def assemble_list(dashboard_only: bool = False) -> MonitorListResponse:
     # One query for all monitors currently inside a maintenance window.
     async with AsyncSessionLocal() as session:
         active_windows = await maintenance_windows_db.active_map(session)
-    items = await asyncio.gather(
-        *[_assemble_list_item(m, now_ms, range_ms, history_ms, active_windows) for m in monitors]
+    results = await asyncio.gather(
+        *[_assemble_list_item(m, now_ms, range_ms, history_ms, active_windows) for m in monitors],
+        return_exceptions=True,
     )
+    items = [r for r in results if not isinstance(r, Exception)]
+    if len(items) < len(results):
+        logger.warning(
+            "assemble_list: %d of %d monitors failed assembly",
+            len(results) - len(items), len(results),
+        )
     summary = MonitorListSummary()
     for item in items:
         setattr(summary, item.status, getattr(summary, item.status) + 1)
@@ -230,19 +242,20 @@ async def _assemble_list_item(
     m: Monitor, now_ms: int, range_ms: int, history_ms: int,
     active_windows: dict | None = None,
 ) -> MonitorListItem:
-    try:
-        current_value, spark_points, history_points = await asyncio.gather(
-            prom.scalar(m.expr),
-            prom.first_series_points(
-                m.expr, now_ms - range_ms, now_ms, step_ms=60_000,
-            ),
-            prom.first_series_points(
-                m.expr, now_ms - history_ms, now_ms, step_ms=EVAL_HISTORY_BUCKET_SECONDS * 1000,
-            ),
-        )
-    except Exception as exc:
-        logger.warning("Prometheus unavailable for monitor %s: %s", m.id, exc)
-        current_value, spark_points, history_points = None, [], []
+    async with _LIST_CONCURRENCY:
+        try:
+            current_value, spark_points, history_points = await asyncio.gather(
+                prom.scalar(m.expr),
+                prom.first_series_points(
+                    m.expr, now_ms - range_ms, now_ms, step_ms=60_000,
+                ),
+                prom.first_series_points(
+                    m.expr, now_ms - history_ms, now_ms, step_ms=EVAL_HISTORY_BUCKET_SECONDS * 1000,
+                ),
+            )
+        except Exception as exc:
+            logger.warning("Prometheus unavailable for monitor %s: %s", m.id, exc)
+            current_value, spark_points, history_points = None, [], []
     window_end = (active_windows or {}).get(m.id)
     muted, muted_until, _, _ = _mute_state(m, window_end)
     status_str = "muted" if muted else _status_from_value(current_value, m.threshold)

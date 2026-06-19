@@ -124,8 +124,11 @@ async def get_catalog(*, force: bool = False) -> dict[str, Monitor]:
 
 
 async def get_monitor(monitor_id: str) -> Monitor | None:
-    """Convenience single-monitor lookup off the cached catalog."""
-    monitor = (await get_catalog()).get(monitor_id)
-    if monitor is None or monitor.show_on_dashboard:
-        return monitor
-    return None
+    """
+    Convenience single-monitor lookup off the cached catalog.
+    Returns the monitor regardless of show_on_dashboard status — filtering
+    is only for the list view. Detail/insights/history endpoints need access
+    to all monitors, not just dashboard-visible ones.
+    """
+    catalog = await get_catalog()
+    return catalog.get(monitor_id)

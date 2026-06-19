@@ -95,6 +95,8 @@ spec:
             # API-only flags (override / supplement configmap)
             - name: PROMETHEUS_PORT
               value: "9090"
+            - name: PROMETHEUS_URL
+              value: "http://prometheus.control-tower.svc.cluster.local:9090"
             - name: DISABLE_CONSUMER
               value: "true"
             # Seed monitor catalog into monitor_metadata on startup.

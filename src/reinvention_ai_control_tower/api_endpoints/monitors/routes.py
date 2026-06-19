@@ -187,6 +187,7 @@ async def list_monitors(
         description="When true, return only monitors flagged show_on_dashboard "
         "(the default-view set). Default false returns the full catalog.",
     ),
+    current_user: dict = Depends(get_current_user),
 ) -> MonitorListResponse:
     return await assembler.assemble_list(dashboard_only=dashboard_only)
 
@@ -196,7 +197,9 @@ async def list_monitors(
     response_model=FacetsResponse,
     summary="Filter dropdown options for the grid (with per-value counts)",
 )
-async def get_facets() -> FacetsResponse:
+async def get_facets(
+    current_user: dict = Depends(get_current_user),
+) -> FacetsResponse:
     """
     Populates the Service / Team / Env / Region / Status / Priority /
     Category dropdowns above the monitor grid. Each option carries a count
@@ -212,7 +215,10 @@ async def get_facets() -> FacetsResponse:
     status_code=status.HTTP_201_CREATED,
     summary="Create a new monitor",
 )
-async def create_monitor(body: MonitorUpsertRequest) -> MonitorWriteResult:
+async def create_monitor(
+    body: MonitorUpsertRequest,
+    current_user: dict = Depends(get_current_user),
+) -> MonitorWriteResult:
     """
     Add a monitor at runtime — no code deploy. The PromQL `expr` is validated
     against Prometheus first; returns 409 if a monitor with this id already
@@ -253,7 +259,9 @@ async def create_monitor(body: MonitorUpsertRequest) -> MonitorWriteResult:
     summary="Create or update a monitor",
 )
 async def update_monitor(
-    monitor_id: str, body: MonitorUpsertRequest
+    monitor_id: str,
+    body: MonitorUpsertRequest,
+    current_user: dict = Depends(get_current_user),
 ) -> MonitorWriteResult:
     """Upsert a monitor by id. The path id wins over any `id` in the body."""
     if body.id != monitor_id:
@@ -290,7 +298,10 @@ async def update_monitor(
     response_model=MonitorWriteResult,
     summary="Delete a monitor",
 )
-async def delete_monitor(monitor_id: str) -> MonitorWriteResult:
+async def delete_monitor(
+    monitor_id: str,
+    current_user: dict = Depends(get_current_user),
+) -> MonitorWriteResult:
     async with AsyncSessionLocal() as session:
         deleted = await monitor_metadata_db.delete(session, monitor_id)
         if deleted:
@@ -324,6 +335,7 @@ async def get_monitor(
         le=7 * 24 * 60 * 60,
         description="Time range for the main chart, in seconds (5min..7d).",
     ),
+    current_user: dict = Depends(get_current_user),
 ) -> MonitorDetailResponse:
     detail = await assembler.assemble_detail(monitor_id, range_seconds=range_seconds)
     if detail is None:
@@ -336,7 +348,11 @@ async def get_monitor(
     response_model=MuteResponse,
     summary="Mute a monitor for a duration (renders as 'muted', suppresses firing)",
 )
-async def mute_monitor(monitor_id: str, body: MuteRequest) -> MuteResponse:
+async def mute_monitor(
+    monitor_id: str,
+    body: MuteRequest,
+    current_user: dict = Depends(get_current_user),
+) -> MuteResponse:
     muted_until = datetime.now(timezone.utc) + timedelta(minutes=body.duration_minutes)
     async with AsyncSessionLocal() as session:
         ok = await monitor_metadata_db.set_mute(
@@ -370,7 +386,10 @@ async def mute_monitor(monitor_id: str, body: MuteRequest) -> MuteResponse:
     response_model=MuteResponse,
     summary="Un-mute a monitor",
 )
-async def unmute_monitor(monitor_id: str) -> MuteResponse:
+async def unmute_monitor(
+    monitor_id: str,
+    current_user: dict = Depends(get_current_user),
+) -> MuteResponse:
     async with AsyncSessionLocal() as session:
         ok = await monitor_metadata_db.clear_mute(session, monitor_id)
         if ok:
@@ -411,7 +430,9 @@ def _window_view(w) -> MaintenanceWindowView:
     summary="Schedule a maintenance window (auto-mutes the monitor during it)",
 )
 async def schedule_maintenance(
-    monitor_id: str, body: MaintenanceWindowRequest
+    monitor_id: str,
+    body: MaintenanceWindowRequest,
+    current_user: dict = Depends(get_current_user),
 ) -> MaintenanceWindowView:
     starts_at, ends_at = _aware(body.starts_at), _aware(body.ends_at)
     if ends_at <= starts_at:
@@ -445,7 +466,10 @@ async def schedule_maintenance(
     response_model=MaintenanceWindowList,
     summary="List active + upcoming maintenance windows for a monitor",
 )
-async def list_maintenance(monitor_id: str) -> MaintenanceWindowList:
+async def list_maintenance(
+    monitor_id: str,
+    current_user: dict = Depends(get_current_user),
+) -> MaintenanceWindowList:
     async with AsyncSessionLocal() as session:
         wins = await maintenance_windows_db.list_for_monitor(session, monitor_id)
     return MaintenanceWindowList(windows=[_window_view(w) for w in wins])
@@ -455,7 +479,11 @@ async def list_maintenance(monitor_id: str) -> MaintenanceWindowList:
     "/{monitor_id}/maintenance/{window_id}",
     summary="Cancel a scheduled maintenance window",
 )
-async def cancel_maintenance(monitor_id: str, window_id: int):
+async def cancel_maintenance(
+    monitor_id: str,
+    window_id: int,
+    current_user: dict = Depends(get_current_user),
+):
     async with AsyncSessionLocal() as session:
         ok = await maintenance_windows_db.delete(session, window_id)
         if ok:
@@ -480,7 +508,10 @@ async def cancel_maintenance(monitor_id: str, window_id: int):
     response_model=ConditionsResponse,
     summary="Monitor conditions: type, aggregation, thresholds, policy, permissions, links",
 )
-async def get_monitor_conditions(monitor_id: str) -> ConditionsResponse:
+async def get_monitor_conditions(
+    monitor_id: str,
+    current_user: dict = Depends(get_current_user),
+) -> ConditionsResponse:
     result = await conditions_mod.assemble_conditions(monitor_id)
     if result is None:
         raise HTTPException(status_code=404, detail=f"monitor not found: {monitor_id}")
@@ -492,7 +523,10 @@ async def get_monitor_conditions(monitor_id: str) -> ConditionsResponse:
     response_class=PlainTextResponse,
     summary="Monitor-as-code YAML export",
 )
-async def get_monitor_yaml(monitor_id: str) -> PlainTextResponse:
+async def get_monitor_yaml(
+    monitor_id: str,
+    current_user: dict = Depends(get_current_user),
+) -> PlainTextResponse:
     doc = await conditions_mod.assemble_yaml(monitor_id)
     if doc is None:
         raise HTTPException(status_code=404, detail=f"monitor not found: {monitor_id}")
@@ -515,6 +549,7 @@ async def get_monitor_insights(
             "`json` returns the legacy bundled body once all three are ready."
         ),
     ),
+    current_user: dict = Depends(get_current_user),
 ):
     if monitor_id not in list(await assembler.all_monitor_ids()):
         raise HTTPException(status_code=404, detail=f"monitor not found: {monitor_id}")

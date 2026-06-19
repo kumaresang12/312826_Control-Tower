@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 PROMETHEUS_URL = os.environ.get(
     "PROMETHEUS_URL",
-    "http://prometheus.control-tower.svc.cluster.local:9090",
+    "http://prometheus.observability.svc.cluster.local:9090",
 )
 DEFAULT_TIMEOUT = 10.0
 

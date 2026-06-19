@@ -230,15 +230,19 @@ async def _assemble_list_item(
     m: Monitor, now_ms: int, range_ms: int, history_ms: int,
     active_windows: dict | None = None,
 ) -> MonitorListItem:
-    current_value, spark_points, history_points = await asyncio.gather(
-        prom.scalar(m.expr),
-        prom.first_series_points(
-            m.expr, now_ms - range_ms, now_ms, step_ms=60_000,
-        ),
-        prom.first_series_points(
-            m.expr, now_ms - history_ms, now_ms, step_ms=EVAL_HISTORY_BUCKET_SECONDS * 1000,
-        ),
-    )
+    try:
+        current_value, spark_points, history_points = await asyncio.gather(
+            prom.scalar(m.expr),
+            prom.first_series_points(
+                m.expr, now_ms - range_ms, now_ms, step_ms=60_000,
+            ),
+            prom.first_series_points(
+                m.expr, now_ms - history_ms, now_ms, step_ms=EVAL_HISTORY_BUCKET_SECONDS * 1000,
+            ),
+        )
+    except Exception as exc:
+        logger.warning("Prometheus unavailable for monitor %s: %s", m.id, exc)
+        current_value, spark_points, history_points = None, [], []
     window_end = (active_windows or {}).get(m.id)
     muted, muted_until, _, _ = _mute_state(m, window_end)
     status_str = "muted" if muted else _status_from_value(current_value, m.threshold)

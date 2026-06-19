@@ -17,6 +17,7 @@ data:
   # ─── Application ───────────────────────────────────────────────────
   APP_ENV: ${ENVIRONMENT}
   AUTH_DEV_MODE: "false"
+  PROMETHEUS_URL: "http://prometheus.observability.svc.cluster.local:9090"
   KEYCLOAK_URL: ${KEYCLOAK_URL}
   REALM: ${REALM}
   KEYCLOAK_ISSUER: "${KEYCLOAK_URL}/realms/${REALM}"

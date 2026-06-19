@@ -97,12 +97,7 @@ spec:
               value: "9090"
             - name: DISABLE_CONSUMER
               value: "true"
-            # Auto-seed the monitor catalog (~173 monitors) into monitor_metadata
-            # on startup. Idempotent upsert, runs after init_db() in the api
-            # lifespan. Enabled only on the api so the consumers/scheduler
-            # (which share this image) don't race it. When monitor_metadata table
-            # is empty, this ensures all monitors are populated from catalog.py
-            # Replaces the need for a separate seed Job / initContainer.
+            # Seed monitor catalog into monitor_metadata on startup.
             - name: SEED_MONITORS_ON_STARTUP
               value: "true"
             # Per-component OTEL service name (overrides configmap's generic "control-tower")

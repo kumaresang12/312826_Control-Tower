@@ -168,6 +168,8 @@ app.include_router(
     evidence.router, prefix="/v1/evidence", tags=["Evidence"]
 )
 app.include_router(events.router, prefix="/v1/events", tags=["Events"])
+app.include_router(monitors.router, prefix="/v1/monitors", tags=["Monitors"])
+app.include_router(incidents.router, prefix="/v1", tags=["Incidents"])
 app.include_router(logs_ui_router, tags=["Logs UI"])
 app.include_router(log_stream_router, tags=["Log Streaming"])
 # Mount Prometheus metrics. Disable prometheus_client's built-in gzip so

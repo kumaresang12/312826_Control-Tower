@@ -101,4 +101,3 @@ async def get_tenant_db(
         region=current_user.get("region"),
     ):
         yield session
-

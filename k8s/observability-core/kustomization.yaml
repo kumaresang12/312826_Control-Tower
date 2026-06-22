@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - ci-image-placeholder.yaml
+  - rbac.yaml
+  - networkpolicy.yaml
+  - otel-collector.yaml
+
+commonLabels:
+  app.kubernetes.io/part-of: control-tower
+  app.kubernetes.io/managed-by: kustomize

@@ -4,4 +4,8 @@ metadata:
   name: control-tower-api
   namespace: control-tower
 spec:
-  minAvailable: 2
+  $patch: replace
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: control-tower-api

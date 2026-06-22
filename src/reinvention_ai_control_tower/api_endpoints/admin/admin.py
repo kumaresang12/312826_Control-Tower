@@ -29,7 +29,7 @@ from reinvention_ai_control_tower.services.admin.control_service import ControlS
 from reinvention_ai_control_tower.services.admin.budget_service import BudgetService
 from reinvention_ai_control_tower.services.admin.approval_service import ApprovalService
 from reinvention_ai_control_tower.services.auth_service import get_current_tenant, get_current_user
-from reinvention_ai_control_tower.security.rbac.rbac_service import require_permission
+from reinvention_ai_control_tower.security.rbac.rbac_service import require_decision, require_permission
 
 router = APIRouter()
 security = HTTPBearer()
@@ -40,6 +40,7 @@ async def get_tenant_posture(
     tenant_id: str,
     include_deprecated: bool = Query(False, description="Include deprecated assets/versions"),
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/tenants/*/posture", "GET")),
 ):
     """
     Get tenant posture snapshot including enabled connectors, installed assets,
@@ -77,6 +78,7 @@ async def get_tenant_posture_history(
     end_time: str = Query(..., description="End time (ISO-8601)"),
     limit: int = Query(100, ge=1, le=1000),
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/tenants/*/posture/history", "GET")),
 ):
     """
     Get tenant posture change history for audit purposes.
@@ -106,6 +108,7 @@ async def disable_connector(
     tenant_id: str,
     request: DisableConnectorRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/tenants/*:disableConnector", "POST")),
 ):
     """
     Disable a connector for tenant.
@@ -138,6 +141,7 @@ async def enable_connector(
     tenant_id: str,
     request: EnableConnectorRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/tenants/*:enableConnector", "POST")),
 ):
     """
     Re-enable a previously disabled connector.
@@ -167,6 +171,7 @@ async def disable_asset_version(
     tenant_id: str,
     request: DisableAssetVersionRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/tenants/*:disableAssetVersion", "POST")),
 ):
     """
     Disable a marketplace asset version for tenant.
@@ -197,6 +202,7 @@ async def disable_tool(
     tenant_id: str,
     request: DisableToolRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/tenants/*:disableTool", "POST")),
 ):
     """
     Disable a tool for tenant.
@@ -227,6 +233,7 @@ async def pause_scheduled_workflows(
     tenant_id: str,
     request: PauseScheduledWorkflowsRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/tenants/*:pauseScheduledWorkflows", "POST")),
 ):
     """
     Pause all scheduled/recurring workflows for tenant.
@@ -260,6 +267,7 @@ async def emergency_kill_switch(
     tenant_id: str,
     request: EmergencyKillSwitchRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/tenants/*:emergencyKillSwitch", "POST")),
 ):
     """
     EMERGENCY USE ONLY
@@ -295,6 +303,7 @@ async def emergency_kill_switch(
 async def get_tenant_budgets(
     tenant_id: str,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/tenants/*/budgets", "GET")),
 ):
     """
     Get tenant budget configuration.
@@ -326,6 +335,7 @@ async def update_tenant_budgets(
     tenant_id: str,
     request: TenantBudgetsUpdateRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/tenants/*/budgets", "PUT")),
 ):
     """
     Update tenant budget configuration.
@@ -356,6 +366,7 @@ async def list_pending_approvals(
     status_filter: Optional[str] = Query(None, alias="status", enum=["pending", "approved", "denied", "expired"]),
     limit: int = Query(50, ge=1, le=200),
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/approvals", "GET")),
 ):
     """
     List pending approval requests for the authenticated user.
@@ -384,6 +395,7 @@ async def approve_request(
     approval_id: str,
     request: ApproveRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/approvals/*:approve", "POST")),
 ):
     """
     Approve a pending action request. The action will be executed immediately.
@@ -410,6 +422,7 @@ async def deny_request(
     approval_id: str,
     request: DenyRequest,
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/approvals/*:deny", "POST")),
 ):
     """
     Deny a pending action request.
@@ -440,6 +453,7 @@ async def list_actions(
     end_time: Optional[str] = Query(None),
     limit: int = Query(100, ge=1, le=1000),
     current_user: dict = Depends(get_current_user),
+    _: object = Depends(require_decision("/v1/actions", "GET")),
 ):
     """
     List admin actions for audit purposes.
@@ -464,4 +478,5 @@ async def list_actions(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(e)
         )
+
 

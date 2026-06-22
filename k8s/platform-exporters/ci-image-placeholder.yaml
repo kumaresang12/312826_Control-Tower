@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ci-image-placeholder
+  namespace: control-tower
+  labels:
+    app: ci-image-placeholder
+    component: ci
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: ci-image-placeholder
+  template:
+    metadata:
+      labels:
+        app: ci-image-placeholder
+        component: ci
+    spec:
+      containers:
+        - name: placeholder
+          # CI reusable workflow expects this exact placeholder in rendered output.
+          image: reinvention-ai/control-tower-api:latest
+          imagePullPolicy: IfNotPresent

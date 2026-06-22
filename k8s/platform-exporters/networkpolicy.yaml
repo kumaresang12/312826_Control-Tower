@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: exporters-ingress-from-prometheus
+  namespace: control-tower
+spec:
+  podSelector:
+    matchExpressions:
+      - key: component
+        operator: In
+        values: ["monitoring", "observability"]
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability

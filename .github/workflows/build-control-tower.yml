@@ -41,7 +41,7 @@ jobs:
       deployment-type: kustomize
       manifests-path: 'k8s/'
       deploy-values-path: 'deploy/'
-      dockerfile: 'Dockerfile'
+      dockerfile: Dockerfile
       docker-context: '.'
       version-override: ${{ inputs.version-override || github.event.client_payload.version || '' }}
       caller-ref: ${{ github.event.client_payload.ref || github.ref }}

@@ -69,23 +69,32 @@ class LiteLLMSpendTransformer:
                 event_time = event_time.replace(tzinfo=timezone.utc)
 
             # Extract metadata from JSONB fields
-            # request_tags DB column may be a list (LiteLLM's native tag format) or a dict.
-            # Fall back to metadata.request_tags for the dict form with trace_id/feature/env.
+            # request_tags DB column may be a list (from x-litellm-tags header, e.g. ["feature:chat","env:dev"])
+            # or a dict (from metadata.request_tags). Parse list format into a dict, then merge with
+            # any request_tags dict already present in the metadata JSONB.
             _raw_request_tags = spend_log.get("request_tags")
             metadata = spend_log.get("metadata") or {}
             if isinstance(_raw_request_tags, dict):
                 request_tags = _raw_request_tags
+            elif isinstance(_raw_request_tags, list):
+                parsed: dict[str, str] = {}
+                for tag in _raw_request_tags:
+                    if isinstance(tag, str) and ":" in tag:
+                        k, _, v = tag.partition(":")
+                        parsed[k.strip()] = v.strip()
+                request_tags = {**(metadata.get("request_tags") or {}), **parsed}
             else:
                 request_tags = metadata.get("request_tags") or {}
 
             # Extract correlation IDs and caller info from metadata
             # Priority: metadata.ih_correlation_id > request_tags.trace_id > session_id
-            correlation_id = (
-                metadata.get("ih_correlation_id")
-                or request_tags.get("trace_id")
-                or spend_log.get("session_id")
-                or str(uuid.uuid4())
-            )
+            # Each caller module passes its own key: {module_name}_correlation_id
+            # e.g. ih_correlation_id, memory_correlation_id, chat_correlation_id, etc.
+            # Scan metadata for any such key rather than hardcoding module names.
+            correlation_id = next(
+                (v for k, v in metadata.items() if k.endswith("_correlation_id") and v),
+                None,
+            ) or request_tags.get("trace_id") or spend_log.get("session_id") or str(uuid.uuid4())
 
             # Extract feature and environment from tags
             feature = request_tags.get("feature")

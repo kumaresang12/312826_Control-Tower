@@ -70,6 +70,11 @@ _STRIP_KEYS = frozenset({"payload_summary"})
 class ModuleDetailDB:
     """Insert + query the module-specific event detail hypertables."""
 
+    @staticmethod
+    def supports_module(module_name: str) -> bool:
+        """Return True when module has a dedicated detail table mapping."""
+        return module_name in _MODULE_MODEL_MAP
+
     async def store(
         self,
         session: AsyncSession,

@@ -69,8 +69,14 @@ class LiteLLMSpendTransformer:
                 event_time = event_time.replace(tzinfo=timezone.utc)
 
             # Extract metadata from JSONB fields
-            request_tags = spend_log.get("request_tags") or {}
+            # request_tags DB column may be a list (LiteLLM's native tag format) or a dict.
+            # Fall back to metadata.request_tags for the dict form with trace_id/feature/env.
+            _raw_request_tags = spend_log.get("request_tags")
             metadata = spend_log.get("metadata") or {}
+            if isinstance(_raw_request_tags, dict):
+                request_tags = _raw_request_tags
+            else:
+                request_tags = metadata.get("request_tags") or {}
 
             # Extract correlation IDs and caller info from metadata
             # Priority: metadata.ih_correlation_id > request_tags.trace_id > session_id

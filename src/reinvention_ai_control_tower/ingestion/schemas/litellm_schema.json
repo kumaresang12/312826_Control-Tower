@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LiteLLM Event Schema",
+  "description": "Validates module-specific structure for litellm.* events",
+  "type": "object",
+  "required": ["event_type", "tenant_id", "region", "trace_id"],
+  "properties": {
+    "event_type": {
+      "type": "string",
+      "pattern": "^litellm\\."
+    },
+    "tenant_id": { "type": "string", "minLength": 1 },
+    "region": { "type": "string", "minLength": 1 },
+    "trace_id": { "type": "string", "minLength": 1 },
+    "status": { "type": ["string", "null"] },
+    "latency_ms": { "type": ["integer", "number", "string", "null"] },
+    "payload": {
+      "type": ["object", "null"],
+      "additionalProperties": true,
+      "properties": {
+        "litellm_request_id": { "type": ["string", "null"] },
+        "call_type": { "type": ["string", "null"] },
+        "model_name": { "type": ["string", "null"] },
+        "provider": { "type": ["string", "null"] },
+        "input_tokens": { "type": ["integer", "number", "string", "null"] },
+        "output_tokens": { "type": ["integer", "number", "string", "null"] },
+        "total_tokens": { "type": ["integer", "number", "string", "null"] },
+        "spend_usd": { "type": ["number", "string", "null"] },
+        "feature": { "type": ["string", "null"] },
+        "environment": { "type": ["string", "null"] },
+        "product_caller": { "type": ["string", "null"] },
+        "session_id": { "type": ["string", "null"] },
+        "cache_hit": { "type": ["boolean", "string", "integer", "null"] },
+        "organization_id": { "type": ["string", "null"] },
+        "team_id": { "type": ["string", "null"] },
+        "created_at": { "type": ["string", "null"] }
+      }
+    }
+  },
+  "additionalProperties": true
+}

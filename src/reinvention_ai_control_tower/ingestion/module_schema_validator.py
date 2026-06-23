@@ -19,7 +19,15 @@ logger = logging.getLogger(__name__)
 _SCHEMAS_DIR = os.path.join(os.path.dirname(__file__), "schemas")
 
 _SUPPORTED_MODULES = frozenset(
-    {"hub", "tools", "memory", "canvas", "connectors", "marketplace"}
+    {
+        "hub",
+        "tools",
+        "memory",
+        "canvas",
+        "connectors",
+        "marketplace",
+        "litellm",
+    }
 )
 
 

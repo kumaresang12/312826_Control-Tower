@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Type
 
 from .base import BasePayload
-from .llm import LlmUsageRecorded
+from .llm import LlmUsageRecorded, LitellmSpendRecorded
 from .canvas import (
     CanvasProjectCreated,
     CanvasProjectFailed,
@@ -170,6 +170,7 @@ PAYLOAD_REGISTRY: dict[str, Type[BasePayload]] = {
     # ── Cross-cutting LLM usage ───────────────────────────────────────────────
     "llm.usage.recorded": LlmUsageRecorded,
     "tools.llm.usage.recorded": LlmUsageRecorded,
+    "litellm.spend.recorded": LitellmSpendRecorded,
 
 
     # ── Canvas — canvas.project.* ────────────────────────────────────────────

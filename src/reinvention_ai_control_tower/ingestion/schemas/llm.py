@@ -11,6 +11,29 @@ from typing import Any, Optional
 from .base import BasePayload
 
 
+class LitellmSpendRecorded(BasePayload):
+    """Payload schema for litellm.spend.recorded events emitted by poller."""
+
+    # Keep these permissive to avoid rejecting records with source-specific
+    # type drift (e.g., bool vs string cache_hit, numeric fields as strings).
+    litellm_request_id: Optional[Any] = None
+    call_type: Optional[Any] = None
+    model_name: Optional[Any] = None
+    provider: Optional[Any] = None
+    input_tokens: Optional[Any] = None
+    output_tokens: Optional[Any] = None
+    total_tokens: Optional[Any] = None
+    spend_usd: Optional[Any] = None
+    feature: Optional[Any] = None
+    environment: Optional[Any] = None
+    product_caller: Optional[Any] = None
+    session_id: Optional[Any] = None
+    cache_hit: Optional[Any] = None
+    organization_id: Optional[Any] = None
+    team_id: Optional[Any] = None
+    created_at: Optional[Any] = None
+
+
 class LlmUsageRecorded(BasePayload):
     """
     llm.usage.recorded  /  tools.llm.usage.recorded

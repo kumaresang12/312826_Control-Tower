@@ -790,9 +790,15 @@ class EventConsumer:
                                 )
 
                                 # 2. Module-specific detail table (new)
-                                await self.module_detail_db.store(
-                                    session, module, pending.detail_fields
-                                )
+                                if self.module_detail_db.supports_module(module):
+                                    await self.module_detail_db.store(
+                                        session, module, pending.detail_fields
+                                    )
+                                else:
+                                    logger.debug(
+                                        "Skipping module detail insert for unsupported module: %s",
+                                        module,
+                                    )
 
                                 # 2b. Cross-cutting LLM usage table (token events only)
                                 if is_token_usage_event(pending.fact_fields.get("event_type")):

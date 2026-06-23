@@ -19,6 +19,7 @@ class EventCategory(str, Enum):
     MEMORY = "memory"
     CANVAS = "canvas"
     MARKETPLACE = "marketplace"
+    LITELLM = "litellm"
 
 
 class ActorType(str, Enum):
@@ -104,6 +105,7 @@ class EventEnvelope(BaseModel):
                 "memory": EventCategory.MEMORY,
                 "canvas": EventCategory.CANVAS,
                 "marketplace": EventCategory.MARKETPLACE,
+                "litellm": EventCategory.LITELLM,
             }
             self.event_category = category_map.get(category_part)
             if self.event_category is None:

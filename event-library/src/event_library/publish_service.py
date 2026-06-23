@@ -14,7 +14,15 @@ logger = logging.getLogger(__name__)
 
 
 # Known module categories — must match EventCategory in control-tower
-_KNOWN_CATEGORIES = {"hub", "tools", "connectors", "memory", "canvas", "marketplace"}
+_KNOWN_CATEGORIES = {
+    "hub",
+    "tools",
+    "connectors",
+    "memory",
+    "canvas",
+    "marketplace",
+    "litellm",
+}
 
 
 def _default_bootstrap_servers() -> str:

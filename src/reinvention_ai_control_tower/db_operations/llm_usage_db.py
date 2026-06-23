@@ -90,7 +90,7 @@ class LlmUsageDB:
             total_tokens = (input_tokens or 0) + (output_tokens or 0)
 
         total_cost_usd = _resolve_cost(
-            payload.get("cost_usd"), total_tokens, model_name
+            payload.get("cost_usd") or payload.get("spend_usd"), total_tokens, model_name
         )
 
         # Safely parse event_time

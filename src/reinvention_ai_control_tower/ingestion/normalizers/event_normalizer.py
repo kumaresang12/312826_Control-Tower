@@ -9,11 +9,12 @@ from reinvention_ai_control_tower.ingestion.processors.connectors_processor impo
 from reinvention_ai_control_tower.ingestion.processors.memory_processor import MemoryProcessor
 from reinvention_ai_control_tower.ingestion.processors.canvas_processor import CanvasProcessor
 from reinvention_ai_control_tower.ingestion.processors.marketplace_processor import MarketplaceProcessor
+from reinvention_ai_control_tower.ingestion.processors.litellm_processor import LiteLLMProcessor
 
 
 class EventNormalizer:
     """Normalizes events to unified Ops Event Model"""
-    
+
     def __init__(self):
         self.hub_processor = HubProcessor()
         self.tools_processor = ToolsProcessor()
@@ -21,6 +22,7 @@ class EventNormalizer:
         self.memory_processor = MemoryProcessor()
         self.canvas_processor = CanvasProcessor()
         self.marketplace_processor = MarketplaceProcessor()
+        self.litellm_processor = LiteLLMProcessor()
     
     async def normalize(
         self,
@@ -46,6 +48,8 @@ class EventNormalizer:
             return await self.canvas_processor.normalize(event)
         elif event_category == "marketplace":
             return await self.marketplace_processor.normalize(event)
+        elif event_category == "litellm":
+            return await self.litellm_processor.normalize(event)
         else:
             raise ValueError(f"Unknown event category: {event_category}")
 

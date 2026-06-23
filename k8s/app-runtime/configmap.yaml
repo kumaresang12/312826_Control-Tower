@@ -73,8 +73,7 @@ data:
   LLM_SQL_CACHE_TTL_SECONDS: "300"
 
   # ─── LiteLLM SpendLogs Poller ───────────────────────────────────────
-  # TODO: Move to SSM before production deployment
-  LITELLM_DB_HOST: "dev01-riai-sql.cluster-cinyaqqi8e17.us-east-1.rds.amazonaws.com"
+  LITELLM_DB_HOST: ${LITELLM_DB_HOST}
   LITELLM_DB_PORT: "5432"
   LITELLM_DB_NAME: "litellm"
   LITELLM_SPEND_POLLER_ENABLED: "true"

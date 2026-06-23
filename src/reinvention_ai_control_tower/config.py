@@ -47,11 +47,11 @@ class Settings(BaseSettings):
     SCHEMA_REGISTRY_URL: str = "http://localhost:8081"
 
     # LiteLLM Database (SpendLogs)
-    LITELLM_DB_HOST: str = "dev01-riai-sql.cluster-cinyaqqi8e17.us-east-1.rds.amazonaws.com"
+    LITELLM_DB_HOST: str = "localhost"
     LITELLM_DB_PORT: int = 5432
     LITELLM_DB_NAME: str = "litellm"
-    LITELLM_DB_USER: str = "admincoe"
-    LITELLM_DB_PASSWORD: str = "changeme1234!"
+    LITELLM_DB_USER: str = "litellm"
+    LITELLM_DB_PASSWORD: str = ""
     LITELLM_DB_POOL_SIZE: int = 5
     LITELLM_DB_MAX_OVERFLOW: int = 2
 
@@ -59,7 +59,7 @@ class Settings(BaseSettings):
     LITELLM_SPEND_POLLER_ENABLED: bool = True
     LITELLM_SPEND_POLLING_INTERVAL_SECONDS: int = 60
     LITELLM_SPEND_POLLER_BATCH_SIZE: int = 100
-    LITELLM_SPEND_POLLER_LOOKBACK_DAYS: int = 30
+    LITELLM_SPEND_POLLER_LOOKBACK_DAYS: int = 7
     LITELLM_SPEND_POLLER_RETRY_MAX_ATTEMPTS: int = 3
     LITELLM_TENANT_MAPPING: str = "{}"  # JSON string: {"litellm_org_id": "tenant_id"}
     DEFAULT_LITELLM_TENANT: str = "litellm-default"

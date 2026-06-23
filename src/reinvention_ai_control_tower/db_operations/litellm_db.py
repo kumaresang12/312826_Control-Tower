@@ -159,10 +159,10 @@ class LiteLLMDatabase:
 
     async def query_latest_spend_timestamp(self) -> datetime | None:
         """
-        Get the latest created_at timestamp from LiteLLM_SpendLogs.
+        Get the latest startTime timestamp from LiteLLM_SpendLogs.
 
         Returns:
-            Latest created_at timestamp or None if table is empty
+            Latest startTime timestamp or None if table is empty
         """
         if not self.engine:
             logger.error("Database not connected")
@@ -171,7 +171,7 @@ class LiteLLMDatabase:
         try:
             async with self.AsyncSessionLocal() as session:
                 query = text("""
-                    SELECT MAX(created_at) as latest_timestamp
+                    SELECT MAX("startTime") as latest_timestamp
                     FROM "LiteLLM_SpendLogs"
                 """)
 

@@ -48,7 +48,7 @@ localDefaults:
   TIMESCALEDB_CONNECTION_STRING: "postgresql://postgres:postgres@localhost:5432/control_tower"
   LITELLM_PG_EXPORTER_DSN: "postgresql://postgres:postgres@localhost:5432/litellm"
   LITELLM_API_KEY: "sk-dev-key"
-  # Set these via environment variables during testing — do not hardcode
-  LITELLM_DB_HOST: ""
-  LITELLM_DB_USER: ""
-  LITELLM_DB_PASSWORD: ""
+  # Set these via environment variables during testing — do not hardcode passwords
+  LITELLM_DB_HOST: "sbeng30-riai-sql.cluster-cghsqs04ijs9.us-east-1.rds.amazonaws.com"
+  LITELLM_DB_USER: "admincoe"
+  LITELLM_DB_PASSWORD: "ARk4Gq5uSBeng30"

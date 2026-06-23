@@ -13,6 +13,7 @@ scrape_configs:
         - 'connectors-consumer:8005'
         - 'memory-consumer:8005'
         - 'marketplace-consumer:8005'
+        - 'litellm-consumer:8005'
 
   - job_name: 'postgres-timescaledb'
     static_configs:

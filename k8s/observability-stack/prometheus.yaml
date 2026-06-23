@@ -76,6 +76,7 @@ data:
               - 'connectors-consumer.control-tower.svc.cluster.local:8005'
               - 'memory-consumer.control-tower.svc.cluster.local:8005'
               - 'marketplace-consumer.control-tower.svc.cluster.local:8005'
+              - 'litellm-consumer.control-tower.svc.cluster.local:8005'
 
       # Collector's own internal telemetry (uptime, batch counts, dropped
       # spans, etc.) — useful for monitoring the collector itself.

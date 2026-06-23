@@ -97,7 +97,8 @@ class AnomalyConfigLoader:
                 f"Error loading domain rules for '{domain}': {e}",
                 exc_info=True,
             )
-            return {"event_level_rules": []}
+            self._rules_config = {"event_level_rules": []}
+            return self._rules_config
 
     def _load_main_rules_file(self) -> dict[str, Any]:
         """
@@ -105,7 +106,8 @@ class AnomalyConfigLoader:
         """
         if not self.rules_file.exists():
             logger.error(f"Rules file not found: {self.rules_file}")
-            return {"event_level_rules": []}
+            self._rules_config = {"event_level_rules": []}
+            return self._rules_config
 
         try:
             with open(self.rules_file) as f:
@@ -154,6 +156,8 @@ class AnomalyConfigLoader:
         """
         if self._rules_config is None:
             self.load_rules()
+        if self._rules_config is None:
+            return []
 
         rules = self._rules_config.get("event_level_rules", [])
         return [r for r in rules if r.get("enabled", True)]

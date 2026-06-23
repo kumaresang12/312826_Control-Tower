@@ -44,7 +44,7 @@ services:
       bash -c "
         kafka-topics --bootstrap-server control-tower-kafka:9092 --create --if-not-exists --topic controltower.evidence.export.requests --partitions 2 --replication-factor 1 &&
         kafka-topics --bootstrap-server control-tower-kafka:9092 --create --if-not-exists --topic controltower.evidence.export.status --partitions 2 --replication-factor 1 &&
-        for m in hub tools canvas connectors memory marketplace; do
+        for m in hub tools canvas connectors memory marketplace litellm; do
           kafka-topics --bootstrap-server control-tower-kafka:9092 --create --if-not-exists --topic $$m --partitions 1 --replication-factor 1 ;
           kafka-topics --bootstrap-server control-tower-kafka:9092 --create --if-not-exists --topic $$m.dlq --partitions 1 --replication-factor 1 ;
         done &&
@@ -445,6 +445,32 @@ services:
       minio:
         condition: service_healthy
 
+  # 8. LiteLLM Consumer
+  litellm-consumer:
+    image: reinvention/control-tower:latest
+    container_name: control-tower-litellm-consumer
+    ports:
+      - "8012:8005"
+    environment:
+      - KAFKA_BOOTSTRAP_SERVERS=control-tower-kafka:9092
+      - DATABASE_URL=postgresql+asyncpg://user:pass@timescaledb:5432/control_tower_db
+      - S3_ENDPOINT_URL=http://minio:9000
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_TOPICS=litellm
+      - KAFKA_CONSUMER_GROUP=ct-litellm-group
+      - DOMAIN=litellm
+    depends_on:
+      kafka:
+        condition: service_healthy
+      init-kafka:
+        condition: service_completed_successfully
+      timescaledb:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
   # ═══════════════════════════════════════════════════════════════════════════
   # Scheduler Service (Health Check + Pattern Detector)
   # ═══════════════════════════════════════════════════════════════════════════
@@ -479,7 +505,7 @@ services:
       - LITELLM_SPEND_POLLING_INTERVAL_SECONDS=60
       - LITELLM_SPEND_POLLER_BATCH_SIZE=100
       - LITELLM_SPEND_POLLER_LOOKBACK_DAYS=7
-      - LITELLM_TENANT_MAPPING='{"default": "default-tenant"}'
+      - 'LITELLM_TENANT_MAPPING={"default": "default-tenant"}'
       - DEFAULT_LITELLM_TENANT=litellm-default
     depends_on:
       kafka:

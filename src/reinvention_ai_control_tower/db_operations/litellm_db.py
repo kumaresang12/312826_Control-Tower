@@ -82,7 +82,10 @@ class LiteLLMDatabase:
 
         try:
             async with self.AsyncSessionLocal() as session:
-                # Query LiteLLM_SpendLogs table with all relevant columns
+                # Strip timezone for compatibility with timestamp without time zone columns.
+                if since_timestamp.tzinfo is not None:
+                    since_timestamp = since_timestamp.replace(tzinfo=None)
+
                 query = text("""
                     SELECT
                         request_id,

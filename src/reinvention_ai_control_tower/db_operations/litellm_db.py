@@ -11,7 +11,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -65,13 +65,15 @@ class LiteLLMDatabase:
         self,
         since_timestamp: datetime,
         limit: int = 100,
+        team_id: str | None = None,
     ) -> list[dict[str, Any]]:
         """
         Query LiteLLM_SpendLogs table for entries created since the given timestamp.
 
         Args:
-            since_timestamp: Query for rows with created_at >= this timestamp
+            since_timestamp: Query for rows with startTime >= this timestamp
             limit: Maximum number of rows to return
+            team_id: When set, restricts results to this LiteLLM team partition
 
         Returns:
             List of dictionaries with spend log data (model, spend_usd, tokens, etc.)
@@ -86,7 +88,8 @@ class LiteLLMDatabase:
                 if since_timestamp.tzinfo is not None:
                     since_timestamp = since_timestamp.replace(tzinfo=None)
 
-                query = text("""
+                team_filter = "AND team_id = :team_id" if team_id else ""
+                query = text(f"""
                     SELECT
                         request_id,
                         call_type,
@@ -111,14 +114,18 @@ class LiteLLMDatabase:
                         cache_hit
                     FROM "LiteLLM_SpendLogs"
                     WHERE "startTime" >= :since_timestamp
+                    {team_filter}
                     ORDER BY "startTime" ASC
                     LIMIT :limit
                 """)
 
-                result = await session.execute(
-                    query,
-                    {"since_timestamp": since_timestamp, "limit": limit},
-                )
+                params: dict[str, Any] = {
+                    "since_timestamp": since_timestamp,
+                    "limit": limit,
+                }
+                if team_id:
+                    params["team_id"] = team_id
+                result = await session.execute(query, params)
                 rows = result.fetchall()
 
                 # Convert Row objects to dictionaries
@@ -151,6 +158,7 @@ class LiteLLMDatabase:
 
                 logger.debug(
                     f"Queried {len(logs)} spend logs since {since_timestamp}"
+                    + (f" for team_id={team_id}" if team_id else "")
                 )
                 return logs
 

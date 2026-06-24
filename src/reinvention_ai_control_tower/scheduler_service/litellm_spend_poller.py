@@ -17,7 +17,9 @@ from apscheduler.triggers.interval import IntervalTrigger
 from event_library import EventContext, send_event
 
 from reinvention_ai_control_tower.config import settings
+from reinvention_ai_control_tower.db_operations.database import AsyncSessionLocal
 from reinvention_ai_control_tower.db_operations.litellm_db import LiteLLMDatabase
+from reinvention_ai_control_tower.db_operations.models import LiteLLMPollingState
 from reinvention_ai_control_tower.ingestion.processors.litellm_spend_transformer import (
     LiteLLMSpendTransformer,
 )
@@ -59,7 +61,11 @@ class LiteLLMSpendPollerService:
             await self.litellm_db.connect()
 
             # Connect to Redis
-            self.redis_client = await redis.from_url(settings.REDIS_URL)
+            self.redis_client = redis.from_url(
+                settings.REDIS_URL,
+                encoding="utf-8",
+                decode_responses=True,
+            )
             await self.redis_client.ping()
             self.logger.info("Connected to Redis")
 
@@ -123,6 +129,11 @@ class LiteLLMSpendPollerService:
             self.logger.error(
                 f"Error polling tenant {tenant_id}: {e}", exc_info=True
             )
+            await self._write_polling_state(
+                tenant_id,
+                last_polled_at=datetime.now(timezone.utc),
+                error_message=str(e),
+            )
             # Don't crash the scheduler; continue to next cycle
 
     async def _poll_tenant(self, tenant_id: str) -> None:
@@ -133,7 +144,7 @@ class LiteLLMSpendPollerService:
         2. Query LiteLLM SpendLogs since that time
         3. Transform to KafkaEvents
         4. Publish to Kafka
-        5. Update Redis cursor + audit table
+        5. Update Redis cursor and write audit row to litellm_polling_state
         """
         # Step 1: Get last polled timestamp
         last_polled = await self._get_last_polled(tenant_id)
@@ -146,10 +157,11 @@ class LiteLLMSpendPollerService:
                 f"First poll for tenant {tenant_id}: starting from {last_polled}"
             )
 
-        # Step 2: Query LiteLLM SpendLogs
+        # Step 2: Query LiteLLM SpendLogs scoped to this tenant's team partition
         logs = await self.litellm_db.query_spend_logs(
             since_timestamp=last_polled,
             limit=settings.LITELLM_SPEND_POLLER_BATCH_SIZE,
+            team_id=tenant_id,
         )
 
         if not logs:
@@ -211,13 +223,40 @@ class LiteLLMSpendPollerService:
             f"Published {published_count} events to Kafka for tenant {tenant_id}"
         )
 
-        # Step 5: Update Redis cursor (use startTime — actual column name in LiteLLM_SpendLogs)
-        if logs:
-            new_timestamp = max(
-                log["startTime"] for log in logs if log.get("startTime")
-            )
+        # Step 5: Update Redis cursor and write audit row
+        valid_timestamps = [log["startTime"] for log in logs if log.get("startTime")]
+        if valid_timestamps:
+            new_timestamp = max(valid_timestamps)
             await self._set_last_polled(
                 tenant_id, new_timestamp, event_count=published_count
+            )
+            await self._write_polling_state(
+                tenant_id,
+                last_polled_at=new_timestamp,
+                event_count=published_count,
+            )
+
+    async def _write_polling_state(
+        self,
+        tenant_id: str,
+        last_polled_at: datetime,
+        event_count: int = 0,
+        error_message: str | None = None,
+    ) -> None:
+        """Append a row to litellm_polling_state for audit and debugging."""
+        try:
+            async with AsyncSessionLocal() as session:
+                state = LiteLLMPollingState(
+                    tenant_id=tenant_id,
+                    last_polled_at=last_polled_at,
+                    event_count_since_last_poll=event_count,
+                    error_message=error_message,
+                )
+                session.add(state)
+                await session.commit()
+        except Exception as e:
+            self.logger.error(
+                f"Error writing polling state for {tenant_id}: {e}", exc_info=True
             )
 
     async def _get_last_polled(self, tenant_id: str) -> Optional[datetime]:

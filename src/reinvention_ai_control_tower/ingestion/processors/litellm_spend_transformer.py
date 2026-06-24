@@ -9,8 +9,6 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from pydantic import UUID4
-
 from reinvention_ai_control_tower.ingestion.processors.model_mapper import (
     ModelMapper,
 )
@@ -45,10 +43,16 @@ class LiteLLMSpendTransformer:
             model_info = ModelMapper.parse(model_string)
             provider = spend_log.get("custom_llm_provider") or model_info.provider
 
-            # Calculate total tokens
-            input_tokens = spend_log.get("prompt_tokens") or 0
-            output_tokens = spend_log.get("completion_tokens") or 0
-            total_tokens = spend_log.get("total_tokens") or (
+            # Calculate total tokens — cast defensively; LiteLLM may return strings or decimals
+            def _to_int(val) -> int:
+                try:
+                    return int(val) if val is not None else 0
+                except (TypeError, ValueError):
+                    return 0
+
+            input_tokens = _to_int(spend_log.get("prompt_tokens"))
+            output_tokens = _to_int(spend_log.get("completion_tokens"))
+            total_tokens = _to_int(spend_log.get("total_tokens")) or (
                 input_tokens + output_tokens
             )
 

@@ -89,6 +89,9 @@ jobs:
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
         LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
+        LITELLM_DB_HOST=/riai/aurora/cluster_endpoint
+        LITELLM_DB_USER=/riai/aurora/master_username
+        LITELLM_DB_PASSWORD=/riai/aurora/master_password
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================
@@ -152,6 +155,9 @@ jobs:
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
         LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
+        LITELLM_DB_HOST=/riai/aurora/cluster_endpoint
+        LITELLM_DB_USER=/riai/aurora/master_username
+        LITELLM_DB_PASSWORD=/riai/aurora/master_password
       # Preview deployment without applying resources when true.
       dry-run: ${{ inputs.dry-run }}
 
@@ -195,6 +201,9 @@ jobs:
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
         LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
+        LITELLM_DB_HOST=/riai/aurora/cluster_endpoint
+        LITELLM_DB_USER=/riai/aurora/master_username
+        LITELLM_DB_PASSWORD=/riai/aurora/master_password
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================
@@ -237,6 +246,9 @@ jobs:
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
         LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
+        LITELLM_DB_HOST=/riai/aurora/cluster_endpoint
+        LITELLM_DB_USER=/riai/aurora/master_username
+        LITELLM_DB_PASSWORD=/riai/aurora/master_password
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================
@@ -278,6 +290,9 @@ jobs:
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
         LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
+        LITELLM_DB_HOST=/riai/aurora/cluster_endpoint
+        LITELLM_DB_USER=/riai/aurora/master_username
+        LITELLM_DB_PASSWORD=/riai/aurora/master_password
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================
@@ -320,6 +335,9 @@ jobs:
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
         LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
+        LITELLM_DB_HOST=/riai/aurora/cluster_endpoint
+        LITELLM_DB_USER=/riai/aurora/master_username
+        LITELLM_DB_PASSWORD=/riai/aurora/master_password
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================

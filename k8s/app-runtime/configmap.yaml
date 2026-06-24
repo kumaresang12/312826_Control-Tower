@@ -76,7 +76,7 @@ data:
   LLM_SQL_CACHE_TTL_SECONDS: "300"
 
   # ─── LiteLLM SpendLogs Poller ───────────────────────────────────────
-  LITELLM_DB_HOST: "sbeng30-riai-sql.cluster-cghsqs04ijs9.us-east-1.rds.amazonaws.com"
+  LITELLM_DB_HOST: ${LITELLM_DB_HOST}
   LITELLM_DB_PORT: "5432"
   LITELLM_DB_NAME: "litellm"
   LITELLM_SPEND_POLLER_ENABLED: "true"

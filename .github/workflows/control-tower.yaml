@@ -320,6 +320,7 @@ jobs:
         MINIO_SECRET_KEY=/riai/minio/secret_key
         TIMESCALEDB_CONNECTION_STRING=/riai/timescaledb/connection_string
         LITELLM_API_KEY=/riai/litellm/keys/key-tools-tenant1
+        LITELLM_MASTER_KEY=/riai/litellm/master_key
       dry-run: ${{ inputs.dry-run }}
 
   # ============================================

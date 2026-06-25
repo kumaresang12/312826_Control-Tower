@@ -429,7 +429,7 @@ spec:
           secret:
             secretName: litellm-scrape-token
             items:
-              - key: token
+              - key: LITELLM_MASTER_KEY
                 path: litellm-master-key
       # Allow Prometheus container (uid 65534 / nobody) to write to the PVC
       # mount. Without this, the pod CrashLoopBackOffs with "permission denied"

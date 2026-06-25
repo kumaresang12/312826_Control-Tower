@@ -160,7 +160,7 @@ data:
       - job_name: 'litellm'
         metrics_path: '/metrics'
         authorization:
-          credentials_file: /etc/prometheus/secrets/litellm-master-key
+          credentials: ${LITELLM_MASTER_KEY}
         static_configs:
           - targets:
               - 'litellm.litellm.svc.cluster.local:4000'
@@ -389,9 +389,6 @@ spec:
               mountPath: /etc/prometheus
             - name: prometheus-data
               mountPath: /prometheus
-            - name: litellm-token
-              mountPath: /etc/prometheus/secrets
-              readOnly: true
           livenessProbe:
             httpGet:
               path: /-/healthy
@@ -425,12 +422,6 @@ spec:
         - name: prometheus-data
           persistentVolumeClaim:
             claimName: prometheus-data
-        - name: litellm-token
-          secret:
-            secretName: litellm-scrape-token
-            items:
-              - key: LITELLM_MASTER_KEY
-                path: litellm-master-key
       # Allow Prometheus container (uid 65534 / nobody) to write to the PVC
       # mount. Without this, the pod CrashLoopBackOffs with "permission denied"
       # creating /prometheus/wal on most cluster default StorageClasses.

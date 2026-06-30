@@ -5,6 +5,7 @@ namespace: observability
 
 resources:
   - ci-image-placeholder.yaml
+  - litellm-scrape-secret.yaml
   - prometheus.yaml
   - loki.yaml
   - jaeger.yaml

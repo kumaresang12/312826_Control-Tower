@@ -160,7 +160,7 @@ data:
       - job_name: 'litellm'
         metrics_path: '/metrics'
         authorization:
-          credentials: ${LITELLM_MASTER_KEY}
+          credentials_file: /etc/prometheus/secrets/litellm/LITELLM_MASTER_KEY
         static_configs:
           - targets:
               - 'litellm.litellm.svc.cluster.local:4000'
@@ -387,6 +387,9 @@ spec:
           volumeMounts:
             - name: prometheus-config
               mountPath: /etc/prometheus
+            - name: litellm-scrape-token
+              mountPath: /etc/prometheus/secrets/litellm
+              readOnly: true
             - name: prometheus-data
               mountPath: /prometheus
           livenessProbe:
@@ -419,6 +422,9 @@ spec:
         - name: prometheus-config
           configMap:
             name: prometheus-config
+        - name: litellm-scrape-token
+          secret:
+            secretName: litellm-scrape-token
         - name: prometheus-data
           persistentVolumeClaim:
             claimName: prometheus-data

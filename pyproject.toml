@@ -56,6 +56,7 @@ dependencies = [
     "apscheduler>=3.10.4",
     "pyyaml>=6.0.0",
     "reportlab>=4.0.0",
+    "reinvention-ai-kafka @ git+https://github.com/Accenture-NEU/312826_events-producer.git@v0.1.0",
 ]
 
 [project.optional-dependencies]
@@ -75,6 +76,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/reinvention_ai_control_tower"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [dependency-groups]
 dev = [

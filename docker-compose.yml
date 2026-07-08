@@ -231,7 +231,7 @@ services:
       - LITELLM_API_BASE=http://litellm:4000
       - LITELLM_API_KEY=
       - SECURITY_SPINE_URL=http://host.docker.internal:8003
-      - DECISION_API_ENABLED=false
+      - DECISION_API_ENABLED=true
       - DECISION_API_TIMEOUT_SECONDS=10
       - KEYCLOAK_ISSUER=https://dev01.riai-le.accenture.com/keycloak/realms/riai-sec
       - KEYCLOAK_AUDIENCE=control-tower-backend-core

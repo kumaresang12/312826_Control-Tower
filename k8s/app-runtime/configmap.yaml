@@ -28,7 +28,7 @@ data:
   LOG_LEVEL: "INFO"
   TENANT_ID: "all"
   SECURITY_SPINE_URL: "https://dev01.riai-le.accenture.com/api/security-api"
-  DECISION_API_ENABLED: "false"
+  DECISION_API_ENABLED: "true"
   DECISION_API_TIMEOUT_SECONDS: "10"
 
   # ─── OpenTelemetry ─────────────────────────────────────────────────
